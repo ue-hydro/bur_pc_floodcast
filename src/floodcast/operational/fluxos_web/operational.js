@@ -355,17 +355,56 @@
         if (st.kind !== "street") return;
         if (st._txt) nWet++;
         if (st._label) st._label.lastChild.textContent = st._txt ? "▲ " + dec(st._txt) + txt(" de água", " of water", " de agua") : "";
-        if (st._now) st._now.textContent = st._txt ? dec(st._txt) : (st._now.textContent === "dry" ? txt("seca", "dry", "seca") : st._now.textContent);
+        if (st._now) st._now.textContent = st._txt ? dec(st._txt) : (st.first_frame === null ? "" : txt("seca", "dry", "seca"));
       });
       var sum = document.getElementById("city-sum");
       if (sum) sum.textContent = nWet + txt(" de ", " of ", " de ") + (this._cityOrder || []).length
         + txt(" ruas com água agora", " streets under water now", " calles con agua ahora");
     };
+    // In the page the view is small: the panel opens and closes from its header, closed by default
+    // until the view is wide (full screen); a click on the header decides from then on.
+    var panel = document.getElementById("city-panel"), byHand = false;
+    function fit() { if (panel && !byHand) panel.classList.toggle("fc-closed", window.innerWidth < 900); }
+    var cst = document.createElement("style");
+    cst.textContent = "#city-panel{top:56px!important;max-height:calc(100vh - 112px)!important}"
+      + "#city-panel .hd{cursor:pointer}#city-panel .hd b::after{content:' \\25BE';color:#8899bb}"
+      + "#city-panel.fc-closed .hd b::after{content:' \\25B8'}"
+      + "#city-panel.fc-closed #city-rows,#city-panel.fc-closed .ft{display:none}"
+      + "@media (max-width:560px){#city-panel{width:210px!important;right:8px!important}}";
+    (document.head || document.documentElement).appendChild(cst);
+    fit();
+    window.addEventListener("resize", fit);
+    var hdEl = panel && panel.querySelector(".hd");
+    if (hdEl) hdEl.addEventListener("click", function () { byHand = true; panel.classList.toggle("fc-closed"); });
+    relabel.push(function () {
+      if (!viewer._cityOrder) return;
+      rows();
+      (viewer.city.streets || []).forEach(function (st) { st._txt = undefined; });   // template redraws texts
+      viewer._cityFrame = -1;
+    });
     (function wait() {   // the panel is built when data/city.json arrives (maybe after this adapter starts)
       if (viewer._cityOrder) { rows(); viewer._cityFrame = -1; done = true; }
       else if (!done) setTimeout(wait, 300);
     })();
   }
+
+  // The page sets #lang=… after the (lazy) iframe has loaded and on every language switch: follow it.
+  var relabel = [];
+  window.addEventListener("hashchange", function () {
+    var l = (location.hash.match(/lang=(pt|en|es)/) || [0, lang])[1];
+    if (l === lang) return;
+    lang = l;
+    realClock();
+    var title = document.getElementById("controls-title");
+    if (title) title.textContent = txt("Controlos", "Controls", "Controles");
+    var tabLabel = document.querySelector("#controls-tab span");
+    if (tabLabel) tabLabel.textContent = "☰ " + txt("Controlos", "Controls", "Controles");
+    var lbl = document.getElementById("v-sun-follow");
+    if (lbl) lbl.textContent = viewer.sunFollowSim
+      ? txt("sol segue a hora da previsão", "sun follows the forecast time", "el sol sigue la hora de la previsión")
+      : txt("dia claro", "full daylight", "pleno día");
+    relabel.forEach(function (f) { try { f(); } catch (e) {} });
+  });
 
   function start() {
     // bluer water: mostly the clear palette with a little river sediment (template default 0.55)
