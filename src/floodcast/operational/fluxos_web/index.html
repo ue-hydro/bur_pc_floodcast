@@ -547,7 +547,10 @@ void main() {
     // Particles ride on water surface (terrain + water depth + small bump)
     vec3 worldPos = vec3(
         (pos.x - 0.5) * u_aspect,
-        z_norm * u_exaggeration * valid + water_offset + 0.003,
+        // lift capped at 5 cm of real height (a constant in world units
+        // would be metres at low vertical exaggeration)
+        z_norm * u_exaggeration * valid + water_offset
+            + min(0.003, 0.05 / u_z_range * u_exaggeration),
         -(pos.y - 0.5)
     );
 
@@ -928,7 +931,12 @@ void main() {
     // Compute water surface height = terrain + depth (both in normalized units)
     float terrain_y = z_norm * u_exaggeration * valid;
     float water_offset = depth / u_z_range * u_exaggeration;
-    float bump = step(0.001, depth) * 0.002;
+    // Anti-z-fighting lift, capped at 3 cm of REAL height. One world unit
+    // of y is u_z_range / u_exaggeration metres, so a constant world-unit
+    // lift would float the water metres above its true level whenever the
+    // exaggeration is low (and make riverside buildings look flooded).
+    float m2w = u_exaggeration / u_z_range;        // world y per metre
+    float bump = step(0.001, depth) * min(0.002, 0.03 * m2w);
 
     // ── Anti-wall-climb: when this vertex is DRY but adjacent to wet
     // cells (typical at building edges), the terrain jumps 20 m up to
@@ -977,7 +985,7 @@ void main() {
         // We're a dry vertex next to at least one wet neighbour — flatten
         // the water surface to the wet neighbour's, plus a small bump so
         // the water is visibly above the terrain rather than z-fighting.
-        pos.y = wall_ws + bump + 0.002;
+        pos.y = wall_ws + bump + min(0.002, 0.03 * m2w);
     } else {
         pos.y = terrain_y + water_offset + bump;
     }
@@ -1537,7 +1545,8 @@ void main() {
 
     float terrain_y = z_norm * u_exaggeration * valid;
     float water_offset = depth / u_z_range * u_exaggeration;
-    float bump = step(0.001, depth) * 0.004;  // slightly above water surface
+    // slightly above the water surface — capped at 6 cm of real height
+    float bump = step(0.001, depth) * min(0.004, 0.06 / u_z_range * u_exaggeration);
 
     vec3 pos = a_position;
     pos.y = terrain_y + water_offset + bump;
