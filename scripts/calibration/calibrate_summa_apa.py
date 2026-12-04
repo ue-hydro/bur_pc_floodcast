@@ -24,6 +24,14 @@ Round 3 (--peaks --round3 --seed <k>): same score, seeded from round-2 evaluatio
 wider bounds for the five parameters round 2 left at their limits (aquiferBaseflowRate, aquiferBaseflowExp,
 aquiferScaleFactor, rootingDepth, routingGammaShape); SUMMA's min/max columns are widened to match.
 Outputs go to apa3_log.jsonl / apa3_best.json / apa3/.
+
+Round 5 (--round5, 2026-12-04): the installed round-3 set lets the river fall to 0 m3/s within ~2 weeks of a
+flood (aquiferBaseflowExp 12.3 = on/off aquifer); Gamitinha never reads 0. Gamitinha score:
+0.35 KGE + 0.1 KGE(sqrt Q) + 0.1 HFV + 0.15 KGE(log(Q+0.05)) + 0.15 LOW + 0.15 REC - 2 max(0, 0.35 - KGE),
+LOW = 1 - |ln(dry-weather mean sim/obs)| on the measured lowest 30 % of days, REC = recession ratios 3/7/14 days
+after measured peaks; aquiferBaseflowExp limited to 1-6. Alvalade keeps the round-2 score (it reads 0 most days).
+Weights 0.8 / 0.2. Starts from the installed set; also scores the round-4 best (k=998).
+Outputs go to apa5_log.jsonl / apa5_best.json / apa5/.
 """
 import json
 import math
@@ -52,15 +60,18 @@ PEAKS = "--peaks" in sys.argv
 SEED = int(sys.argv[sys.argv.index("--seed") + 1]) if "--seed" in sys.argv else None
 _pos = [a for i, a in enumerate(sys.argv[1:], 1) if not a.startswith("--") and sys.argv[i - 1] != "--seed"]
 WORKERS = int(_pos[2]) if len(_pos) > 2 else 4
-ROUND3 = "--round3" in sys.argv   # wider bounds for the parameters round 2 left at their limits; seeded from apa2
-TAG = "apa3" if ROUND3 else ("apa2" if PEAKS else "apa")
+ROUND5 = "--round5" in sys.argv   # low-flow round: baseflow + recession terms, keeps the flood fit (see score)
+ROUND4 = "--round4" in sys.argv or ROUND5   # adds a recession term; starts from the INSTALLED parameters
+ROUND3 = "--round3" in sys.argv or ROUND4   # wider bounds for the parameters round 2 left at their limits; seeded from apa2
+PEAKS = PEAKS or ROUND4
+TAG = "apa5" if ROUND5 else "apa4" if ROUND4 else ("apa3" if ROUND3 else ("apa2" if PEAKS else "apa"))
 STEP = 0.1 if SEED is not None else 0.2
 START = datetime(2024, 10, 1, tzinfo=timezone.utc)
 SCORE_FROM = "2024-12-01"
 END = datetime(2026, 11, 14, tzinfo=timezone.utc)
 GAUGES = [  # name, SNIRH site id, model seg, weight
-    ("25G/03H Moinho da Gamitinha", 1627758798, 2022, 0.7 if "--peaks" in sys.argv else 0.6),
-    ("26G/05H Ponte Alvalade Sado", 1627758998, 2015, 0.3 if "--peaks" in sys.argv else 0.4),
+    ("25G/03H Moinho da Gamitinha", 1627758798, 2022, 0.8 if ROUND5 else 0.7 if "--peaks" in sys.argv else 0.6),
+    ("26G/05H Ponte Alvalade Sado", 1627758998, 2015, 0.2 if ROUND5 else 0.3 if "--peaks" in sys.argv else 0.4),
 ]
 # name, file, low, high, log10?, default (current calibrated values)
 PARAMS = [
@@ -80,6 +91,19 @@ if ROUND3:   # round 2 ended at (or next to) these limits
     WIDER = {"aquiferBaseflowRate": (-12.0, -6.0), "aquiferBaseflowExp": (1.0, 20.0), "aquiferScaleFactor": (-1.0, 2.0),
              "rootingDepth": (0.1, 3.0), "routingGammaShape": (1.0, 10.0)}
     PARAMS = [(n, f, *WIDER.get(n, (lo, hi)), lg, d) for (n, f, lo, hi, lg, d) in PARAMS]
+if ROUND4:   # round 3 drove baseflowExp to 12 (aquifer = on/off switch, no baseflow); keep it physical
+    PARAMS = [(n, f, *((1.0, 6.0) if n == "aquiferBaseflowExp" else (lo, hi)), lg, d) for (n, f, lo, hi, lg, d) in PARAMS]
+
+
+def _installed() -> dict:
+    """Current (installed) values from the domain's SUMMA parameter files."""
+    out = {}
+    for fname in ("localParamInfo.txt", "basinParamInfo.txt"):
+        for ln in (REPO / "domains/alcacer_do_sal/summa" / fname).read_text().splitlines():
+            m = re.match(r"^(\w+)\s*\|\s*([-+.\deEdD]+)", ln)
+            if m:
+                out[m.group(1)] = float(m.group(2).replace("d", "e").replace("D", "e"))
+    return out
 
 
 def _chain():
@@ -177,6 +201,29 @@ CFG = CFG.model_copy(update={"hydrology": CFG.hydrology.model_copy(update={"rese
 LOCK = threading.Lock()
 
 
+def recession(common, o, s, lags=(3, 7, 14), eps=0.05) -> tuple[float, int]:
+    """1 - mean |ln(sim ratio / obs ratio)| of Q(peak + lag) / Q(peak) over the measured peaks
+    (days >= measured P90 that are a local maximum, 10 days apart). 1 = same recession shape."""
+    idx = {d: i for i, d in enumerate(common)}
+    thr = np.quantile(o, 0.9)
+    peaks, last = [], None
+    for i, d in enumerate(common):
+        if o[i] >= thr and o[i] >= o[max(0, i - 1)] and (i + 1 >= len(o) or o[i] >= o[i + 1]):
+            dd = datetime.fromisoformat(d)
+            if last is None or (dd - last).days >= 10:
+                peaks.append(i)
+                last = dd
+    errs = []
+    for i in peaks:
+        d0 = datetime.fromisoformat(common[i])
+        for lag in lags:
+            j = idx.get((d0 + timedelta(days=lag)).strftime("%Y-%m-%d"))
+            if j is not None:
+                ro, rs = (o[j] + eps) / (o[i] + eps), (s[j] + eps) / (s[i] + eps)
+                errs.append(abs(math.log(rs / ro)))
+    return (max(-1.0, 1 - float(np.mean(errs))) if errs else 0.0), len(peaks)
+
+
 def score(days, series) -> tuple[float, dict]:
     total, parts = 0.0, {}
     for name, _, seg, w in GAUGES:
@@ -188,11 +235,27 @@ def score(days, series) -> tuple[float, dict]:
         k, kl = kge(s, o), kge(np.log(s + 1), np.log(o + 1))
         hi = o >= np.quantile(o, 0.9)
         hfv = float(s[hi].sum() / o[hi].sum())
-        if PEAKS:
+        rec, npk = recession(common, o, s)
+        lo_ = o <= np.quantile(o, 0.3)   # dry-weather days (Gamitinha 0.2-0.8 m3/s; Alvalade 0)
+        low = max(-1.0, 1 - abs(math.log((s[lo_].mean() + 0.02) / (o[lo_].mean() + 0.02))))
+        kl05 = kge(np.log(s + 0.05), np.log(o + 0.05))   # log(Q+1) cannot see 0 vs 0.5 m3/s; this can
+        if ROUND5 and name.startswith("25G"):   # Gamitinha: never 0 measured (dry-weather 0.2-0.8 m3/s)
+            f = (0.35 * k + 0.1 * kge(np.sqrt(s), np.sqrt(o)) + 0.1 * (1 - abs(hfv - 1))
+                 + 0.15 * max(-1.0, kl05) + 0.15 * low + 0.15 * rec)
+            f -= 2 * max(0.0, 0.35 - k)   # do not buy baseflow with the floods (round 4 fell to KGE 0.12)
+        elif ROUND5:   # Alvalade: 0 most days (below Monte da Rocha), low-flow terms meaningless -> round-2 score
+            f = 0.5 * k + 0.2 * kge(np.sqrt(s), np.sqrt(o)) + 0.15 * kl + 0.15 * (1 - abs(hfv - 1))
+        elif ROUND4:
+            f = (0.4 * k + 0.15 * kge(np.sqrt(s), np.sqrt(o)) + 0.15 * kl + 0.1 * (1 - abs(hfv - 1))
+                 + 0.2 * rec)
+        elif PEAKS:
             f = 0.5 * k + 0.2 * kge(np.sqrt(s), np.sqrt(o)) + 0.15 * kl + 0.15 * (1 - abs(hfv - 1))
         else:
             f = 0.5 * k + 0.5 * kl
         parts[name] = {"f": round(f, 3), "kge": round(k, 3), "logkge": round(kl, 3), "hfv": round(hfv, 2),
+                       "rec": round(rec, 3), "peaks": npk, "low": round(low, 3), "logkge05": round(kl05, 3),
+                       "lowq_sim": round(float(s[lo_].mean()), 3), "lowq_obs": round(float(o[lo_].mean()), 3),
+                       "zero_days": round(float((s < 0.01).mean()), 3),
                        "n": len(common), "mean_sim": round(float(s.mean()), 2), "mean_obs": round(float(o.mean()), 2)}
         total += w * f
     return total, parts
@@ -219,7 +282,7 @@ def evaluate(k: int, x: dict) -> float:
     with LOCK, (S / f"{TAG}_log.jsonl").open("a") as fh:
         fh.write(json.dumps({"k": k, "f": f, "parts": parts, "x": x}) + "\n")
     shutil.rmtree(rd, ignore_errors=True)
-    print(f"e{k:03d} f={f:.3f} " + " | ".join(f"{n.split()[1]} kge={v['kge']:.2f} log={v['logkge']:.2f} "
+    print(f"e{k:03d} f={f:.3f} " + " | ".join(f"{n.split()[1]} kge={v['kge']:.2f} log={v['logkge']:.2f} rec={v['rec']:.2f} low={v['low']:.2f} "
                                                f"mean {v['mean_sim']}/{v['mean_obs']}" for n, v in parts.items()), flush=True)
     return f
 
@@ -232,12 +295,23 @@ def main():
     (S / TAG).mkdir(exist_ok=True)
     rng = random.Random(23 if PEAKS else 11)
     x0 = {p[0]: p[5] for p in PARAMS}
-    if SEED is not None:
+    if ROUND4:   # start from what is installed (round 3), clipped into the round-4 ranges
+        inst = _installed()
+        for (n, _f, lo, hi, lg, _d) in PARAMS:
+            v = inst[n]
+            x0[n] = 10 ** min(max(math.log10(v), lo), hi) if lg else min(max(v, lo), hi)
+    elif SEED is not None:
         for ln in (S / ("apa2_log.jsonl" if ROUND3 else "apa_log.jsonl")).read_text().splitlines():
             rec = json.loads(ln)
             if rec["k"] == SEED:
                 x0 = rec["x"]
     u0 = [math.log10(x0[n]) if lg else x0[n] for (n, _, lo, hi, lg, _d) in PARAMS]
+    logf = S / f"{TAG}_log.jsonl"
+    done = [json.loads(ln)["k"] for ln in logf.read_text().splitlines()] if logf.is_file() else []
+    if ROUND4 and 999 not in done:
+        evaluate(999, {n: inst[n] for (n, *_r) in PARAMS})   # baseline: installed round 3 exactly, new score
+    if ROUND5 and 998 not in done and (S / "apa4_best.json").is_file():
+        evaluate(998, json.loads((S / "apa4_best.json").read_text())["x"])   # round-4 best, new score
     best_u, best_f = u0, evaluate(0, to_x(u0))
     k = 1
     with ThreadPoolExecutor(WORKERS) as ex:

@@ -40,3 +40,20 @@ moved, so the calibration has converged for this model structure. Remaining erro
 their measured volume at Gamitinha, and Alvalade is too wet. The SUMMA min/max columns were widened
 where an installed value lies outside them. After installing, re-spin the state:
 `.venv/bin/python scripts/spinup_era5.py run/laptop.toml`.
+
+## Round 5 (2026-12-04): low-flow terms — NOT installed
+
+`python scripts/calibration/calibrate_summa_apa.py $PWD/run/calib_apa4 120 6 --round5` (absolute scratch path:
+docker refuses relative bind mounts). Score in the script docstring (adds log(Q+0.05), dry-weather volume and
+recession terms at Gamitinha; aquiferBaseflowExp ≤ 6). Best (k=105):
+
+| | Gamitinha KGE | HFV | dry-weather mean (obs 0.45) | days at 0 | recession | Alvalade KGE |
+|---|---|---|---|---|---|---|
+| installed (round 3) | 0.40 | 0.53 | 0.07 | 55 % | −0.51 | −0.06 |
+| round 5 best | 0.50 | 0.61 | 0.25 | 43 % | +0.12 | −0.76 |
+
+Not installed: the river still falls to 0 m3/s every summer and within 2–4 weeks of spring floods (measured
+Gamitinha 0.2–2 m3/s), autumn storms overshoot more (Nov 2025: measured 5.3, sim 47 vs 35), Alvalade got wetter,
+and routingGammaScale went to its upper bound. The search turned the aquifer off (rate 8e-11, scale 41) instead
+of using it: this model structure (endorheic dams, bigBuckt aquifer fed by k_soil ~7e-7) cannot hold the measured
+baseflow, so the fix is structural (dam/irrigation releases, groundwater recharge), not more parameter search.
