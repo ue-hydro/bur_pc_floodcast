@@ -466,58 +466,41 @@ class FluxosEngine:
             return None
 
     def _add_city_layer(self, webgl_dir: Path) -> None:
-        """Real-city layer of the 3-D viewer (FLUXOS add_city_layer): named streets with labels and a
-        street-by-street flood timeline (when each street floods, how deep, peak).
+        """Real-city layer of the 3-D viewer (FLUXOS add_city_layer): named streets with labels, a
+        street-by-street flood timeline, and the OpenStreetMap building footprints drawn in 3-D.
 
         Read from the OSM extract stored with the domain (``impact/city_osm.xml``), so no map download
-        per forecast. On this 20 m grid it is streets only (building footprints need <= 5 m cells).
-        The permanent river (``impacts.permanent_water``) is left out, as in the impact tables:
+        per forecast. FLUXOS draws buildings only on grids of 5 m or finer; here (20 m) we allow them
+        for orientation: a footprint is often smaller than one cell, so the building's "water at the
+        walls" time is coarse (the impact table, computed by impacts.py, is the reference count).
+        The permanent river (``impacts.permanent_water``) is ignored, as in the impact tables:
         otherwise bridges and riverside streets read as flooded at any flow. Optional: any failure
         leaves the viewer without the layer."""
         import contextlib
         import io
-        import json
-
-        from PIL import Image
 
         from . import impacts
+        from .vendor import add_city_layer as acl
         from .vendor import fluxos_viewer as fv
-        from .vendor.add_city_layer import build_city_layer
 
         osm = self.domain.root / "impact" / "city_osm.xml"
         if not osm.is_file():
             return
         fl = self.domain.fluxos
-        tmp = webgl_dir.parent / f".{webgl_dir.name}_city"
         try:
-            shutil.rmtree(tmp, ignore_errors=True)
-            (tmp / "data" / "velocity").mkdir(parents=True)
-            for f in (webgl_dir / "data").iterdir():   # metadata.json, heightmap.png, ... (not the frames)
-                if f.is_file():
-                    shutil.copyfile(f, tmp / "data" / f.name)
             river = impacts.permanent_water(self.domain.root)
-            river = np.flipud(river) if river is not None else None   # viewer frames: row 0 = north
-            for png in sorted((webgl_dir / "data" / "velocity").glob("v_*.png")):
-                im = np.array(Image.open(png))
-                if river is not None and river.shape == im.shape[:2]:
-                    im[river, 3] = 0
-                Image.fromarray(im).save(tmp / "data" / "velocity" / png.name)
+            mask = np.flipud(river) if river is not None else None   # viewer frames: row 0 = north
             x0, y0 = float(fl["xllcorner"]), float(fl["yllcorner"])
             x1 = x0 + float(fl["ncols"]) * float(fl["cellsize_m"])
             y1 = y0 + float(fl["nrows"]) * float(fl["cellsize_m"])
             tf = fv.make_crs_to_latlon(fl.get("crs", "EPSG:32629"))
+            acl.MAX_CELL_FOR_BUILDINGS = max(acl.MAX_CELL_FOR_BUILDINGS, float(fl["cellsize_m"]))
             with contextlib.redirect_stdout(io.StringIO()) as chatter:
-                build_city_layer(str(tmp), ll_to_xy=tf.inverse, extent=(x0, y0, x1, y1), osm_file=str(osm))
+                acl.build_city_layer(str(webgl_dir), ll_to_xy=tf.inverse, extent=(x0, y0, x1, y1),
+                                     osm_file=str(osm), ignore_mask=mask)
             log.debug("city layer: %s", chatter.getvalue()[-500:])
-            shutil.copyfile(tmp / "data" / "city.json", webgl_dir / "data" / "city.json")
-            meta_path = webgl_dir / "data" / "metadata.json"
-            meta = json.loads(meta_path.read_text())
-            meta["has_city"] = True
-            meta_path.write_text(json.dumps(meta, indent=2))
         except Exception as exc:
             log.warning("3-D viewer street layer not produced: %s", exc)
-        finally:
-            shutil.rmtree(tmp, ignore_errors=True)
 
     def _land_ground(self, ny: int, nx: int):
         """Ground elevation (FLUXOS datum) under each output cell, for depths on land. FLUXOS output

@@ -144,6 +144,9 @@ def refit_if_due(domain, state_dir: Path, now: datetime | None = None, force: bo
     gauge = gauges.gauge_config(domain)
     if gauge is None:
         return current
+    gauges.ACCESS_FILE = gauges.ACCESS_FILE or Path(state_dir) / "snirh_access.json"
+    if gauges.snirh_paused() > 0:
+        return current   # SNIRH in its back-off period: try another day
     if current and not force:
         age_h = (now - datetime.fromisoformat(current["fitted_utc"].replace("Z", "+00:00"))).total_seconds() / 3600
         if age_h < REFIT_EVERY_H:

@@ -418,8 +418,8 @@ T: dict[str, tuple[str, str]] = {
     "vc_drop": ("Aproximar", "Drop"),
     "vc_drop_tip": ("Depois clique no terreno para aproximar a câmara desse ponto",
                     "Then click on the terrain to swoop the camera down to that point"),
-    "exag_tip": ("Aumenta ou reduz o relevo na animação 3D (1× = escala por defeito do visualizador)",
-                 "Raises or flattens the relief in the 3-D animation (1× = the viewer's default scale)"),
+    "exag_tip": ("Exagero do relevo na animação 3D: 0 = nenhum (terreno, água e edifícios nas proporções reais); cada unidade soma mais uma vez o relevo real (2 = relevo 3 vezes maior)",
+                 "Relief exaggeration in the 3-D animation: 0 = none (terrain, water and buildings at their real proportions); each unit adds the real relief once more (2 = relief 3 times higher)"),
     "rain_tip": ("Mostra a chuva na animação 3D quando e com a intensidade prevista (sem chuva prevista, não chove)",
                  "Shows rain in the 3-D animation when and as hard as forecast (no forecast rain, no rain)"),
     "sun_lbl": ("Condições de luz locais", "Local light conditions"),
@@ -493,14 +493,14 @@ T: dict[str, tuple[str, str]] = {
         "(2) Se forem excedidos, corre-se um conjunto de simulações hidrológicas (SUMMA para os processos na bacia e mizuRoute para o escoamento no rio) e obtém-se o caudal previsto em Alcácer do Sal. "
         "(3) Se o caudal previsto exceder limiares, corre-se o modelo hidrodinâmico FLUXOS para estimar a extensão e a profundidade da inundação junto à vila. "
         "Os níveis Vigilância, Aviso e Alerta resultam destes limiares. "
-        "(4) A animação 3D mostra a água simulada sobre o terreno e o mapa de satélite, com os nomes das ruas e, para cada rua, "
+        "(4) A animação 3D mostra a água simulada sobre o terreno e o mapa de satélite, com os edifícios, os nomes das ruas e, para cada rua, "
         "quando a água chega, a profundidade e o pico, em hora de Lisboa (camada «cidade real» do visualizador FLUXOS, com ruas do OpenStreetMap).",
         "The system continuously checks ECMWF weather forecasts. "
         "(1) Screening: forecast rainfall over the basin is compared with thresholds. "
         "(2) If they are exceeded, an ensemble of hydrological simulations is run (SUMMA for basin processes and mizuRoute for river routing) giving the forecast flow at Alcácer do Sal. "
         "(3) If the forecast flow exceeds thresholds, the FLUXOS hydrodynamic model is run to estimate flood extent and depth near the town. "
         "The Watch, Warning and Alert levels follow from these thresholds. "
-        "(4) The 3-D animation shows the simulated water over the terrain and satellite map, with street names and, for each street, "
+        "(4) The 3-D animation shows the simulated water over the terrain and satellite map, with the buildings, street names and, for each street, "
         "when the water arrives, how deep it gets and its peak, in Lisbon time (the FLUXOS viewer's \u201creal city\u201d layer, with streets from OpenStreetMap).",
     ),
     "about_lim_h": ("Limitações importantes", "Important limitations"),
@@ -511,7 +511,7 @@ T: dict[str, tuple[str, str]] = {
             "O terreno do modelo hidráulico vem de um modelo digital de superfície; a batimetria do rio e as estruturas (pontes, diques) não estão representadas com rigor.",
             "Os mapas mostram profundidades máximas simuladas, não o momento nem o tempo de chegada da água, e não indicam locais seguros.",
             "A maré e a influência do estuário do Sado estão representadas de forma simplificada (nível do mar previsto na foz, sem calibração) ou podem não estar representadas.",
-            "Na animação 3D, a água em cada rua é lida na grelha de 20 m do modelo: ruas estreitas recebem a profundidade média de células de 20 m e uma rua conta como alagada com pelo menos 10 cm de água em 10 m (ou 10 %) do seu comprimento. O próprio rio não conta como inundação. A esta resolução não se desenham edifícios em 3D, e ruas sem nome no OpenStreetMap não aparecem.",
+            "Na animação 3D, a água em cada rua é lida na grelha de 20 m do modelo: ruas estreitas recebem a profundidade média de células de 20 m e uma rua conta como alagada com pelo menos 10 cm de água em 10 m (ou 10 %) do seu comprimento. O próprio rio não conta como inundação. Os edifícios em 3D (contornos do OpenStreetMap, altura indicada ou estimada) servem de orientação: muitos são menores do que uma célula de 20 m, por isso o momento em que a água lhes chega é aproximado; a contagem de referência é a da secção Impactos. Ruas sem nome no OpenStreetMap não aparecem. Por defeito o relevo é mostrado nas proporções reais (sem exagero).",
             "Falhas de dados ou de modelos podem levar a previsões em falta ou desatualizadas; neste caso o sítio mostra «Sem dados fiáveis».",
         ),
         (
@@ -520,7 +520,7 @@ T: dict[str, tuple[str, str]] = {
             "The hydraulic model terrain comes from a digital surface model; river bathymetry and structures (bridges, dikes) are not represented accurately.",
             "Maps show simulated maximum depths, not timing or arrival time of the water, and do not indicate safe places.",
             "The tide and the influence of the Sado estuary are represented in a simplified way (forecast sea level at the mouth, uncalibrated) or may not be represented.",
-            "In the 3-D animation the water on each street is read on the model's 20 m grid: narrow streets take the average depth of 20 m cells, and a street counts as flooded with at least 10 cm of water over 10 m (or 10 %) of its length. The river itself does not count as flooding. At this resolution no 3-D buildings are drawn, and streets without a name in OpenStreetMap are not shown.",
+            "In the 3-D animation the water on each street is read on the model's 20 m grid: narrow streets take the average depth of 20 m cells, and a street counts as flooded with at least 10 cm of water over 10 m (or 10 %) of its length. The river itself does not count as flooding. The 3-D buildings (OpenStreetMap footprints, stated or estimated height) are for orientation: many are smaller than one 20 m cell, so the time the water reaches them is approximate; the reference count is the one in the Impacts section. Streets without a name in OpenStreetMap are not shown. By default the relief is shown at its real proportions (no exaggeration).",
             "Data or model failures can lead to missing or outdated forecasts; in that case the site shows “No reliable data”.",
         ),
     ),
@@ -1809,8 +1809,8 @@ def _animation_block(i18n: _I18n, scenarios: list[dict], prefix: str, data_rel: 
         f'<path d="M8 18l-1 3M12 18l-1 3M16 18l-1 3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>'
         f'<span>{i18n.raw("rain_lbl")}</span><span class="sw" aria-hidden="true"><i></i></span></button>'
         f'<label class="exagctl" title="{_esc(i18n.plain("exag_tip"))}"><span>{i18n.raw("exag_lbl")}</span>'
-        f'<input type="range" class="exagslider" min="0.5" max="6" step="0.25" value="1" aria-label="{_esc(i18n.plain("exag_lbl"))}">'
-        f'<b class="exagv">1×</b></label>'
+        f'<input type="range" class="exagslider" min="0" max="10" step="0.5" value="0" aria-label="{_esc(i18n.plain("exag_lbl"))}">'
+        f'<b class="exagv">0</b></label>'
         f'<div class="vc-group"><span class="vc-gl">{i18n.raw("vc_show")}</span>'
         f'<button type="button" class="vc-px" data-id="btn-water" aria-pressed="true">{i18n.raw("vc_water")}</button>'
         f'<button type="button" class="vc-px" data-id="btn-sat" aria-pressed="true">{i18n.raw("vc_sat")}</button></div>'

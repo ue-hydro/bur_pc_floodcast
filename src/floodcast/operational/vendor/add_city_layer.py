@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Vendored verbatim from FLUXOS_cpp supporting_scripts/2_Read_Outputs/output_supporting_lib/add_city_layer.py
-# (commit 4054be2, real-city layer). Do not edit here: update FLUXOS and re-copy.
+# (commit c3600c9, real-city layer + ignore_mask). Do not edit here: update FLUXOS and re-copy.
 """Add a "real city" layer to an exported FLUXOS WebGL viewer folder.
 
 Reads the viewer's ``data/metadata.json`` (bounding box, grid size, depth
@@ -179,7 +179,7 @@ def _parse_height(tags):
 
 # ── main ────────────────────────────────────────────────────────────────
 def build_city_layer(web_dir, ll_to_xy=None, extent=None, osm_bbox=None,
-                     osm_file=None, depth_threshold=0.10):
+                     osm_file=None, depth_threshold=0.10, ignore_mask=None):
     """Write ``data/city.json`` for the exported viewer in ``web_dir``.
 
     ll_to_xy : optional ``(lon, lat) -> (x, y)`` into the DEM's own CRS,
@@ -189,6 +189,11 @@ def build_city_layer(web_dir, ll_to_xy=None, extent=None, osm_bbox=None,
     osm_bbox : optional lat/lon box to request from OpenStreetMap (defaults
                to the metadata box; pass the box enclosing all four DEM
                corners when the grid is rotated against the meridians).
+
+    ignore_mask : optional boolean array (height, width), rows north-first
+               like the frames; True cells never count as flooded. Use it
+               for permanent water (river channel, reservoirs) so bridges
+               and riverside streets are not "flooded" from the first frame.
 
     Returns the number of (streets, buildings) written; (0, 0) means OSM has
     nothing in the area and no layer was added.
@@ -274,6 +279,12 @@ def build_city_layer(web_dir, ll_to_xy=None, extent=None, osm_bbox=None,
         c, r = int(round(p[0])), int(round(p[1]))
         return 0 <= c < W and 0 <= r < H and valid[r, c]
 
+    if ignore_mask is not None:
+        ignore_mask = np.asarray(ignore_mask, dtype=bool)
+        if ignore_mask.shape != (H, W):
+            raise RuntimeError(f"ignore_mask must have shape ({H}, {W}), "
+                               f"got {ignore_mask.shape}")
+
     streets = []
     for (name, kind), lines in sorted(street_lines.items()):
         pts = [p for ln in lines for p in densify(ln) if inside(p)]
@@ -320,6 +331,8 @@ def build_city_layer(web_dir, ll_to_xy=None, extent=None, osm_bbox=None,
             os.path.join(data_dir, "velocity", f"v_{fi:04d}.png")))
         d = im[..., 2].astype(np.float32) / 255.0 * h_max
         d[im[..., 3] < 128] = 0.0
+        if ignore_mask is not None:
+            d[ignore_mask] = 0.0
         for s in streets:
             v = d[s["rows"], s["cols"]]
             wet = v >= thr

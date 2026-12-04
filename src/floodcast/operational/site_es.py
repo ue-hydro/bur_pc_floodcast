@@ -151,7 +151,7 @@ ES = {
     "vc_cam_3d": "3D",
     "vc_drop": "Acercar",
     "vc_drop_tip": "Después haga clic en el terreno para acercar la cámara a ese punto",
-    "exag_tip": "Aumenta o reduce el relieve en la animación 3D (1× = escala por defecto del visor)",
+    "exag_tip": "Exageración del relieve en la animación 3D: 0 = ninguna (terreno, agua y edificios en sus proporciones reales); cada unidad suma otra vez el relieve real (2 = relieve 3 veces mayor)",
     "rain_tip": "Muestra la lluvia en la animación 3D cuándo y con la intensidad prevista (sin lluvia prevista, no llueve)",
     "sun_lbl": "Condiciones de luz locales",
     "anim_hyd": "Caudal de entrada al modelo FLUXOS y lluvia prevista sobre Alcácer do Sal",
@@ -205,7 +205,7 @@ ES = {
                  "Alcácer do Sal. (3) Si el caudal previsto supera los umbrales, se ejecuta el modelo hidrodinámico FLUXOS para "
                  "estimar la extensión y la profundidad de la inundación junto a la localidad. Los niveles de Vigilancia, Aviso "
                  "y Alerta se derivan de estos umbrales. (4) La animación 3D muestra el agua simulada sobre el terreno y el mapa "
-                 "de satélite, con los nombres de las calles y, para cada calle, cuándo llega el agua, su profundidad y su pico, en "
+                 "de satélite, con los edificios, los nombres de las calles y, para cada calle, cuándo llega el agua, su profundidad y su pico, en "
                  "hora de Lisboa (capa «ciudad real» del visor FLUXOS, con calles de OpenStreetMap).",
     "about_lim_h": "Limitaciones importantes",
     "about_lim": (
@@ -218,8 +218,10 @@ ES = {
         "La marea y la influencia del estuario del Sado se representan de forma simplificada (nivel del mar previsto en la desembocadura, sin calibrar) o pueden no estar representadas.",
         "En la animación 3D el agua de cada calle se lee en la malla de 20 m del modelo: las calles estrechas toman la "
         "profundidad media de celdas de 20 m, y una calle cuenta como inundada con al menos 10 cm de agua en 10 m (o el 10 %) "
-        "de su longitud. El propio río no cuenta como inundación. A esta resolución no se dibujan edificios en 3D, y las calles "
-        "sin nombre en OpenStreetMap no aparecen.",
+        "de su longitud. El propio río no cuenta como inundación. Los edificios en 3D (contornos de OpenStreetMap, altura indicada "
+        "o estimada) sirven de orientación: muchos son menores que una celda de 20 m, así que el momento en que les llega el agua es "
+        "aproximado; el recuento de referencia es el de la sección Impactos. Las calles sin nombre en OpenStreetMap no aparecen. "
+        "Por defecto el relieve se muestra en sus proporciones reales (sin exageración).",
         "Los fallos de datos o de los modelos pueden provocar previsiones ausentes o desactualizadas; en ese caso el sitio "
         "muestra «Sin datos fiables».",
     ),

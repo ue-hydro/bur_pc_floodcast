@@ -22,6 +22,8 @@ import html
 import json
 import logging
 import re
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
@@ -39,6 +41,81 @@ SNIRH_TZ = timezone.utc
 OBS_BEFORE_H = 48        # measured levels shown before the forecast start
 REFRESH_AFTER_END_H = 12  # keep fetching measurements until this long after the forecast window
 FILE = "gauge_level.json"
+
+# Polite use of the public SNIRH server: at least MIN_GAP_S between requests; one shared download
+# for all recent forecasts (sliced per forecast, reused for REUSE_S); after a failure no request for
+# a back-off period (1 h, doubling up to 12 h), kept in ACCESS_FILE so restarts do not retry at once.
+MIN_GAP_S = 20.0
+REUSE_S = 50 * 60
+BACKOFF_S = (3600, 7200, 14400, 28800, 43200)
+ACCESS_FILE: Path | None = None   # set by the loop (store state dir); None = in memory only
+_access = {"last_req": 0.0, "fails": 0, "pause_until": 0.0}
+_shared: dict = {}   # site -> {"start", "end", "t", "data"} of the last full download
+
+
+class SnirhPaused(RuntimeError):
+    """No request sent: SNIRH is in its back-off period after a failure."""
+
+
+def _load_access() -> None:
+    if ACCESS_FILE and ACCESS_FILE.is_file() and not _access.get("loaded"):
+        try:
+            _access.update(json.loads(ACCESS_FILE.read_text()))
+        except (OSError, ValueError):
+            pass
+    _access["loaded"] = True
+
+
+def _save_access() -> None:
+    if ACCESS_FILE:
+        try:
+            ACCESS_FILE.parent.mkdir(parents=True, exist_ok=True)
+            ACCESS_FILE.write_text(json.dumps({k: v for k, v in _access.items() if k != "loaded"}))
+        except OSError:
+            pass
+
+
+def snirh_paused() -> float:
+    """Seconds left in the back-off period (0 = requests allowed)."""
+    _load_access()
+    return max(0.0, float(_access.get("pause_until", 0)) - time.time())
+
+
+def last_request_age() -> float:
+    _load_access()
+    return time.time() - float(_access.get("last_req", 0))
+
+
+def _snirh_get(url: str, timeout: int) -> str:
+    left = snirh_paused()
+    if left > 0:
+        raise SnirhPaused(f"SNIRH paused for {left / 60:.0f} more min after errors")
+    wait = MIN_GAP_S - last_request_age()
+    if wait > 0:
+        time.sleep(wait)
+    _access["last_req"] = time.time()
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (floodcast research forecast)"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            text = resp.read().decode("latin-1")
+    except Exception as exc:
+        n = int(_access.get("fails", 0))
+        _access["fails"] = n + 1
+        pause = BACKOFF_S[min(n, len(BACKOFF_S) - 1)]
+        _access["pause_until"] = time.time() + pause
+        code = exc.code if isinstance(exc, urllib.error.HTTPError) else None
+        retry = exc.headers.get("Retry-After") if isinstance(exc, urllib.error.HTTPError) else None
+        if retry and str(retry).isdigit():
+            _access["pause_until"] = max(_access["pause_until"], time.time() + int(retry))
+        _access["last_error"] = f"{type(exc).__name__} {code or ''} {getattr(exc, 'reason', '')}".strip()
+        _save_access()
+        log.warning("SNIRH request failed (%s); no SNIRH requests for %.0f min", _access["last_error"],
+                    (_access["pause_until"] - time.time()) / 60)
+        raise
+    _access["fails"] = 0
+    _access["pause_until"] = 0.0
+    _save_access()
+    return text
 
 
 def gauge_config(domain) -> dict | None:
@@ -58,15 +135,27 @@ def _parse_iso(s: str) -> datetime:
 # ---------------------------------------------------------------- observed (SNIRH)
 
 
+def prefetch_observed(gauge: dict, start: datetime, end: datetime) -> dict:
+    """One download covering every recent forecast; later ``fetch_observed`` calls inside
+    [start, end] are served from it for REUSE_S."""
+    _shared.pop(str(gauge["snirh_site"]), None)
+    d = fetch_observed(gauge, start, end)
+    _shared[str(gauge["snirh_site"])] = {"start": start, "end": end, "t": time.time(), "data": d}
+    return d
+
+
 def fetch_observed(gauge: dict, start: datetime, end: datetime, timeout: int = 60) -> dict:
     """Measured level (m above mean sea level) between ``start`` and ``end`` (UTC)."""
     q = {"sites": gauge["snirh_site"], "pars": gauge.get("snirh_parameter", 1843),
          "tmin": start.astimezone(SNIRH_TZ).strftime("%d/%m/%Y"),
          "tmax": (end.astimezone(SNIRH_TZ) + timedelta(days=1)).strftime("%d/%m/%Y")}
-    req = urllib.request.Request(SNIRH_DATA + "?" + urllib.parse.urlencode(q),
-                                 headers={"User-Agent": "Mozilla/5.0 (floodcast research forecast)"})
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        text = resp.read().decode("latin-1")
+    site = str(gauge["snirh_site"])
+    sh = _shared.get(site)
+    if sh and sh["start"] <= start and end <= sh["end"] and time.time() - sh["t"] < REUSE_S:
+        d = sh["data"]   # slice of the shared download: no request
+        keep = [(t, v) for t, v in zip(d["times_utc"], d["level_m"]) if start <= _parse_iso(t) <= end]
+        return {**d, "times_utc": [t for t, _ in keep], "level_m": [v for _, v in keep]}
+    text = _snirh_get(SNIRH_DATA + "?" + urllib.parse.urlencode(q), timeout)
     zero = float(gauge.get("gauge_zero_m", 0.0))
     times, vals = [], []
     for d, v in re.findall(r"(\d{2}/\d{2}/\d{4} \d{2}:\d{2})\s*</td>\s*<td[^>]*>\s*([-\d.,]+)\s*</td>", text):
@@ -232,7 +321,8 @@ def update_cycle(cycle_dir: Path, domain, *, refresh_observed: bool = True, now:
                 new["complete"] = now > t_last + timedelta(hours=REFRESH_AFTER_END_H)
                 doc["observed"] = new
         except Exception as exc:
-            log.warning("APA gauge %s: measurements unavailable (%s)", gauge.get("code"), type(exc).__name__)
+            if not isinstance(exc, SnirhPaused):
+                log.warning("APA gauge %s: measurements unavailable (%s)", gauge.get("code"), type(exc).__name__)
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(doc, ensure_ascii=False, allow_nan=False))
     tmp.replace(path)

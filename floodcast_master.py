@@ -440,6 +440,7 @@ def handle_cycle(cfg: OperationalConfig, p: CycleProcessor, cycle: datetime, *, 
                     try:   # forecast river level at the APA gauge (+ the measurements so far)
                         from floodcast.operational import gauges
 
+                        gauges.ACCESS_FILE = store.root / "state" / "snirh_access.json"
                         gauges.update_cycle(out, p.domain)
                     except Exception as exc:
                         log.warning("gauge level comparison not produced: %s", exc)
@@ -573,12 +574,37 @@ def refresh_gauges(cfg: OperationalConfig, store, p, force: bool = False) -> boo
     _gauge_last["t"] = time.monotonic()
     from floodcast.operational import gauges
 
-    if gauges.gauge_config(p.domain) is None:
+    gauge = gauges.gauge_config(p.domain)
+    if gauge is None:
+        return False
+    # SNIRH is a public server: the last request time and any back-off survive restarts, and all
+    # recent forecasts share ONE download (sliced per forecast) instead of one request each.
+    gauges.ACCESS_FILE = store.root / "state" / "snirh_access.json"
+    if gauges.snirh_paused() > 0 or (not force and gauges.last_request_age() < GAUGE_REFRESH_S - 60):
         return False
     changed = False
     cutoff = now_utc() - timedelta(days=7)
+    todo = []
     for cdir in sorted((store.root / "cycles").glob("*/hydraulics")):
         cdir = cdir.parent
+        try:
+            if parse_cycle(cdir.name) < cutoff:
+                continue
+            f = cdir / gauges.FILE
+            if f.is_file() and (json.loads(f.read_text()).get("observed") or {}).get("complete"):
+                continue
+            todo.append(cdir)
+        except Exception:
+            continue
+    if not todo:
+        return False
+    try:
+        gauges.prefetch_observed(gauge, cutoff - timedelta(hours=gauges.OBS_BEFORE_H),
+                                 now_utc() + timedelta(hours=1))
+    except Exception as exc:
+        log.warning("APA gauge %s: measurements unavailable (%s); next try after the pause", gauge.get("code"), exc)
+        return False
+    for cdir in todo:
         try:
             if parse_cycle(cdir.name) < cutoff:
                 continue

@@ -440,14 +440,14 @@
     });
   });
 
-  // ---- vertical exaggeration slider on the 3-D viewer (factor x the viewer's default relief)
-  var EXAG = 1;
-  function sendExag(w) { try { w.postMessage({ type: "fluxos-exag", factor: EXAG }, "*"); } catch (e) {} }
+  // ---- vertical exaggeration slider on the 3-D viewer: 0 = none (real proportions), e = (1 + e) x real
+  var EXAG = 0;
+  function sendExag(w) { try { w.postMessage({ type: "fluxos-exag", extra: EXAG }, "*"); } catch (e) {} }
   Array.prototype.forEach.call(document.querySelectorAll(".exagslider"), function (sl) {
     var out = sl.parentElement.querySelector(".exagv");
     sl.addEventListener("input", function () {
-      EXAG = +sl.value || 1;
-      if (out) out.textContent = (EXAG % 1 ? EXAG.toFixed(2).replace(/0$/, "") : EXAG) + "×";
+      EXAG = Math.max(0, +sl.value || 0);
+      if (out) out.textContent = EXAG % 1 ? EXAG.toFixed(1) : String(EXAG);
       var fr = document.querySelector("#anim-card iframe");
       if (fr && fr.contentWindow) sendExag(fr.contentWindow);
       if (popWin && !popWin.closed) sendExag(popWin);
