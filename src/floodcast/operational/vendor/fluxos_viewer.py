@@ -1,5 +1,5 @@
 # Vendored verbatim from FLUXOS_cpp supporting_scripts/2_Read_Outputs/output_supporting_lib/fluxos_viewer.py
-# (commit 44dabb0, plus local edits shown by `git -C FLUXOS_cpp diff`). Do not edit here: update FLUXOS and re-copy.
+# (commit 4054be2, real-city layer). Do not edit here: update FLUXOS and re-copy.
 #!/usr/bin/env python3
 # Copyright 2026, Diogo Costa, diogo.costa@uevora.pt
 # This file is part of the FLUXOS model.
@@ -317,6 +317,7 @@ def make_utm_to_latlon(utm_zone, northern=True):
         return p(x_arr, y_arr, inverse=True)
 
     transform.arrays = transform_arrays
+    transform.inverse = lambda lon, lat: p(lon, lat)   # (lon, lat) -> (x, y)
     return transform
 
 
@@ -336,7 +337,9 @@ def make_crs_to_latlon(crs):
     def transform_arrays(x_arr, y_arr):
         return tf.transform(x_arr, y_arr)
 
+    tf_inv = Transformer.from_crs("EPSG:4326", crs, always_xy=True)
     transform.arrays = transform_arrays
+    transform.inverse = lambda lon, lat: tf_inv.transform(lon, lat)
     return transform
 
 
@@ -2157,22 +2160,33 @@ def export_video(dem, meta, results, mesh_type, variable, clim,
 #  ADVECTED PARTICLE TRAIL VIDEO EXPORT  (earth.nullschool style)
 # ═══════════════════════════════════════════════════════════════════════════════
 
+def _hud_scale():
+    """Optional overlay scale (env FLUXOS_HUD_SCALE, default 1) for videos shown small."""
+    try:
+        return max(0.5, float(os.environ.get("FLUXOS_HUD_SCALE", "1")))
+    except ValueError:
+        return 1.0
+
+
 def _draw_colorbar_advected(pil_img, vel_scale, width=200, height=18, margin=12):
     """Draw a speed colorbar (blue→cyan→white→yellow) for advected mode."""
     draw = ImageDraw.Draw(pil_img, "RGBA")
     img_w, img_h = pil_img.size
-    font = _get_font(14)
+    k = _hud_scale()
+    width, height, margin = int(width * k), int(height * k), int(margin * k)
+    font = _get_font(int(14 * k))
 
     x0 = img_w - width - margin
     y0 = img_h - height - margin - 20
     x1 = x0 + width
 
     # Background panel
-    draw.rectangle([x0 - 6, y0 - 22, x1 + 6, img_h - margin + 6],
+    y0 = img_h - height - margin - int(20 * k)
+    draw.rectangle([x0 - 6, y0 - int(22 * k), x1 + 6, img_h - margin + 6],
                     fill=(0, 0, 0, 180))
 
     # Title
-    draw.text((x0, y0 - 18), "Flow speed (m/s)",
+    draw.text((x0, y0 - int(18 * k)), "Flow speed (m/s)",
               fill=(180, 210, 255, 220), font=font)
 
     # Gradient bar
@@ -2184,10 +2198,10 @@ def _draw_colorbar_advected(pil_img, vel_scale, width=200, height=18, margin=12)
                   fill=(r, g, b, 220))
 
     # Labels
-    small_font = _get_font(12)
+    small_font = _get_font(int(12 * k))
     draw.text((x0, y0 + height + 2), "0",
               fill=(180, 210, 255, 200), font=small_font)
-    draw.text((x1 - 40, y0 + height + 2), f"{vel_scale:.2f}",
+    draw.text((x1 - int(40 * k), y0 + height + 2), f"{vel_scale:.2f}",
               fill=(180, 210, 255, 200), font=small_font)
 
 
@@ -2289,7 +2303,7 @@ def export_video_advected(dem, meta, results, mesh_type, variable, clim,
                              stdout=subprocess.DEVNULL,
                              stderr=subprocess.DEVNULL)
 
-    font = _get_font(max(16, int(out_h / 40)))
+    font = _get_font(int(max(16, int(out_h / 40)) * _hud_scale()))
 
     print(f"  Rendering frames...")
     for frame_i in range(total_frames):
@@ -2660,11 +2674,16 @@ def _download_satellite(sw_lat, sw_lon, ne_lat, ne_lon,
 def export_webgl(dem, meta, results, mesh_type, variable, clim,
                  output_dir="fluxos_web", h_min=0.001, step=5,
                  n_particles=65536, utm_to_ll=None, sat_resolution=5,
-                 sat_zoom_boost=0):
+                 sat_zoom_boost=0, city_layer=True, city_osm_file=None):
     """Export FLUXOS results as an interactive WebGL particle viewer.
 
     Creates a directory with index.html + data files that can be served
     via any HTTP server for an earth.nullschool-style visualization.
+
+    With ``city_layer`` (default) and a georeferenced DEM, the real streets
+    and buildings of the area are fetched from OpenStreetMap and the viewer
+    shows 3-D buildings, street names and a street-by-street flood timeline
+    (see add_city_layer.py). No map data / no network → silently left out.
     """
     import json as _json
 
@@ -2699,10 +2718,6 @@ def export_webgl(dem, meta, results, mesh_type, variable, clim,
                 r["points"], r["cells"], r["cell_data"],
                 h_min, nrows, ncols,
                 meta["xllcorner"], meta["yllcorner"], cs)
-        # FLUXOS can leave NaN velocities in nearly-dry wet cells: zero them so the
-        # ranges stay finite (metadata.json must be strict JSON) and the PNGs decode.
-        gvx, gvy, grid_h, grid_conc = (np.nan_to_num(a, nan=0.0, posinf=0.0, neginf=0.0)
-                                       for a in (gvx, gvy, grid_h, grid_conc))
         if np.any(wet):
             all_vx.append(gvx[wet])
             all_vy.append(gvy[wet])
@@ -2724,10 +2739,10 @@ def export_webgl(dem, meta, results, mesh_type, variable, clim,
         gvx_min, gvx_max = -0.1, 0.1
         gvy_min, gvy_max = -0.1, 0.1
 
-    # Ensure finite, non-zero range
-    if not np.isfinite([gvx_min, gvx_max]).all() or gvx_max - gvx_min < 1e-9:
+    # Ensure non-zero range
+    if gvx_max - gvx_min < 1e-9:
         gvx_min, gvx_max = -0.1, 0.1
-    if not np.isfinite([gvy_min, gvy_max]).all() or gvy_max - gvy_min < 1e-9:
+    if gvy_max - gvy_min < 1e-9:
         gvy_min, gvy_max = -0.1, 0.1
 
     # Use 99.9th percentile for h_max to avoid outlier artefacts
@@ -2736,7 +2751,7 @@ def export_webgl(dem, meta, results, mesh_type, variable, clim,
         gh_max = float(np.percentile(all_h, 99.9))
     else:
         gh_max = 1.0
-    if not np.isfinite(gh_max) or gh_max < 1e-6:
+    if gh_max < 1e-6:
         gh_max = 1.0
 
     # Concentration max: use 95th percentile of significant values
@@ -2784,10 +2799,6 @@ def export_webgl(dem, meta, results, mesh_type, variable, clim,
                 r["points"], r["cells"], r["cell_data"],
                 h_min, nrows, ncols,
                 meta["xllcorner"], meta["yllcorner"], cs)
-        # FLUXOS can leave NaN velocities in nearly-dry wet cells: zero them so the
-        # ranges stay finite (metadata.json must be strict JSON) and the PNGs decode.
-        gvx, gvy, grid_h, grid_conc = (np.nan_to_num(a, nan=0.0, posinf=0.0, neginf=0.0)
-                                       for a in (gvx, gvy, grid_h, grid_conc))
 
         # Encode vx → R, vy → G, depth → B, wet → A
         r_ch = ((gvx - gvx_min) / (gvx_max - gvx_min) * 255.0
@@ -2915,7 +2926,40 @@ def export_webgl(dem, meta, results, mesh_type, variable, clim,
         metadata["sat_resolution"] = sat_resolution
     meta_path = os.path.join(data_dir, "metadata.json")
     with open(meta_path, "w") as f:
-        _json.dump(metadata, f, indent=2, allow_nan=False)
+        _json.dump(metadata, f, indent=2)
+
+    # ── City layer: real streets + buildings (OpenStreetMap) ──
+    #    Never fatal: offline machines, areas without map data or an
+    #    unusual CRS simply produce a viewer without the layer.
+    if city_layer and bbox_ll and n_frames > 0:
+        print("  Adding city layer (OpenStreetMap streets + buildings)...")
+        try:
+            try:
+                from .add_city_layer import build_city_layer
+            except ImportError:
+                from add_city_layer import build_city_layer
+            xll, yll = meta["xllcorner"], meta["yllcorner"]
+            xur, yur = xll + ncols * cs, yll + nrows * cs
+            corners = [utm_to_ll(x, y) for x in (xll, xur) for y in (yll, yur)]
+            osm_bbox = {
+                "sw_lat": min(c[1] for c in corners),
+                "sw_lon": min(c[0] for c in corners),
+                "ne_lat": max(c[1] for c in corners),
+                "ne_lon": max(c[0] for c in corners),
+            }
+            # a previous export's map download may be for another area
+            stale = os.path.join(data_dir, "city_osm.xml")
+            if os.path.exists(stale) and not city_osm_file:
+                os.remove(stale)
+            build_city_layer(
+                output_dir,
+                ll_to_xy=getattr(utm_to_ll, "inverse", None),
+                extent=(xll, yll, xur, yur),
+                osm_bbox=osm_bbox,
+                osm_file=city_osm_file,
+            )
+        except Exception as e:
+            print(f"  City layer skipped: {e}")
 
     # ── Generate HTML viewer ──────────────────────────────────
     print("  Generating WebGL viewer...")
@@ -5903,6 +5947,17 @@ Output:
              "Default: 8080",
     )
     parser.add_argument(
+        "--no-city-layer", action="store_true", default=False,
+        help="Do NOT add the real-city layer (OpenStreetMap streets and "
+             "buildings, street-by-street flood timeline) to the WebGL viewer.",
+    )
+    parser.add_argument(
+        "--city-osm-file", type=str, default=None,
+        help="Use this local OpenStreetMap XML (.osm) for the city layer "
+             "instead of downloading it — for offline machines or repeated "
+             "exports of the same area.",
+    )
+    parser.add_argument(
         "--webgl-no-serve", action="store_true", default=False,
         help="Do NOT auto-start an HTTP server and open the browser after "
              "export. Useful for batch/CI runs that only need the bundle.",
@@ -6017,6 +6072,8 @@ Output:
             step=args.webgl_step, n_particles=args.webgl_particles,
             utm_to_ll=utm_to_ll, sat_resolution=args.sat_resolution,
             sat_zoom_boost=args.sat_zoom_boost,
+            city_layer=not args.no_city_layer,
+            city_osm_file=args.city_osm_file,
         )
 
         # Auto-serve + open in browser (opt-out via --webgl-no-serve).

@@ -158,10 +158,68 @@ input[type=range] { -webkit-appearance: none; height: 4px;
 input[type=range]::-webkit-slider-thumb { -webkit-appearance: none;
     width: 14px; height: 14px; border-radius: 50%;
     background: #5588cc; cursor: pointer; border: 2px solid #334466; }
+
+/* ── City layer: street labels + street-by-street flood timeline ── */
+#city-labels { position: fixed; inset: 0; pointer-events: none; z-index: 6;
+    overflow: hidden; }
+.city-label { position: absolute; left: 0; top: 0; white-space: nowrap;
+    font: 600 11px/1.25 -apple-system, 'SF Pro Text', 'Segoe UI', sans-serif;
+    color: #f2f6ff; padding: 2px 7px; border-radius: 4px;
+    background: rgba(8,12,24,0.62); border: 1px solid rgba(255,255,255,0.18);
+    text-shadow: 0 1px 2px rgba(0,0,0,0.8); will-change: transform;
+    text-align: center; }
+.city-label::after { content: ''; position: absolute; left: 50%; top: 100%;
+    width: 1px; height: 14px; background: rgba(255,255,255,0.55); }
+.city-label.stream { font-style: italic; font-weight: 500; color: #a9d4ff;
+    background: rgba(8,24,44,0.5); border-color: rgba(120,180,255,0.25); }
+.city-label.wet { background: rgba(20,92,200,0.88);
+    border-color: rgba(150,205,255,0.85); }
+.city-label.deep { background: rgba(196,48,36,0.9);
+    border-color: rgba(255,190,170,0.9); }
+.city-label .d { display: block; font-weight: 500; font-size: 10px; opacity: 0.95; }
+#city-panel { position: fixed; top: 132px; right: 16px; width: 292px;
+    max-height: calc(100vh - 300px); display: flex; flex-direction: column;
+    background: rgba(5,8,20,0.82); color: #b0c4de; border-radius: 10px;
+    border: 1px solid rgba(60,90,140,0.3); z-index: 20;
+    font: 11px/1.35 'SF Mono', 'Fira Code', 'Consolas', monospace;
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    user-select: none; }
+#city-panel[hidden] { display: none; }
+#city-panel .hd { padding: 10px 12px 8px; border-bottom: 1px solid rgba(60,90,140,0.25); }
+#city-panel .hd b { color: #e0ecff; font-size: 12px; }
+#city-panel .hd .sum { color: #8899bb; margin-top: 3px; }
+#city-rows { overflow-y: auto; padding: 4px 0 6px; }
+.city-row { padding: 5px 12px 6px; cursor: pointer; border-left: 3px solid transparent; }
+.city-row:hover { background: rgba(60,90,140,0.22); }
+.city-row.sel { background: rgba(60,110,190,0.22); }
+.city-row.wet { border-left-color: #3d8bff; }
+.city-row.deep { border-left-color: #e2523e; }
+.city-row .l1 { display: flex; justify-content: space-between; gap: 8px; }
+.city-row .nm { color: #dfe8f7; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.city-row.dry .nm { color: #7f8da8; }
+.city-row .now { color: #8fc0ff; flex: 0 0 auto; }
+.city-row.deep .now { color: #ff9c8a; }
+.city-row .l2 { color: #7f8da8; font-size: 10px; margin: 1px 0 3px; }
+.city-row .tl { position: relative; height: 7px; border-radius: 2px;
+    background: rgba(40,56,84,0.6); overflow: hidden; }
+.city-row .tl canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.city-row .tl i { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px;
+    background: #fff; left: var(--city-t, 0%); }
+#city-panel .ft { padding: 6px 12px 8px; color: #5f6f8c; font-size: 9px;
+    border-top: 1px solid rgba(60,90,140,0.25); }
 </style>
 </head>
 <body>
 <canvas id="gl"></canvas>
+<div id="city-labels"></div>
+<div id="city-panel" hidden>
+    <div class="hd"><b>&#127961; Streets &mdash; when &amp; where</b>
+        <div class="sum" id="city-sum"></div></div>
+    <div id="city-rows"></div>
+    <div class="ft">Click a street: fly there and jump to the moment it floods.
+        Bars: share of the street under water through the simulation.<br>
+        Map data &copy; OpenStreetMap contributors</div>
+</div>
 
 <div id="loading-overlay">
     <div class="load-title">FLUXOS Flood Simulation</div>
@@ -242,6 +300,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none;
         <button class="btn active" id="btn-water">&#128167; Water</button>
         <button class="btn" id="btn-particles">&#10024; Particles</button>
         <button class="btn" id="btn-sat" style="display:none;">&#127760; Satellite</button>
+        <button class="btn" id="btn-city" style="display:none;" title="Real city layer: 3-D buildings, street names and the street-by-street flood timeline (from OpenStreetMap).">&#127961; City</button>
         <button class="btn" id="btn-conc" style="display:none;">&#9762; Concentration</button>
     </div>
     <div class="ctrl-row" style="justify-content:center; gap:5px; margin-top:8px;
@@ -1616,6 +1675,69 @@ void main() {
      streak length. Projected with the SAME u_mvp as the terrain, and
      depth-tested against it, so drops rotate/zoom with the scene, never
      exist beside the domain, and are hidden by the ground once they land. -->
+<!-- City layer: extruded OpenStreetMap buildings. Roofs carry the satellite
+     image, walls a procedural facade (windows lit at night). A building
+     turns warm-red from the moment the flood first reaches its walls. -->
+<script id="city-vs" type="x-shader/x-vertex">
+precision highp float;
+attribute vec3 a_pos;
+attribute vec3 a_normal;
+attribute vec2 a_uv;       // roof: satellite uv · wall: (metres along, metres up)
+attribute vec3 a_tint;
+attribute float a_tflood;  // sim seconds when water first reaches the walls, -1 = never
+uniform mat4 u_mvp;
+varying vec3 v_normal;
+varying vec2 v_uv;
+varying vec3 v_tint;
+varying float v_tflood;
+void main() {
+    v_normal = a_normal; v_uv = a_uv; v_tint = a_tint; v_tflood = a_tflood;
+    gl_Position = u_mvp * vec4(a_pos, 1.0);
+}
+</script>
+<script id="city-fs" type="x-shader/x-fragment">
+precision highp float;
+uniform sampler2D u_satellite;
+uniform float u_use_satellite;
+uniform vec3 u_sun_dir;
+uniform float u_sim_time;
+uniform float u_highlight;
+varying vec3 v_normal;
+varying vec2 v_uv;
+varying vec3 v_tint;
+varying float v_tflood;
+float hash21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+void main() {
+    float daylight = smoothstep(-0.12, 0.10, u_sun_dir.y);
+    vec3 n = normalize(v_normal);
+    float ndl = max(dot(n, normalize(u_sun_dir)), 0.0) * daylight;
+    float roof = step(0.5, n.y);
+    vec3 col;
+    vec3 glow = vec3(0.0);
+    if (roof > 0.5) {
+        vec3 base = (u_use_satellite > 0.5)
+            ? texture2D(u_satellite, v_uv).rgb : vec3(0.56, 0.54, 0.52);
+        col = base * (0.62 + 0.50 * ndl);
+    } else {
+        col = v_tint * (0.40 + 0.75 * ndl);
+        // contact shadow at the foot of the wall
+        col *= mix(0.72, 1.0, smoothstep(0.0, 3.0, v_uv.y));
+        // facade: one window per 2.6 m x 3.2 m bay
+        vec2 cell = vec2(v_uv.x / 2.6, v_uv.y / 3.2);
+        vec2 g = fract(cell);
+        float win = step(0.24, g.x) * step(g.x, 0.76) * step(0.32, g.y) * step(g.y, 0.80);
+        col = mix(col, vec3(0.10, 0.13, 0.18) + 0.25 * daylight * vec3(0.5, 0.65, 0.8), win * 0.85);
+        float lit = step(0.55, hash21(floor(cell) + v_tint.xy * 37.0));
+        glow = win * lit * (1.0 - daylight) * vec3(1.0, 0.74, 0.38) * 0.85;
+    }
+    col *= mix(0.10, 1.0, daylight);
+    float hit = step(0.0, v_tflood) * step(v_tflood, u_sim_time) * u_highlight;
+    col = mix(col, vec3(1.0, 0.30, 0.14) * mix(0.35, 1.0, daylight),
+              hit * mix(0.22, 0.42, roof));
+    gl_FragColor = vec4(col + glow, 1.0);
+}
+</script>
+
 <script id="rain-vs" type="x-shader/x-vertex">
 precision mediump float;
 attribute vec4 a_seed;        // x: seedX 0..1, y: seedZ 0..1, z: phase 0..1, w: 0=head 1=tail
@@ -2502,6 +2624,13 @@ class FloodViewer3D {
                 console.log('No satellite imagery available');
             }
         }
+        // City layer (optional — written by add_city_layer.py)
+        if (m.has_city) {
+            try {
+                const r = await fetch('data/city.json' + this._v);
+                if (r.ok) { this.city = await r.json(); this.initCity(); }
+            } catch (e) { console.log('No city layer:', e); }
+        }
         this._setProgress(55, 'Preparing data layers...');
 
         // Concentration data (optional)
@@ -2656,6 +2785,7 @@ class FloodViewer3D {
         const postVS = mkVS('post-vs');
         this.skyProg = createProgram(gl, mkVS('sky-vs'), mkFS('sky-fs'));
         this.rainProg = createProgram(gl, mkVS('rain-vs'), mkFS('rain-fs'));
+        this.cityProg = createProgram(gl, mkVS('city-vs'), mkFS('city-fs'));
         this.extractBrightProg = createProgram(gl, postVS, mkFS('extract-bright-fs'));
         this.blurProg = createProgram(gl, postVS, mkFS('blur-fs'));
         this.compositeProg = createProgram(gl, postVS, mkFS('composite-fs'));
@@ -3108,6 +3238,7 @@ class FloodViewer3D {
 
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.terrainIBO);
         gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, this.terrainMesh.indices, gl.STATIC_DRAW);
+        if (this.city) this.buildCityMesh();
     }
 
     // Sample terrain worldY at (worldX, worldZ) via the same bilinear
@@ -3357,6 +3488,7 @@ class FloodViewer3D {
         document.getElementById('sl-time').value = fi;
         document.getElementById('v-time').textContent = fmtTime(tSec);
         document.getElementById('i-time').textContent = fmtTime(tSec);
+        if (this.city) this.updateCityUI(fi, this.camera.getMVP(this.canvas.clientWidth / Math.max(1, this.canvas.clientHeight)));
         document.getElementById('i-particles').textContent =
             (this.numParticles >= 1000 ?
                 Math.round(this.numParticles/1024) + 'K' : this.numParticles);
@@ -3610,6 +3742,36 @@ class FloodViewer3D {
 
         gl.disableVertexAttribArray(aPos);
         gl.disableVertexAttribArray(aTex);
+
+        // ── PASS CITY: extruded buildings (opaque, before the water) ──
+        if (this.city && this.showCity && this.cityVBO && this.cityNVerts > 0) {
+            const cp = this.cityProg;
+            gl.useProgram(cp);
+            gl.bindBuffer(gl.ARRAY_BUFFER, this.cityVBO);
+            const F = 4, STR = 12 * F;
+            const locs = [['a_pos', 3, 0], ['a_normal', 3, 3], ['a_uv', 2, 6],
+                          ['a_tint', 3, 8], ['a_tflood', 1, 11]]
+                .map(([n, sz, off]) => {
+                    const l = gl.getAttribLocation(cp, n);
+                    if (l >= 0) { gl.enableVertexAttribArray(l);
+                        gl.vertexAttribPointer(l, sz, gl.FLOAT, false, STR, off * F); }
+                    return l;
+                });
+            gl.uniformMatrix4fv(gl.getUniformLocation(cp, 'u_mvp'), false, mvp);
+            gl.activeTexture(gl.TEXTURE0);
+            gl.bindTexture(gl.TEXTURE_2D, this.satelliteTex || this.hillshadeTex);
+            gl.uniform1i(gl.getUniformLocation(cp, 'u_satellite'), 0);
+            gl.uniform1f(gl.getUniformLocation(cp, 'u_use_satellite'),
+                this.useSatellite && this.satelliteTex ? 1.0 : 0.0);
+            gl.uniform3f(gl.getUniformLocation(cp, 'u_sun_dir'), sunDir[0], sunDir[1], sunDir[2]);
+            const tA = m.times[this.currentFrame] || 0;
+            const tB = m.times[Math.min(m.n_timesteps - 1, this.currentFrame + 1)] || tA;
+            gl.uniform1f(gl.getUniformLocation(cp, 'u_sim_time'),
+                tA + (tB - tA) * (this.timeFrac || 0));
+            gl.uniform1f(gl.getUniformLocation(cp, 'u_highlight'), 1.0);
+            gl.drawArrays(gl.TRIANGLES, 0, this.cityNVerts);
+            locs.forEach(l => { if (l >= 0) gl.disableVertexAttribArray(l); });
+        }
 
         // ── PASS WATER: Cinematic water surface ──
         if (this.showWater && m.h_max > 0) {
@@ -3934,6 +4096,299 @@ function fmtClock(st) {
     hh = ((hh % 24) + 24) % 24;
     return String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0');
 }
+
+// ───────────────────────────────────────────────────────────────────
+//  City layer — real streets and buildings (OpenStreetMap) on the DEM.
+//  Data comes from data/city.json (add_city_layer.py): building
+//  footprints + heights, street geometry and, per simulation frame, how
+//  much of each street is under water and how deep.
+// ───────────────────────────────────────────────────────────────────
+function fmtHMS(s) {
+    s = Math.max(0, Math.round(s));
+    const h = Math.floor(s / 3600), mi = Math.floor((s % 3600) / 60), se = s % 60;
+    return String(h).padStart(2, '0') + ':' + String(mi).padStart(2, '0')
+        + (h === 0 ? ':' + String(se).padStart(2, '0') : '');
+}
+Object.assign(FloodViewer3D.prototype, {
+    // (u, v) on the DEM → world position on the terrain surface
+    cityWorld(u, v) {
+        const m = this.meta;
+        const s = sampleHeight(this.heightData, m.width, m.height,
+            Math.max(0, Math.min(1, u)), Math.max(0, Math.min(1, v)));
+        return [(u - 0.5) * this.terrainAspect, s.valid ? s.z * this.exaggeration : 0, v - 0.5];
+    },
+
+    initCity() {
+        const city = this.city, m = this.meta;
+        this.showCity = true;
+        this.cityVBO = this.gl.createBuffer();
+        this.buildCityMesh();
+
+        // Label anchor: middle of the street's longest stretch inside the DEM
+        for (const st of city.streets) {
+            let best = [];
+            for (const ln of st.lines) {
+                const run = [];
+                for (let i = 0; i + 1 < ln.length; i++) {
+                    for (let k = 0; k < 8; k++) {
+                        const t = k / 8;
+                        const u = ln[i][0] + (ln[i + 1][0] - ln[i][0]) * t;
+                        const v = ln[i][1] + (ln[i + 1][1] - ln[i][1]) * t;
+                        if (u > 0.04 && u < 0.96 && v > 0.04 && v < 0.96) run.push([u, v]);
+                    }
+                }
+                if (run.length > best.length) best = run;
+            }
+            st.anchor = best.length ? best[best.length >> 1] : st.worst_uv;
+        }
+
+        // Labels — in a large town only the streets that flood plus the
+        // longest others get one (at most 80), so the scene stays readable.
+        const wrap = document.getElementById('city-labels');
+        wrap.innerHTML = '';
+        const ranked = city.streets.slice().sort((a, b) =>
+            (a.first_frame === null) - (b.first_frame === null) || b.length_m - a.length_m);
+        this._cityLabelled = ranked.slice(0, 80);
+        for (const st of this._cityLabelled) {
+            const el = document.createElement('div');
+            el.className = 'city-label' + (st.kind === 'stream' ? ' stream' : '');
+            el.innerHTML = '<span class="n"></span><span class="d"></span>';
+            el.firstChild.textContent = st.name;
+            wrap.appendChild(el);
+            st._label = el; st._state = '';
+        }
+
+        // Panel: streets ordered by the time they first flood, dry ones last
+        const rows = document.getElementById('city-rows');
+        rows.innerHTML = '';
+        const nT = m.n_timesteps;
+        const order = city.streets.filter(s => s.kind === 'street').sort((a, b) =>
+            (a.first_frame === null) - (b.first_frame === null)
+            || (a.first_frame || 0) - (b.first_frame || 0)
+            || a.name.localeCompare(b.name));
+        for (const st of order) {
+            const row = document.createElement('div');
+            const dry = st.first_frame === null;
+            row.className = 'city-row' + (dry ? ' dry' : '');
+            row.innerHTML = '<div class="l1"><span class="nm"></span><span class="now"></span></div>'
+                + '<div class="l2"></div><div class="tl"><canvas width="268" height="7"></canvas><i></i></div>';
+            row.querySelector('.nm').textContent = st.name;
+            row.querySelector('.l2').textContent = dry
+                ? 'stays dry'
+                : 'floods at ' + fmtHMS(m.times[st.first_frame])
+                  + ' · peak ' + st.peak_depth.toFixed(1) + ' m at '
+                  + fmtHMS(m.times[st.peak_frame]);
+            // timeline strip: opacity = share of the street wet, colour = depth
+            const cv = row.querySelector('canvas'), cx = cv.getContext('2d');
+            for (let x = 0; x < cv.width; x++) {
+                const fi = Math.min(nT - 1, Math.floor(x / cv.width * nT));
+                const fr = st.frac_pct[fi] / 100, d = st.depth_cm[fi] / 100;
+                if (fr <= 0.01) continue;
+                const k = Math.min(1, d / 1.5);
+                cx.fillStyle = 'rgba(' + Math.round(61 + 165 * k) + ',' + Math.round(139 - 57 * k)
+                    + ',' + Math.round(255 - 193 * k) + ',' + (0.35 + 0.65 * fr).toFixed(2) + ')';
+                cx.fillRect(x, 0, 1, cv.height);
+            }
+            row.addEventListener('click', (e) => {
+                const tl = e.target.closest('.tl');
+                if (tl) {                       // click on the bar → scrub to that time
+                    const r = tl.getBoundingClientRect();
+                    this.currentFrame = Math.max(0, Math.min(nT - 1,
+                        Math.floor((e.clientX - r.left) / r.width * nT)));
+                } else if (!dry) {
+                    this.currentFrame = st.first_frame;
+                }
+                this.flyToStreet(st);
+                rows.querySelectorAll('.sel').forEach(x => x.classList.remove('sel'));
+                row.classList.add('sel');
+            });
+            rows.appendChild(row);
+            st._row = row; st._now = row.querySelector('.now');
+        }
+        this._cityOrder = order;
+        this._cityFrame = -1;
+
+        const btn = document.getElementById('btn-city');
+        btn.style.display = '';
+        btn.classList.add('active');
+        btn.addEventListener('click', () => {
+            this.showCity = !this.showCity;
+            btn.classList.toggle('active', this.showCity);
+            this._cityFrame = -1;
+        });
+        document.getElementById('city-panel').hidden = false;
+    },
+
+    flyToStreet(st) {
+        const p = this.cityWorld(st.worst_uv[0], st.worst_uv[1]);
+        this.camera.animateTo({ theta: this.camera.theta, phi: 0.62, distance: 0.52,
+            target: [p[0], p[1] + 0.004, p[2]] }, 900);
+    },
+
+    // Extrude every footprint into a prism: 12 floats per vertex
+    // (pos3, normal3, uv2, tint3, tflood1).
+    buildCityMesh() {
+        const city = this.city, m = this.meta, gl = this.gl;
+        const k = this.exaggeration / (m.z_max - m.z_min);   // world Y per metre
+        const mPerU = m.width * m.cellsize, mPerV = m.height * m.cellsize;
+        const palette = [[0.62, 0.36, 0.28], [0.70, 0.62, 0.50], [0.56, 0.30, 0.24],
+                         [0.74, 0.70, 0.64], [0.52, 0.44, 0.38], [0.66, 0.50, 0.38]];
+        const out = [];
+        const push = (p, n, uv, tint, tf) =>
+            out.push(p[0], p[1], p[2], n[0], n[1], n[2], uv[0], uv[1], tint[0], tint[1], tint[2], tf);
+        city.buildings.forEach((b, bi) => {
+            const ring = b.ring, n = ring.length;
+            if (n < 3) return;
+            // ground under the walls / highest DSM sample inside the footprint
+            let base = Infinity, dsmTop = -Infinity, u0 = 1, u1 = 0, v0 = 1, v1 = 0;
+            for (const [u, v] of ring) {
+                const y = this.cityWorld(u, v)[1];
+                base = Math.min(base, y);
+                u0 = Math.min(u0, u); u1 = Math.max(u1, u);
+                v0 = Math.min(v0, v); v1 = Math.max(v1, v);
+            }
+            const inside = (u, v) => {
+                let c = false;
+                for (let i = 0, j = n - 1; i < n; j = i++) {
+                    const a = ring[i], q = ring[j];
+                    if ((a[1] > v) !== (q[1] > v)
+                        && u < (q[0] - a[0]) * (v - a[1]) / (q[1] - a[1]) + a[0]) c = !c;
+                }
+                return c;
+            };
+            const tops = [];
+            const du = 2 / m.width, dv = 2 / m.height;
+            for (let v = v0; v <= v1; v += dv)
+                for (let u = u0; u <= u1; u += du)
+                    if (inside(u, v)) tops.push(this.cityWorld(u, v)[1]);
+            if (tops.length) { tops.sort((a, c) => a - c); dsmTop = tops[Math.floor(tops.length * 0.9)]; }
+            const hM = b.height_m || city.default_height_m;
+            const top = Math.max(base + hM * k, dsmTop + 0.6 * k);
+            const foot = base - 1.5 * k;
+            const tint = palette[bi % palette.length];
+            const tf = b.first_frame === null ? -1 : m.times[b.first_frame];
+            // winding (for outward wall normals)
+            let area = 0;
+            for (let i = 0; i < n; i++) {
+                const a = ring[i], c = ring[(i + 1) % n];
+                area += a[0] * c[1] - c[0] * a[1];
+            }
+            const sgn = area > 0 ? 1 : -1;
+            let along = 0;
+            for (let i = 0; i < n; i++) {
+                const a = ring[i], c = ring[(i + 1) % n];
+                const ax = (a[0] - 0.5) * this.terrainAspect, az = a[1] - 0.5;
+                const cx = (c[0] - 0.5) * this.terrainAspect, cz = c[1] - 0.5;
+                const len = Math.hypot((c[0] - a[0]) * mPerU, (c[1] - a[1]) * mPerV);
+                let nx = (cz - az) * sgn, nz = -(cx - ax) * sgn;
+                const nl = Math.hypot(nx, nz) || 1; nx /= nl; nz /= nl;
+                const N = [nx, 0, nz], hTop = (top - base) / k;
+                const A0 = [ax, foot, az], A1 = [ax, top, az], C0 = [cx, foot, cz], C1 = [cx, top, cz];
+                const uA0 = [along, -1.5], uA1 = [along, hTop];
+                const uC0 = [along + len, -1.5], uC1 = [along + len, hTop];
+                push(A0, N, uA0, tint, tf); push(C0, N, uC0, tint, tf); push(C1, N, uC1, tint, tf);
+                push(A0, N, uA0, tint, tf); push(C1, N, uC1, tint, tf); push(A1, N, uA1, tint, tf);
+                along += len;
+            }
+            for (const t of b.tris) {
+                for (const i of t) {
+                    const p = ring[i];
+                    push([(p[0] - 0.5) * this.terrainAspect, top, p[1] - 0.5],
+                         [0, 1, 0], p, tint, tf);
+                }
+            }
+        });
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.cityVBO);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(out), gl.STATIC_DRAW);
+        this.cityNVerts = out.length / 12;
+    },
+
+    // Called every rendered frame: label positions follow the camera;
+    // texts / colours / panel only change when the simulation frame does.
+    updateCityUI(fi, mvp) {
+        const city = this.city, m = this.meta;
+        const wrap = document.getElementById('city-labels');
+        const panel = document.getElementById('city-panel');
+        if (!this.showCity) {
+            if (wrap.style.display !== 'none') { wrap.style.display = 'none'; panel.hidden = true; }
+            return;
+        }
+        if (wrap.style.display === 'none') { wrap.style.display = ''; panel.hidden = false; }
+        const thr = city.depth_threshold;
+
+        if (fi !== this._cityFrame) {
+            this._cityFrame = fi;
+            let nWet = 0;
+            for (const st of city.streets) {
+                const fr = st.frac_pct[fi] / 100, d = st.depth_cm[fi] / 100;
+                const wet = fr * st.length_m >= Math.min(10, 0.1 * st.length_m) && d >= thr;
+                const state = !wet ? '' : (d >= 1.0 ? 'deep' : 'wet');
+                if (st.kind === 'street' && wet) nWet++;
+                if (st.kind === 'street') {
+                    const txt = wet ? d.toFixed(1) + ' m' : '';
+                    if (st._txt !== txt) {
+                        st._txt = txt;
+                        if (st._label) { st._label.lastChild.textContent = wet ? '▲ ' + txt + ' of water' : '';
+                                         st._box = null; }
+                        if (st._now) st._now.textContent = wet ? txt : (st.first_frame === null ? '' : 'dry');
+                    }
+                    if (st._state !== state) {
+                        st._state = state;
+                        if (st._label) { st._label.classList.toggle('wet', state === 'wet');
+                                         st._label.classList.toggle('deep', state === 'deep'); }
+                        if (st._row) { st._row.classList.toggle('wet', state === 'wet');
+                                       st._row.classList.toggle('deep', state === 'deep'); }
+                    }
+                }
+            }
+            const t = m.times[fi] || 0;
+            let nB = 0;
+            for (const b of city.buildings)
+                if (b.first_frame !== null && b.first_frame <= fi) nB++;
+            document.getElementById('city-sum').textContent =
+                nWet + ' of ' + this._cityOrder.length + ' streets under water · '
+                + nB + ' buildings reached';
+            panel.style.setProperty('--city-t',
+                (100 * fi / Math.max(1, m.n_timesteps - 1)).toFixed(2) + '%');
+        }
+
+        // Project the label anchors; flooded streets win when labels collide
+        const W = this.canvas.clientWidth, H = this.canvas.clientHeight;
+        const lift = 16 * this.exaggeration / (m.z_max - m.z_min);
+        const placed = [];
+        const order = this._cityLabelled.slice().sort((a, b) =>
+            (b._state ? 1 : 0) - (a._state ? 1 : 0) || (a.kind === 'stream') - (b.kind === 'stream'));
+        for (const st of order) {
+            const el = st._label;
+            const p = this.cityWorld(st.anchor[0], st.anchor[1]);
+            const x = p[0], y = p[1] + lift, z = p[2];
+            const cw = mvp[3] * x + mvp[7] * y + mvp[11] * z + mvp[15];
+            let show = cw > 0.02;
+            let sx = 0, sy = 0;
+            if (show) {
+                sx = ((mvp[0] * x + mvp[4] * y + mvp[8] * z + mvp[12]) / cw * 0.5 + 0.5) * W;
+                sy = (1 - ((mvp[1] * x + mvp[5] * y + mvp[9] * z + mvp[13]) / cw * 0.5 + 0.5)) * H;
+                show = sx > 40 && sx < W - 40 && sy > 30 && sy < H - 20;
+            }
+            if (show) {
+                // measured once per text change, not per frame
+                if (!st._box) st._box = [el.offsetWidth || 90, el.offsetHeight || 18];
+                const w = st._box[0], h = st._box[1];
+                const box = [sx - w / 2, sy - h - 14, sx + w / 2, sy];
+                for (const q of placed)
+                    if (box[0] < q[2] + 4 && box[2] > q[0] - 4 && box[1] < q[3] + 2 && box[3] > q[1] - 2) {
+                        show = false; break;
+                    }
+                if (show) {
+                    placed.push(box);
+                    el.style.transform = 'translate(' + Math.round(box[0]) + 'px,' + Math.round(box[1]) + 'px)';
+                }
+            }
+            const vis = show ? '' : 'hidden';
+            if (el.style.visibility !== vis) el.style.visibility = vis;
+        }
+    },
+});
 
 function fmtTime(s) {
     if (s < 60) return Math.round(s) + 's';

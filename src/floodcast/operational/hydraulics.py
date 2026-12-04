@@ -452,16 +452,72 @@ class FluxosEngine:
                     dem, meta, results, "regular", "h", (0.0, max(float(max_depth), 0.5)),
                     output_dir=str(dest), h_min=MIN_FLOODED_DEPTH_M / 10, step=max(1, len(results) // 150),
                     n_particles=32768, utm_to_ll=fv.make_crs_to_latlon(crs), sat_resolution=3,
+                    city_layer=False,
                 )
             log.debug("fluxos_viewer: %s", chatter.getvalue()[-2000:])
             if not (dest / "index.html").is_file():
                 return None
+            self._add_city_layer(dest)
             inject_operational_adapter(dest)
             return "webgl/index.html"
         except Exception as exc:
             log.warning("WebGL flood animation not produced: %s", exc)
             shutil.rmtree(dest, ignore_errors=True)
             return None
+
+    def _add_city_layer(self, webgl_dir: Path) -> None:
+        """Real-city layer of the 3-D viewer (FLUXOS add_city_layer): named streets with labels and a
+        street-by-street flood timeline (when each street floods, how deep, peak).
+
+        Read from the OSM extract stored with the domain (``impact/city_osm.xml``), so no map download
+        per forecast. On this 20 m grid it is streets only (building footprints need <= 5 m cells).
+        The permanent river (``impacts.permanent_water``) is left out, as in the impact tables:
+        otherwise bridges and riverside streets read as flooded at any flow. Optional: any failure
+        leaves the viewer without the layer."""
+        import contextlib
+        import io
+        import json
+
+        from PIL import Image
+
+        from . import impacts
+        from .vendor import fluxos_viewer as fv
+        from .vendor.add_city_layer import build_city_layer
+
+        osm = self.domain.root / "impact" / "city_osm.xml"
+        if not osm.is_file():
+            return
+        fl = self.domain.fluxos
+        tmp = webgl_dir.parent / f".{webgl_dir.name}_city"
+        try:
+            shutil.rmtree(tmp, ignore_errors=True)
+            (tmp / "data" / "velocity").mkdir(parents=True)
+            for f in (webgl_dir / "data").iterdir():   # metadata.json, heightmap.png, ... (not the frames)
+                if f.is_file():
+                    shutil.copyfile(f, tmp / "data" / f.name)
+            river = impacts.permanent_water(self.domain.root)
+            river = np.flipud(river) if river is not None else None   # viewer frames: row 0 = north
+            for png in sorted((webgl_dir / "data" / "velocity").glob("v_*.png")):
+                im = np.array(Image.open(png))
+                if river is not None and river.shape == im.shape[:2]:
+                    im[river, 3] = 0
+                Image.fromarray(im).save(tmp / "data" / "velocity" / png.name)
+            x0, y0 = float(fl["xllcorner"]), float(fl["yllcorner"])
+            x1 = x0 + float(fl["ncols"]) * float(fl["cellsize_m"])
+            y1 = y0 + float(fl["nrows"]) * float(fl["cellsize_m"])
+            tf = fv.make_crs_to_latlon(fl.get("crs", "EPSG:32629"))
+            with contextlib.redirect_stdout(io.StringIO()) as chatter:
+                build_city_layer(str(tmp), ll_to_xy=tf.inverse, extent=(x0, y0, x1, y1), osm_file=str(osm))
+            log.debug("city layer: %s", chatter.getvalue()[-500:])
+            shutil.copyfile(tmp / "data" / "city.json", webgl_dir / "data" / "city.json")
+            meta_path = webgl_dir / "data" / "metadata.json"
+            meta = json.loads(meta_path.read_text())
+            meta["has_city"] = True
+            meta_path.write_text(json.dumps(meta, indent=2))
+        except Exception as exc:
+            log.warning("3-D viewer street layer not produced: %s", exc)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
 
     def _land_ground(self, ny: int, nx: int):
         """Ground elevation (FLUXOS datum) under each output cell, for depths on land. FLUXOS output

@@ -7,6 +7,7 @@
  *  - sun clock linked to the real (Lisbon) time of day of the simulation; untick = full daylight
  *  - rain overlay driven by the forecast rain at Alcácer do Sal (forcing.json)
  *  - simulation time posted to the parent page so its hydrograph cursor follows the animation
+ *  - street layer (FLUXOS real-city panel + labels) in the page language, times as real Lisbon clock
  */
 (function () {
   "use strict";
@@ -314,12 +315,65 @@
     });
   }
 
+  // Street layer (template's real-city panel): page language and real clock times. The template
+  // writes English texts and elapsed hours; we rewrite them after it, never touching its data.
+  function cityLocal() {
+    var done = false;
+    function dec(x) { return lang === "en" ? x : String(x).replace(".", ","); }   // 0,6 m in PT/ES
+    function when(tSec) { return window.fmtTime ? window.fmtTime(tSec) : String(Math.round(tSec / 3600)) + " h"; }
+    function rows() {
+      var m = viewer.meta, order = viewer._cityOrder || [];
+      order.forEach(function (st) {
+        var l2 = st._row && st._row.querySelector(".l2");
+        if (!l2) return;
+        l2.textContent = st.first_frame === null
+          ? txt("sem água", "stays dry", "sin agua")
+          : txt("água a partir de ", "floods from ", "agua desde ") + when(m.times[st.first_frame])
+            + txt(" · pico ", " · peak ", " · pico ") + dec(st.peak_depth.toFixed(1)) + " m "
+            + txt("em ", "on ", "el ") + when(m.times[st.peak_frame]);
+      });
+      var hd = document.querySelector("#city-panel .hd b");
+      if (hd) hd.textContent = txt("Ruas — quando e onde", "Streets — when & where", "Calles — cuándo y dónde");
+      var ft = document.querySelector("#city-panel .ft");
+      if (ft) ft.innerHTML = txt(
+        "Clique numa rua para ir até lá e saltar para o momento em que a água chega. Barras: parte da rua com água ao longo da previsão.",
+        "Click a street to fly there and jump to the moment the water arrives. Bars: share of the street under water through the forecast.",
+        "Pulse una calle para ir allí y saltar al momento en que llega el agua. Barras: parte de la calle con agua durante la previsión.")
+        + "<br>" + txt("Ruas", "Streets", "Calles") + ": &copy; OpenStreetMap " + txt("(contribuidores)", "contributors", "(colaboradores)");
+      var b = document.getElementById("btn-city");
+      if (b) b.title = txt("Nomes das ruas e cronologia rua a rua da água prevista (OpenStreetMap)",
+                           "Street names and street-by-street timeline of the forecast water (OpenStreetMap)",
+                           "Nombres de calles y cronología calle a calle del agua prevista (OpenStreetMap)");
+    }
+    var orig = viewer.updateCityUI;
+    viewer.updateCityUI = function (fi, mvp) {
+      var changed = fi !== this._cityFrame;
+      orig.call(this, fi, mvp);
+      if (!changed || !this.showCity) return;
+      var nWet = 0;
+      (this.city.streets || []).forEach(function (st) {
+        if (st.kind !== "street") return;
+        if (st._txt) nWet++;
+        if (st._label) st._label.lastChild.textContent = st._txt ? "▲ " + dec(st._txt) + txt(" de água", " of water", " de agua") : "";
+        if (st._now) st._now.textContent = st._txt ? dec(st._txt) : (st._now.textContent === "dry" ? txt("seca", "dry", "seca") : st._now.textContent);
+      });
+      var sum = document.getElementById("city-sum");
+      if (sum) sum.textContent = nWet + txt(" de ", " of ", " de ") + (this._cityOrder || []).length
+        + txt(" ruas com água agora", " streets under water now", " calles con agua ahora");
+    };
+    (function wait() {   // the panel is built when data/city.json arrives (maybe after this adapter starts)
+      if (viewer._cityOrder) { rows(); viewer._cityFrame = -1; done = true; }
+      else if (!done) setTimeout(wait, 300);
+    })();
+  }
+
   function start() {
     // bluer water: mostly the clear palette with a little river sediment (template default 0.55)
     viewer.turbidity = 0.2;
     var st = document.getElementById("sl-turbidity"); if (st) st.value = "20";
     trimControls();
     realClock();
+    if (typeof viewer.updateCityUI === "function") cityLocal();
     if (CTRL) followPageClock();
     sunClock();
     rainToggle();

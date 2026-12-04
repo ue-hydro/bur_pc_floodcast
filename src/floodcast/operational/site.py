@@ -492,12 +492,16 @@ T: dict[str, tuple[str, str]] = {
         "(1) Triagem: a precipitação prevista para a bacia é comparada com limiares. "
         "(2) Se forem excedidos, corre-se um conjunto de simulações hidrológicas (SUMMA para os processos na bacia e mizuRoute para o escoamento no rio) e obtém-se o caudal previsto em Alcácer do Sal. "
         "(3) Se o caudal previsto exceder limiares, corre-se o modelo hidrodinâmico FLUXOS para estimar a extensão e a profundidade da inundação junto à vila. "
-        "Os níveis Vigilância, Aviso e Alerta resultam destes limiares.",
+        "Os níveis Vigilância, Aviso e Alerta resultam destes limiares. "
+        "(4) A animação 3D mostra a água simulada sobre o terreno e o mapa de satélite, com os nomes das ruas e, para cada rua, "
+        "quando a água chega, a profundidade e o pico, em hora de Lisboa (camada «cidade real» do visualizador FLUXOS, com ruas do OpenStreetMap).",
         "The system continuously checks ECMWF weather forecasts. "
         "(1) Screening: forecast rainfall over the basin is compared with thresholds. "
         "(2) If they are exceeded, an ensemble of hydrological simulations is run (SUMMA for basin processes and mizuRoute for river routing) giving the forecast flow at Alcácer do Sal. "
         "(3) If the forecast flow exceeds thresholds, the FLUXOS hydrodynamic model is run to estimate flood extent and depth near the town. "
-        "The Watch, Warning and Alert levels follow from these thresholds.",
+        "The Watch, Warning and Alert levels follow from these thresholds. "
+        "(4) The 3-D animation shows the simulated water over the terrain and satellite map, with street names and, for each street, "
+        "when the water arrives, how deep it gets and its peak, in Lisbon time (the FLUXOS viewer's \u201creal city\u201d layer, with streets from OpenStreetMap).",
     ),
     "about_lim_h": ("Limitações importantes", "Important limitations"),
     "about_lim": (
@@ -507,6 +511,7 @@ T: dict[str, tuple[str, str]] = {
             "O terreno do modelo hidráulico vem de um modelo digital de superfície; a batimetria do rio e as estruturas (pontes, diques) não estão representadas com rigor.",
             "Os mapas mostram profundidades máximas simuladas, não o momento nem o tempo de chegada da água, e não indicam locais seguros.",
             "A maré e a influência do estuário do Sado estão representadas de forma simplificada (nível do mar previsto na foz, sem calibração) ou podem não estar representadas.",
+            "Na animação 3D, a água em cada rua é lida na grelha de 20 m do modelo: ruas estreitas recebem a profundidade média de células de 20 m e uma rua conta como alagada com pelo menos 10 cm de água em 10 m (ou 10 %) do seu comprimento. O próprio rio não conta como inundação. A esta resolução não se desenham edifícios em 3D, e ruas sem nome no OpenStreetMap não aparecem.",
             "Falhas de dados ou de modelos podem levar a previsões em falta ou desatualizadas; neste caso o sítio mostra «Sem dados fiáveis».",
         ),
         (
@@ -515,6 +520,7 @@ T: dict[str, tuple[str, str]] = {
             "The hydraulic model terrain comes from a digital surface model; river bathymetry and structures (bridges, dikes) are not represented accurately.",
             "Maps show simulated maximum depths, not timing or arrival time of the water, and do not indicate safe places.",
             "The tide and the influence of the Sado estuary are represented in a simplified way (forecast sea level at the mouth, uncalibrated) or may not be represented.",
+            "In the 3-D animation the water on each street is read on the model's 20 m grid: narrow streets take the average depth of 20 m cells, and a street counts as flooded with at least 10 cm of water over 10 m (or 10 %) of its length. The river itself does not count as flooding. At this resolution no 3-D buildings are drawn, and streets without a name in OpenStreetMap are not shown.",
             "Data or model failures can lead to missing or outdated forecasts; in that case the site shows “No reliable data”.",
         ),
     ),
@@ -541,11 +547,11 @@ T: dict[str, tuple[str, str]] = {
     "credits": (
         "Projeto BUR_PC (INTERREG-POCTEP), Universidade de Évora e parceiros. "
         "Dados meteorológicos: ECMWF Open Data (IFS), licença CC-BY-4.0, © ECMWF. "
-        "Modelos: SUMMA, mizuRoute e FLUXOS. Mapa de base: © contribuidores do OpenStreetMap. "
+        "Modelos: SUMMA, mizuRoute e FLUXOS (com o visualizador 3D FLUXOS e a sua camada de ruas). Mapa de base, ruas, edifícios e equipamentos: © contribuidores do OpenStreetMap (ODbL). "
         "Este sítio não utiliza cookies nem ferramentas de seguimento.",
         "BUR_PC project (INTERREG-POCTEP), University of Évora and partners. "
         "Weather data: ECMWF Open Data (IFS), CC-BY-4.0 licence, © ECMWF. "
-        "Models: SUMMA, mizuRoute and FLUXOS. Base map: © OpenStreetMap contributors. "
+        "Models: SUMMA, mizuRoute and FLUXOS (with the FLUXOS 3-D viewer and its street layer). Base map, streets, buildings and facilities: © OpenStreetMap contributors (ODbL). "
         "This site uses no cookies and no tracking.",
     ),
 }

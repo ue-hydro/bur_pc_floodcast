@@ -204,7 +204,9 @@ ES = {
                  "(SUMMA para los procesos de la cuenca y mizuRoute para el tránsito en el río) que da el caudal previsto en "
                  "Alcácer do Sal. (3) Si el caudal previsto supera los umbrales, se ejecuta el modelo hidrodinámico FLUXOS para "
                  "estimar la extensión y la profundidad de la inundación junto a la localidad. Los niveles de Vigilancia, Aviso "
-                 "y Alerta se derivan de estos umbrales.",
+                 "y Alerta se derivan de estos umbrales. (4) La animación 3D muestra el agua simulada sobre el terreno y el mapa "
+                 "de satélite, con los nombres de las calles y, para cada calle, cuándo llega el agua, su profundidad y su pico, en "
+                 "hora de Lisboa (capa «ciudad real» del visor FLUXOS, con calles de OpenStreetMap).",
     "about_lim_h": "Limitaciones importantes",
     "about_lim": (
         "Es posible que el modelo hidrológico no esté calibrado ni validado con observaciones; los caudales pueden ser muy erróneos.",
@@ -214,6 +216,10 @@ ES = {
         "(puentes, diques) no se representan con precisión.",
         "Los mapas muestran profundidades máximas simuladas, no el momento de llegada del agua, y no indican lugares seguros.",
         "La marea y la influencia del estuario del Sado se representan de forma simplificada (nivel del mar previsto en la desembocadura, sin calibrar) o pueden no estar representadas.",
+        "En la animación 3D el agua de cada calle se lee en la malla de 20 m del modelo: las calles estrechas toman la "
+        "profundidad media de celdas de 20 m, y una calle cuenta como inundada con al menos 10 cm de agua en 10 m (o el 10 %) "
+        "de su longitud. El propio río no cuenta como inundación. A esta resolución no se dibujan edificios en 3D, y las calles "
+        "sin nombre en OpenStreetMap no aparecen.",
         "Los fallos de datos o de los modelos pueden provocar previsiones ausentes o desactualizadas; en ese caso el sitio "
         "muestra «Sin datos fiables».",
     ),
@@ -227,7 +233,8 @@ ES = {
     "prod_det": "Determinista", "prod_fail": "no disponible en esta previsión", "prod_ai": "modelo de IA",
     "about_data_h": "Datos y créditos",
     "credits": "Proyecto BUR_PC (INTERREG-POCTEP), Universidad de Évora y socios. Datos meteorológicos: ECMWF Open Data (IFS), "
-               "licencia CC-BY-4.0, © ECMWF. Modelos: SUMMA, mizuRoute y FLUXOS. Mapa base: © colaboradores de OpenStreetMap. "
+               "licencia CC-BY-4.0, © ECMWF. Modelos: SUMMA, mizuRoute y FLUXOS (con el visor 3D FLUXOS y su capa de calles). "
+               "Mapa base, calles, edificios y equipamientos: © colaboradores de OpenStreetMap (ODbL). "
                "Este sitio no usa cookies ni seguimiento.",
     "kpi_range": "intervalo {lo}–{hi} {u}",
     "kpi_worst": "Escenario superior (peor plausible)",
