@@ -122,23 +122,41 @@ def _install_stall_timeout() -> None:
     mb.DownloaderBase.__init__ = __init__
 
 
+COOLDOWN_S = 30 * 60      # a mirror that refuses (503/429) is left alone this long
+_cool_until: dict[str, float] = {}
+
+
+def _refused(exc: Exception) -> bool:
+    """Rate limit / unavailable answers (503 SlowDown, 429), as opposed to a missing file."""
+    text = str(exc)
+    return any(k in text for k in ("503", "429", "SlowDown", "Service Unavailable", "Too Many Requests"))
+
+
 def _retrieve(clients: list, request: dict, target: Path, retries: int) -> None:
     """Try each mirror in turn, with exponential backoff between rounds (503 SlowDown).
 
-    ``clients`` are zero-argument factories: some mirrors (azure) contact an authorisation
-    service when the client is built, which can itself be rate limited.
+    ``clients`` are (name, zero-argument factory) pairs: some mirrors (azure) contact an
+    authorisation service when the client is built, which can itself be rate limited.
+    A mirror that refuses is skipped for COOLDOWN_S (all files of the cycle), instead of being
+    asked again for every file; if every mirror is cooling down, all are tried.
     """
     _install_stall_timeout()
     last: Exception | None = None
     for attempt in range(1, retries + 1):
-        for factory in clients:
+        now = time.time()
+        ready = [(n, f) for n, f in clients if _cool_until.get(n, 0.0) <= now] or list(clients)
+        for name, factory in ready:
             try:
                 factory().retrieve(request=request, target=str(target))
                 return
             except Exception as exc:  # SDK errors may embed signed URLs: keep the type only
                 last = exc
-                log.warning("IFS retrieve attempt %d/%d failed: %s", attempt, retries,
-                            type(exc).__name__)
+                cool = _refused(exc)
+                if cool:
+                    _cool_until[name] = time.time() + COOLDOWN_S
+                log.warning("IFS %s refused/failed (attempt %d/%d): %s%s", name, attempt, retries,
+                            type(exc).__name__, f"; not asking {name} again for {COOLDOWN_S // 60} min"
+                            if cool else "")
         time.sleep(min(90, 5 * 2 ** (attempt - 1)))
     raise IfsUnavailable(f"IFS retrieval failed after {retries} attempts: {type(last).__name__}")
 
@@ -160,8 +178,8 @@ def fetch(
     fields = list(fields)
     workdir.mkdir(parents=True, exist_ok=True)
     first = 1 if fallback_sources else 3
-    clients = [lambda: _client(source, resolution, maximum_retries=first)]
-    clients += [lambda src=src: _client(src, resolution, maximum_retries=1)
+    clients = [(source, lambda: _client(source, resolution, maximum_retries=first))]
+    clients += [(src, lambda src=src: _client(src, resolution, maximum_retries=1))
                 for src in fallback_sources]
     base = {"date": cycle.strftime("%Y%m%d"), "time": cycle.hour, "levtype": "sfc"}
     paths: list[Path] = []
