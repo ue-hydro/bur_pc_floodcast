@@ -57,3 +57,21 @@ Gamitinha 0.2–2 m3/s), autumn storms overshoot more (Nov 2025: measured 5.3, s
 and routingGammaScale went to its upper bound. The search turned the aquifer off (rate 8e-11, scale 41) instead
 of using it: this model structure (endorheic dams, bigBuckt aquifer fed by k_soil ~7e-7) cannot hold the measured
 baseflow, so the fix is structural (dam/irrigation releases, groundwater recharge), not more parameter search.
+
+## Round 6 (2026-12-04): dam releases — INSTALLED
+
+The dam lakes are endorheic in mizuRoute, so below them the river had no dry-weather flow at all. New:
+`hydrology.dam_release_lps_km2` (config) adds a constant release, L/s per km2 of each lake's drainage area, to
+every reach below the lake (`engines.dam_release_by_seg`, applied when routed discharge is read). Calibrated with
+the round-5 score as a 12th parameter (`--round6`):
+
+| | Gamitinha KGE | HFV | log(Q+0.05) KGE | dry-weather mean (obs 0.45) | days at 0 | recession | Alvalade KGE |
+|---|---|---|---|---|---|---|---|
+| round 3 (previous) | 0.40 | 0.53 | −1.62 | 0.07 | 55 % | −0.51 | −0.06 |
+| **round 6 (installed)** | 0.41 | 0.53 | 0.72 | 0.64 | 0 % | −0.21 | −0.02 |
+
+Release 1.62 L/s/km2: 0.57 m3/s at Gamitinha (Roxo only), 3.1 m3/s at the Alcácer outlet (Roxo, Odivelas+Alvito,
+Pego do Altar, Vale do Gaio; 1900 km2). Constant all year: summer flow at Gamitinha is ~0.3 m3/s too high, and
+in reality part of the Alvito/Odivelas water goes to irrigation, not the river. Monte da Rocha and Campilhas are
+not modelled (not on a model reach). Flood peaks unchanged (still ~half the measured flood volume). State re-spun
+on the server 2026-12-04 19:02-19:06 (`scripts/spinup_era5.py server.toml`).

@@ -82,6 +82,10 @@ class HydrologySettings(_Model):
     preroll_days: int = Field(default=5, ge=1, le=14)
     # Reservoirs as mizuRoute lakes (domain mizuroute/topology_lakes.nc from build_reservoirs.py).
     reservoirs: bool = False
+    # Dam releases (ecological flow + irrigation return), L/s per km2 of dam catchment, constant in time.
+    # The mizuRoute lakes are endorheic (no outflow), so without this the river below a dam has no summer
+    # flow at all; added to the dam reach's downstream path when the routed discharge is read.
+    dam_release_lps_km2: float = Field(default=0.0, ge=0.0, le=20.0)
     max_state_age_h: int = Field(default=36, ge=6)
     summa_timeout_s: int = Field(default=1800, ge=60)
     parallel_members: int = Field(default=4, ge=1, le=64)

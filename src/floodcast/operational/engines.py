@@ -155,6 +155,13 @@ class SummaMizuEngine:
         return out[-1], (restarts[-1] if restarts else None)
 
     # ---- routed discharge --------------------------------------------------------------
+    def _dam_release(self) -> dict[int, float]:
+        """Constant dam release (m3/s) to add to each reach (empty when reservoirs or releases are off)."""
+        h = self.config.hydrology
+        if not getattr(h, "reservoirs", False) or getattr(h, "dam_release_lps_km2", 0.0) <= 0:
+            return {}
+        return dam_release_by_seg(self.domain.mizuroute_dir, h.dam_release_lps_km2)
+
     def read_outlet_discharge(self, summa_out: Path) -> tuple[np.ndarray, np.ndarray]:
         """Outlet ``Q_reach`` (m3/s): returns (interval-start times datetime64[s], values)."""
         import netCDF4 as nc
@@ -183,7 +190,7 @@ class SummaMizuEngine:
                                only_use_python_datetimes=True).replace(tzinfo=None)
         seconds = np.round(raw / 3600.0) * 3600.0  # remove ~1e-5 s float noise
         stamps = np.datetime64(base, "s") + seconds.astype("timedelta64[s]")
-        return stamps, np.clip(series, 0.0, None)
+        return stamps, np.clip(series, 0.0, None) + self._dam_release().get(int(self.domain.outlet_seg_id), 0.0)
 
     def read_reach_discharge(self, summa_out: Path) -> tuple[np.ndarray, np.ndarray]:
         """All reaches' ``Q_reach`` (m3/s): returns (seg ids (S,), values (T, S))."""
@@ -200,7 +207,11 @@ class SummaMizuEngine:
             if dims.index("seg") < dims.index("time"):
                 values = values.T
             seg = np.asarray(ds.variables["seg"][:]).astype(int)
-        return seg, np.clip(np.nan_to_num(values), 0.0, None)
+        values = np.clip(np.nan_to_num(values), 0.0, None)
+        rel = self._dam_release()
+        if rel:
+            values = values + np.array([rel.get(int(s), 0.0) for s in seg])[None, :]
+        return seg, values
 
     # ---- forcing ---------------------------------------------------------------------
     def _forcing_file(self, directory: Path, name: str, cycle: datetime, fields,
@@ -420,3 +431,31 @@ class SummaMizuEngine:
             fields, weights = fetch_cycle(c)
             self.advance_state(c, fields, weights)
         return self.states.path(end)
+
+
+def dam_release_by_seg(mizuroute_dir: Path, lps_km2: float) -> dict[int, float]:
+    """Release of every dam lake (``lps_km2`` x lake drainage area, reservoirs.json) added to each reach
+    BELOW the lake (topology.nc downSegId chain) -> {segId: m3/s}. The lake reaches themselves stay as
+    mizuRoute computes them (endorheic, no outflow)."""
+    import json
+
+    import netCDF4 as nc
+
+    lakes = json.loads((Path(mizuroute_dir) / "reservoirs.json").read_text())["lakes"]
+    with nc.Dataset(Path(mizuroute_dir) / "topology.nc") as ds:
+        down = dict(zip(np.asarray(ds.variables["segId"][:]).astype(int).tolist(),
+                        np.asarray(ds.variables["downSegId"][:]).astype(int).tolist()))
+    out: dict[int, float] = {}
+    for lake in lakes:
+        group = set(lake.get("group", [lake["segId"]]))
+        area = max(float(d.get("lake_drainage_km2") or d.get("catchment_km2_d8") or 0) for d in lake["dams"])
+        q = lps_km2 * area / 1000.0
+        starts = {down.get(s, 0) for s in group} - group
+        seen: set[int] = set()
+        for s in starts:
+            while s and s in down and s not in seen:
+                seen.add(s)
+                s = down[s]
+        for s in seen:
+            out[s] = out.get(s, 0.0) + q
+    return out

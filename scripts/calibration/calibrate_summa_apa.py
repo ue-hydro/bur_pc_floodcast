@@ -32,6 +32,10 @@ LOW = 1 - |ln(dry-weather mean sim/obs)| on the measured lowest 30 % of days, RE
 after measured peaks; aquiferBaseflowExp limited to 1-6. Alvalade keeps the round-2 score (it reads 0 most days).
 Weights 0.8 / 0.2. Starts from the installed set; also scores the round-4 best (k=998).
 Outputs go to apa5_log.jsonl / apa5_best.json / apa5/.
+
+Round 6 (--round6): round 5 + damRelease (L/s per km2 of dam-lake drainage, 0-3), added after routing to every
+reach below the endorheic dam lakes (engines.dam_release_by_seg; operational: hydrology.dam_release_lps_km2).
+Only Roxo (353 km2) lies above Gamitinha. Outputs go to apa6_log.jsonl / apa6_best.json / apa6/.
 """
 import json
 import math
@@ -60,11 +64,12 @@ PEAKS = "--peaks" in sys.argv
 SEED = int(sys.argv[sys.argv.index("--seed") + 1]) if "--seed" in sys.argv else None
 _pos = [a for i, a in enumerate(sys.argv[1:], 1) if not a.startswith("--") and sys.argv[i - 1] != "--seed"]
 WORKERS = int(_pos[2]) if len(_pos) > 2 else 4
-ROUND5 = "--round5" in sys.argv   # low-flow round: baseflow + recession terms, keeps the flood fit (see score)
+ROUND6 = "--round6" in sys.argv   # round 5 + dam release (L/s per km2 of dam catchment) as a 12th parameter
+ROUND5 = "--round5" in sys.argv or ROUND6   # low-flow round: baseflow + recession terms, keeps the flood fit (see score)
 ROUND4 = "--round4" in sys.argv or ROUND5   # adds a recession term; starts from the INSTALLED parameters
 ROUND3 = "--round3" in sys.argv or ROUND4   # wider bounds for the parameters round 2 left at their limits; seeded from apa2
 PEAKS = PEAKS or ROUND4
-TAG = "apa5" if ROUND5 else "apa4" if ROUND4 else ("apa3" if ROUND3 else ("apa2" if PEAKS else "apa"))
+TAG = "apa6" if ROUND6 else "apa5" if ROUND5 else "apa4" if ROUND4 else ("apa3" if ROUND3 else ("apa2" if PEAKS else "apa"))
 STEP = 0.1 if SEED is not None else 0.2
 START = datetime(2024, 10, 1, tzinfo=timezone.utc)
 SCORE_FROM = "2024-12-01"
@@ -93,6 +98,8 @@ if ROUND3:   # round 2 ended at (or next to) these limits
     PARAMS = [(n, f, *WIDER.get(n, (lo, hi)), lg, d) for (n, f, lo, hi, lg, d) in PARAMS]
 if ROUND4:   # round 3 drove baseflowExp to 12 (aquifer = on/off switch, no baseflow); keep it physical
     PARAMS = [(n, f, *((1.0, 6.0) if n == "aquiferBaseflowExp" else (lo, hi)), lg, d) for (n, f, lo, hi, lg, d) in PARAMS]
+if ROUND6:   # not a SUMMA parameter: added below the dam lakes after routing (engines.dam_release_by_seg)
+    PARAMS.append(("damRelease", "post", 0.0, 3.0, False, 0.5))
 
 
 def _installed() -> dict:
@@ -103,6 +110,7 @@ def _installed() -> dict:
             m = re.match(r"^(\w+)\s*\|\s*([-+.\deEdD]+)", ln)
             if m:
                 out[m.group(1)] = float(m.group(2).replace("d", "e").replace("D", "e"))
+    out["damRelease"] = 0.5 if ROUND6 else 0.0
     return out
 
 
@@ -274,6 +282,10 @@ def evaluate(k: int, x: dict) -> float:
     try:
         out, _ = eng.run_summa(rd, FILES, START, END - timedelta(hours=1), eng._cold_state(), restart=False)
         days, series = read_segs(out)
+        if ROUND6:
+            from floodcast.operational.engines import dam_release_by_seg
+            rel = dam_release_by_seg(REPO / "domains/alcacer_do_sal/mizuroute", float(x.get("damRelease", 0.0)))
+            series = {s: v + rel.get(int(s), 0.0) for s, v in series.items()}
     except Exception as exc:
         print(f"e{k:03d} FAILED {exc}", flush=True)
         return -9.0
@@ -309,8 +321,8 @@ def main():
     logf = S / f"{TAG}_log.jsonl"
     done = [json.loads(ln)["k"] for ln in logf.read_text().splitlines()] if logf.is_file() else []
     if ROUND4 and 999 not in done:
-        evaluate(999, {n: inst[n] for (n, *_r) in PARAMS})   # baseline: installed round 3 exactly, new score
-    if ROUND5 and 998 not in done and (S / "apa4_best.json").is_file():
+        evaluate(999, {**{n: inst[n] for (n, *_r) in PARAMS}, "damRelease": 0.0})   # baseline: installed round 3 exactly, new score
+    if ROUND5 and not ROUND6 and 998 not in done and (S / "apa4_best.json").is_file():
         evaluate(998, json.loads((S / "apa4_best.json").read_text())["x"])   # round-4 best, new score
     best_u, best_f = u0, evaluate(0, to_x(u0))
     k = 1
