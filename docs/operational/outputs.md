@@ -101,3 +101,36 @@ precipitation in mm (kg m-2).
   "caveats": ["DSM-based terrain, river bathymetry not resolved", "…"]
 }
 ```
+
+## Test layers (off by default)
+
+A test layer is an extra product shown on the site for evaluation. It lives in its own folder
+under the cycle and is drawn, and its files published, only when it is listed in the
+configuration: `[publish] test_layers = ["hires_2m"]`. With the list empty the site is built
+exactly as without the files.
+
+### cycles/<YYYYmmddHH>/hires_2m/level.json
+
+Level at the town gauge from the 2 m LiDAR model run on a GPU (Deucalion), written by
+`deploy/hpc_2m/site_export.py`. Drawn as a dotted purple line on the river-level chart
+(section 3), with its mean error against the gauge. It never enters the alert level.
+
+```json
+{
+  "layer": "hires_2m", "test": true, "grid_m": 2,
+  "cycle": "…Z", "forecast_start_utc": "…Z", "forecast_hours": 72, "tide_delay_h": 1.0,
+  "times_utc": ["…Z"], "p10": [..], "p50": [..], "p90": [..]
+}
+```
+
+Levels in m above mean sea level, hourly, from 6 h after the model start to the forecast end.
+
+### cycles/<YYYYmmddHH>/hires_2m/<scenario>/ and hires_2m/likelihood.json
+
+The same files as `hydraulics/<scenario>/` (summary.json, max_depth.png, frames/, arrival, hazard and
+duration layers, impacts inside the summary, webgl/ viewer, forcing.json), computed from the 2 m run
+by `deploy/hpc_2m/site_products.py` with the operational post-processing. `summary.json` adds
+`"test": true` and `"grid_m": 2`. The 3-D viewer uses the frames thinned to 8 m. When the layer is
+on, the site writes a second page, `hires_2m.html`, next to each forecast page: sections 4 and 5
+(maps, animation, impacts) come from these files, everything else from the 20 m forecast, and a
+switch at the top of section 4 links the two pages.

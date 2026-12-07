@@ -50,7 +50,8 @@ def main() -> int:
         for fr in new.get("frames", []):
             fr["time_utc"] = iso(sim_start + timedelta(seconds=fr["t_s"]))
         new["impacts"] = impacts.compute(scn_dir, domain.root, p.hydraulics.info,
-                                         domain.fluxos.get("crs", "EPSG:32629"), sim_start)
+                                         domain.fluxos.get("crs", "EPSG:32629"), sim_start,
+                                         fluxos_dir=p.hydraulics.fdir)
         merged = {**old, **new}   # keeps scenario, member, inflow, tide, webgl, window ... from the run
         summ_file.write_text(json.dumps(merged, indent=1))
         print(f"{scn_dir.name}: re-processed ({len(new.get('frames', []))} frames, "
@@ -65,7 +66,8 @@ def main() -> int:
         except Exception as exc:  # optional product
             print(f"likelihood map not rebuilt: {exc}")
         build_site(store.root, cfg.publish.output_dir, site_title=cfg.publish.site_title,
-                   base_url=cfg.publish.base_url, chat_endpoint=cfg.publish.chat_endpoint)
+                   base_url=cfg.publish.base_url, chat_endpoint=cfg.publish.chat_endpoint,
+                   test_layers=cfg.publish.test_layers)
         print("local site rebuilt")
     return 0 if done else 1
 

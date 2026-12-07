@@ -192,6 +192,9 @@ class PublishSettings(_Model):
     chat_endpoint: str = ""
     # Live webcams shown beside the flood forecast (latest page only). Keep private until the owner agrees.
     webcams: list[WebcamSettings] = Field(default_factory=list)
+    # Test layers drawn on the site, e.g. ["hires_2m"] (2 m model level at the town gauge, read from
+    # cycles/<id>/hires_2m/level.json). Empty = none shown and none of their files published.
+    test_layers: list[str] = Field(default_factory=list)
 
 
 class OperationalConfig(_Model):

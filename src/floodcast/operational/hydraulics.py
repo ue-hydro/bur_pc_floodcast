@@ -228,7 +228,8 @@ class FluxosEngine:
         fl = domain.fluxos
         if not fl:
             raise ValueError("domain.toml has no [fluxos] section")
-        self.info = json.loads((domain.root / "fluxos" / "dem_info.json").read_text())
+        self.fdir = str(fl.get("dir", "fluxos"))   # folder with dem_info.json, channel mask, ...
+        self.info = json.loads((domain.root / self.fdir / "dem_info.json").read_text())
         self.in_container = config.models.runtime == "docker"
         self._datum = float(fl.get("datum_offset_m", 0.0))   # terrain raised by this (FLUXOS needs z > 0)
         self._steady_lock = threading.Lock()
@@ -399,7 +400,8 @@ class FluxosEngine:
             from . import impacts
 
             summary["impacts"] = impacts.compute(outdir, self.domain.root, self.info,
-                                                 self.domain.fluxos.get("crs", "EPSG:32629"), sim_start)
+                                                 self.domain.fluxos.get("crs", "EPSG:32629"), sim_start,
+                                                 fluxos_dir=self.fdir)
         except Exception as exc:
             log.warning("impact summary not produced: %s", exc)
         for fr in summary.get("frames", []):
@@ -488,7 +490,7 @@ class FluxosEngine:
             return
         fl = self.domain.fluxos
         try:
-            river = impacts.permanent_water(self.domain.root)
+            river = impacts.permanent_water(self.domain.root, fluxos_dir=self.fdir)
             mask = np.flipud(river) if river is not None else None   # viewer frames: row 0 = north
             x0, y0 = float(fl["xllcorner"]), float(fl["yllcorner"])
             x1 = x0 + float(fl["ncols"]) * float(fl["cellsize_m"])
@@ -513,7 +515,7 @@ class FluxosEngine:
             fl = self.domain.fluxos
             lines = (self.domain.root / fl["dem"]).read_text().splitlines()
             z = np.flipud(np.loadtxt(lines[6:]))
-            chan = impacts.permanent_water(self.domain.root, margin_cells=0)
+            chan = impacts.permanent_water(self.domain.root, margin_cells=0, fluxos_dir=self.fdir)
             if z.shape != (ny, nx) or chan is None or chan.shape != (ny, nx):
                 return None
             land = ~chan & (z > 0)
@@ -604,7 +606,7 @@ class FluxosEngine:
         t_s = 0
         # the river itself (carved channel + bank margin) is water at any flow: shown on the depth
         # maps, but not counted as flooding (area, arrival, duration, hazard, impacts)
-        river = impacts.permanent_water(self.domain.root)
+        river = impacts.permanent_water(self.domain.root, fluxos_dir=self.fdir)
         land = ~river if river is not None and river.shape == (ny, nx) else np.ones((ny, nx), bool)
         prev_vol = None
         for k, (t_s, g, gv) in enumerate(steps):

@@ -123,6 +123,33 @@ T: dict[str, tuple[str, str]] = {
                   "Variação medida {o0} a {o1} m; prevista {p0} a {p1} m.",
                   "Since the forecast start ({n} h with measurements): mean error {b} m, mean absolute error {m} m. "
                   "Measured range {o0} to {o1} m; forecast {p0} to {p1} m."),
+    "hr2_sw_l": ("Modelo usado nos mapas, na animação e nos impactos:", "Model used in the maps, the animation and the impacts:"),
+    "hr2_sw_20": ("20 m (operacional)", "20 m (operational)"),
+    "hr2_sw_2": ("2 m <b class=\"testtag\">TESTE</b>", "2 m <b class=\"testtag\">TEST</b>"),
+    "hr2_page": ("<b class=\"testtag\">TESTE</b> Nesta página, os mapas de inundação, a animação 3-D e os impactos vêm do modelo de 2 m "
+                 "(LiDAR da DGT, caixa de 4 km × 4 km em torno da vila, {h} h de previsão). O nível de alerta, a chuva e o caudal são os "
+                 "da previsão operacional de 20 m. Produto em avaliação.",
+                 "<b class=\"testtag\">TEST</b> On this page the flood maps, the 3-D animation and the impacts come from the 2 m model "
+                 "(DGT LiDAR, a 4 km × 4 km box around the town, {h} h of forecast). The alert level, rainfall and river flow are those "
+                 "of the operational 20 m forecast. Product under evaluation."),
+    "hr2_cav_dem": ("Terreno: MDT LiDAR de 2 m da DGT (maio de 2024). O leito do rio é um canal plano a −3 m, sem batimetria medida.",
+                    "Terrain: DGT 2 m LiDAR (May 2024). The river bed is a flat channel at −3 m, with no surveyed bathymetry."),
+    "hr2_cav_in": ("O caudal do rio entra numa única célula, o que não está validado para cheias.",
+                   "The river flow enters through a single cell, which is not validated for floods."),
+    "hr2_cav_box": ("Só a caixa de 4 km × 4 km em torno da vila é simulada; fora dela não há resultado de 2 m.",
+                    "Only the 4 km × 4 km box around the town is simulated; outside it there is no 2 m result."),
+    "hr2_leg": ("Modelo de 2 m <b class=\"testtag\">TESTE</b>", "2 m model <b class=\"testtag\">TEST</b>"),
+    "hr2_tip": ("Modelo de 2 m (teste)", "2 m model (test)"),
+    "hr2_note": ("<b class=\"testtag\">TESTE</b> A linha roxa é o mesmo nível calculado numa malha de 2 m (LiDAR) em GPU, "
+                 "no supercomputador Deucalion. Está em avaliação e não entra no nível de alerta.",
+                 "<b class=\"testtag\">TEST</b> The purple line is the same level computed on a 2 m (LiDAR) grid on a GPU, "
+                 "on the Deucalion supercomputer. It is under evaluation and does not enter the alert level."),
+    "hr2_stats": ("Modelo de 2 m contra a estação ({n} h com medição): erro médio {b} m, erro absoluto médio {m} m.",
+                  "2 m model against the gauge ({n} h with measurements): mean error {b} m, mean absolute error {m} m."),
+    "hr2_method": ("Modelo de 2 m (teste): FLUXOS em GPU sobre o MDT LiDAR de 2 m da DGT, caixa de 4 km × 4 km em torno da vila, "
+                   "{h} h de previsão, maré atrasada {d} h em relação à do modelo de 20 m.",
+                   "2 m model (test): FLUXOS on a GPU over the DGT 2 m LiDAR terrain, a 4 km × 4 km box around the town, "
+                   "{h} h of forecast, tide delayed {d} h relative to the 20 m model."),
     "lvl_more": ("Estação, conversão e método", "Gauge, conversion and method"),
     "lvl_map_h": ("Estação da APA e células do modelo", "APA gauge and model cells"),
     "lvl_map_st": ("Estação APA {name} ({code})", "APA gauge {name} ({code})"),
@@ -1257,7 +1284,18 @@ def _level_ticks(lo: float, hi: float) -> list[float]:
     return [round(k * step, 3) for k in range(k0, k1 + 1)]
 
 
-def _gauge_chart(i18n: _I18n, doc: dict) -> str:
+def _hires_cmp(doc: dict, hires: dict, key: str = "p50") -> dict | None:
+    """Mean error of the 2 m test level against the measurements (same hours as the chart)."""
+    obs = doc.get("observed") or {}
+    o = {t: v for t, v in zip(obs.get("times_utc") or [], obs.get("level_m") or []) if v is not None}
+    d = [float(v) - float(o[t]) for t, v in zip(hires.get("times_utc") or [], hires.get(key) or [])
+         if v is not None and t in o]
+    if len(d) < 3:
+        return None
+    return {"n": len(d), "bias_m": sum(d) / len(d), "mae_m": sum(abs(x) for x in d) / len(d)}
+
+
+def _gauge_chart(i18n: _I18n, doc: dict, hires: dict | None = None) -> str:
     """Forecast level (scenario lines + band) and APA measurements on one time axis: 48 h of
     measurements before the forecast start, then the forecast window."""
     from datetime import timedelta as _td
@@ -1282,7 +1320,9 @@ def _gauge_chart(i18n: _I18n, doc: dict) -> str:
 
     sc = {k: on_axis(ptimes, pred.get(k) or []) for k in ("p10", "p50", "p90")}
     ob = on_axis(obs.get("times_utc") or [], obs.get("level_m") or [])
-    allv = [v for s in (*sc.values(), ob) for v in s if v is not None] + [0.0]
+    hr = {k: on_axis(hires.get("times_utc") or [], hires.get(k) or []) for k in ("p10", "p50", "p90")} if hires else {}
+    hr = {k: v for k, v in hr.items() if sum(x is not None for x in v) > 1}
+    allv = [v for s in (*sc.values(), ob, *hr.values()) for v in s if v is not None] + [0.0]
     ticks = _level_ticks(min(allv) - 0.1, max(allv) + 0.15)
     lo, hi = ticks[0], ticks[-1]
     w, h = 480, 285
@@ -1310,6 +1350,8 @@ def _gauge_chart(i18n: _I18n, doc: dict) -> str:
 
     series = [{"l": _sl(i18n, "lvl_obs"), "u": "m", "v": ob, "c": "obs", "d": 2}] + \
         _scn_series(i18n, {"up": sc["p90"], "ce": sc["p50"], "lo": sc["p10"]}, "m", 2)
+    if hr.get("p50"):
+        series.append({"l": _sl(i18n, "hr2_tip"), "u": "m", "v": hr["p50"], "c": "hr2", "d": 2})
     cursor = _cursor_attr(times, [px(i) for i in range(len(times))], y0, y1, series)
     parts = [f'<svg class="chart lvlchart" viewBox="0 0 {w} {h}"{cursor} role="img" '
              f'aria-label="{_esc(i18n.plain("lvl_h"))}">']
@@ -1331,6 +1373,9 @@ def _gauge_chart(i18n: _I18n, doc: dict) -> str:
         parts.append(f'<polygon class="band" points="{pts}"/>')
     for key, cls in (("p10", "lo"), ("p50", "ce"), ("p90", "up")):
         parts.append(line(sc[key], f"scn {cls}"))
+    for key, cls in (("p10", "lo"), ("p50", "ce"), ("p90", "up")):   # 2 m test layer (selected scenario only)
+        if hr.get(key):
+            parts.append(line(hr[key], f"hr2 {cls}"))
     parts.append(line(ob, "obs"))
     parts.append("".join(f'<circle class="obsdot" cx="{px(i):.1f}" cy="{py(v):.1f}" r="1.9"/>'
                          for i, v in enumerate(ob) if v is not None))
@@ -1343,7 +1388,8 @@ def _gauge_chart(i18n: _I18n, doc: dict) -> str:
               f'<span><i class="ln selc"></i>{i18n.raw("lvl_pred")} · {i18n.raw("scn_sel")}</span>'
               f'<span><i class="ln upc"></i>{i18n.raw("scn_upper")}</span>'
               f'<span><i class="ln loc"></i>{i18n.raw("scn_lower")}</span>'
-              f'<span><i style="background:var(--band)"></i>{i18n.raw("band")}</span></p>')
+              f'<span><i style="background:var(--band)"></i>{i18n.raw("band")}</span>'
+              + (f'<span><i class="ln hr2c"></i>{i18n.raw("hr2_leg")}</span>' if hr else "") + '</p>')
     return "".join(parts) + legend
 
 
@@ -1393,14 +1439,16 @@ def _webcam_block(i18n: _I18n, cams: list) -> str:
     return f'<div class="webcams">{"".join(out)}</div>' if out else ""
 
 
-def _gauge_block(i18n: _I18n, doc: dict | None) -> str:
+def _gauge_block(i18n: _I18n, doc: dict | None, hires: dict | None = None) -> str:
     """Section 3: forecast vs measured river level at the APA gauge in town."""
     from .gauges import comparison
 
     if not doc or not (doc.get("predicted") or {}).get("times_utc"):
         return ""
     g = doc.get("gauge") or {}
-    chart = _gauge_chart(i18n, doc)
+    if not (hires and len(hires.get("times_utc") or []) > 1 and hires.get("p50")):
+        hires = None
+    chart = _gauge_chart(i18n, doc, hires)
     stats, tech = [], []
     for scn, cls in (("p10", "lower"), ("p50", "central"), ("p90", "upper")):
         cmp_ = comparison(doc, scn)
@@ -1419,6 +1467,15 @@ def _gauge_block(i18n: _I18n, doc: dict | None) -> str:
                 o0=f'{cmp_["obs_range_m"][0]:.2f}', o1=f'{cmp_["obs_range_m"][1]:.2f}',
                 p0=f'{cmp_["pred_range_m"][0]:.2f}', p1=f'{cmp_["pred_range_m"][1]:.2f}') + "</p>")
         stats.append(f'<div class="gstat imp-{cls}">{body}</div>')
+    hr_note = ""
+    if hires:
+        sgn = lambda v: f"{v:+.2f}".replace("-", "−")  # noqa: E731
+        hc = _hires_cmp(doc, hires)
+        hr_note = (f'<p class="hr2note">{i18n.raw("hr2_note")}'
+                   + (" " + i18n.raw("hr2_stats", n=hc["n"], b=sgn(hc["bias_m"]), m=f'{hc["mae_m"]:.2f}') if hc else "")
+                   + "</p>")
+        tech.append("<p>" + i18n.raw("hr2_method", h=f'{float(hires.get("forecast_hours") or 72):g}',
+                                     d=f'{float(hires.get("tide_delay_h") or 0):g}') + "</p>")
     cal = doc.get("tide_calibration") or {}
     method = "<ul>" + "".join(f"<li>{x}</li>" for x in (
         i18n.raw("lvl_m_st", name=g.get("name", ""), code=g.get("code", ""), url=_Html(_esc(g.get("url", "")))),
@@ -1442,7 +1499,7 @@ def _gauge_block(i18n: _I18n, doc: dict | None) -> str:
                 f'<span><i class="gm-dom"></i>{i18n.raw("lvl_map_ldom")}</span></p></div>')
     return (f'<section class="card" id="riverlevel"><h2><span class="num">3</span>{i18n.raw("lvl_h")}</h2>'
             f'<p class="muted">{i18n.raw("lvl_p", code=g.get("code", ""))}</p>'
-            f'<div class="wide-chart"><div class="clockbadge chartclock"></div>{chart}</div>'
+            f'<div class="wide-chart"><div class="clockbadge chartclock"></div>{chart}</div>{hr_note}'
             f'{gmap}<div class="gstats">{"".join(stats)}</div>'   # map first: lines up with maps 1 and 2
             f'<details class="tech s12-more"><summary>{i18n.raw("lvl_more")}</summary>{"".join(tech)}{method}</details></section>')
 
@@ -1480,7 +1537,7 @@ def _short_t(iso) -> str:
     return f'<time class="short" datetime="{ts.strftime("%Y-%m-%dT%H:%M:%SZ")}">{ts.strftime("%d/%m %H:%M")} UTC</time>' if ts else "–"
 
 
-def _impacts_section(i18n: _I18n, scenarios: list[dict], prefix: str, data_rel: str) -> str:
+def _impacts_section(i18n: _I18n, scenarios: list[dict], prefix: str, data_rel: str, sub: str = "hydraulics") -> str:
     """Section 4: exposure per scenario (the page-wide scenario switch picks which one shows), every
     affected place with its depth and timing and a snapshot of the simulated flood around it."""
     byname = {sc.get("scenario"): sc for sc in scenarios if sc.get("impacts")}
@@ -1492,7 +1549,7 @@ def _impacts_section(i18n: _I18n, scenarios: list[dict], prefix: str, data_rel: 
         im = sc["impacts"]
         timed = timed or bool(im.get("has_timing"))
         b = sc.get("bounds_wgs84") or {}
-        img = f"{prefix}{data_rel}/hydraulics/{pid}/{sc.get('image', 'max_depth.png')}"
+        img = f"{prefix}{data_rel}/{sub}/{pid}/{sc.get('image', 'max_depth.png')}"
         bounds = json.dumps([[b.get("south"), b.get("west")], [b.get("north"), b.get("east")]]) if b else ""
         items = ([("road", r["road"], i18n.plain(f"imp_k_road"), r) for r in im.get("roads_cut", [])]
                  + [("fac", f.get("name") or f.get("type"), f.get("type") or "", f) for f in im.get("facilities", [])]
@@ -1532,14 +1589,14 @@ def _impacts_section(i18n: _I18n, scenarios: list[dict], prefix: str, data_rel: 
 
 
 def _hydraulics_block(i18n: _I18n, scenarios: list[dict], status: dict, prefix: str, data_rel: str,
-                      likelihood: dict | None = None, ctl_out: list | None = None) -> str:
+                      likelihood: dict | None = None, ctl_out: list | None = None, sub: str = "hydraulics") -> str:
     if not scenarios:
         stage = (status.get("stages") or {}).get("hydraulics") or {}
         if stage.get("state") == "skipped":
             return (f'<section class="card" id="map-card"><h2><span class="num">4.1</span>{i18n.raw("map_h")}</h2>'
                     f'<p class="muted">{i18n.raw("map_none")}</p></section>')
         return ""
-    base = f"{prefix}{data_rel}/hydraulics/"
+    base = f"{prefix}{data_rel}/{sub}/"
     names = {"p10": "scn_lower", "p50": "scn_central", "p90": "scn_upper"}
     order = [s_ for s_ in ("p10", "p50", "p90") if any(sc.get("scenario") == s_ for sc in scenarios)]
     order += [sc["scenario"] for sc in scenarios if sc.get("scenario") not in order]
@@ -1580,7 +1637,9 @@ def _hydraulics_block(i18n: _I18n, scenarios: list[dict], status: dict, prefix: 
     info = i18n.raw("map_info", d=_num(first.get("max_depth_m"), 2), a=_num(first.get("flooded_area_km2"), 2),
                     q=_num(first.get("inflow_peak_m3s")), h=_num(first.get("simulated_hours")))
     tide_in = any(sc.get("tide_boundary") for sc in scenarios)
-    caveats = [f"<li>{i18n.raw(k)}</li>" for k in ("cav_dem", "cav_hyd", "cav_tide" if tide_in else "cav_notide", "cav_exp")]
+    cav_keys = (("hr2_cav_dem", "hr2_cav_in", "hr2_cav_box", "cav_hyd", "cav_exp") if sub != "hydraulics"
+                else ("cav_dem", "cav_hyd", "cav_tide" if tide_in else "cav_notide", "cav_exp"))
+    caveats = [f"<li>{i18n.raw(k)}</li>" for k in cav_keys]
     fallback = (f'<div id="map-fallback"><img class="fallbackimg" src="{_esc(cfg["scenarios"][0]["image"])}" '
                 f'alt="{_esc(i18n.plain("map_h"))}" loading="lazy"></div>')
     lk_legend = (f'<div class="depthlegend lk" hidden><strong>{i18n.raw("lk_btn")}:</strong>'
@@ -1764,15 +1823,15 @@ def _anim_hydrograph(i18n: _I18n, forcing: dict | None, hyd: dict | None = None,
 
 def _animation_block(i18n: _I18n, scenarios: list[dict], prefix: str, data_rel: str, hyd: dict | None = None,
                      ens: dict | None = None, tide: dict | None = None, strips_out: list | None = None,
-                     hours: int = 72) -> str:
+                     hours: int = 72, sub: str = "hydraulics") -> str:
     byname = {sc.get("scenario"): sc for sc in scenarios if sc.get("webgl")}
     if not byname:
         return ""
     names = {"p10": "lower", "p50": "central", "p90": "upper"}
     first = byname.get("p50") or next(iter(byname.values()))
-    views = {names.get(k, k): {"src": f'{prefix}{data_rel}/hydraulics/{k}/{sc["webgl"]}',
+    views = {names.get(k, k): {"src": f'{prefix}{data_rel}/{sub}/{k}/{sc["webgl"]}',
                                "forcing": sc.get("_forcing")} for k, sc in byname.items()}
-    src = f'{prefix}{data_rel}/hydraulics/{first["scenario"]}/{first["webgl"]}#lang={i18n.langs[0]}'
+    src = f'{prefix}{data_rel}/{sub}/{first["scenario"]}/{first["webgl"]}#lang={i18n.langs[0]}'
     switch = "" if strips_out is not None else _scn_buttons(i18n, "anim-scn", available=set(views))
     data = json.dumps(views).replace("</", "<\\/")
     # rain / flow / sea-level strips on the shared clock; the caller may place them above map + animation
@@ -2056,22 +2115,33 @@ def _with(d: dict | None, **extra) -> dict | None:
     return {**d, **extra} if d else d
 
 
-def _load_cycle(op: Path, rel: str) -> dict:
+TEST_LAYERS = ("hires_2m",)   # known test layers; each lives in cycles/<id>/<layer>/ and is off by default
+
+
+def _load_cycle(op: Path, rel: str, test_layers=()) -> dict:
     """Load everything we know about one cycle directory (``cycles/<id>``)."""
     cdir = op / rel
-    hyd_dir = cdir / "hydraulics"
-    scenarios = []
-    if hyd_dir.is_dir():
-        for sub in sorted(p for p in hyd_dir.iterdir() if p.is_dir()):
-            summary = _read_json(sub / "summary.json")
-            if summary:
-                summary.setdefault("scenario", sub.name)
-                summary["_forcing"] = _read_json(sub / "forcing.json")
-                scenarios.append(summary)
+
+    def load_scenarios(hyd_dir: Path) -> list:
+        out = []
+        if hyd_dir.is_dir():
+            for sub in sorted(p for p in hyd_dir.iterdir() if p.is_dir()):
+                summary = _read_json(sub / "summary.json")
+                if summary:
+                    summary.setdefault("scenario", sub.name)
+                    summary["_forcing"] = _read_json(sub / "forcing.json")
+                    out.append(summary)
+        return out
+
+    scenarios = load_scenarios(cdir / "hydraulics")
+    hires_scn = load_scenarios(cdir / "hires_2m") if "hires_2m" in test_layers else []
     return {
+        "hires_2m_maps": ({"scenarios": hires_scn, "likelihood": _read_json(cdir / "hires_2m" / "likelihood.json"),
+                           "sub": "hires_2m"} if hires_scn else None),
         "health": _read_json(op / "health.json"),
         "tide": _read_json(cdir / "tide.json"),
         "gauge": _read_json(cdir / "gauge_level.json"),
+        "hires_2m": _read_json(cdir / "hires_2m" / "level.json") if "hires_2m" in test_layers else None,
         "_cdir": cdir,
         "precip_ens": _with(_read_json(cdir / "hydrology" / "precip_ensemble.json"),
                             _scn_file=(cdir / "precip_scenarios.json").is_file()),
@@ -2087,12 +2157,25 @@ def _load_cycle(op: Path, rel: str) -> dict:
 
 def _horizon_h(data: dict) -> int:
     """Hours the page plays: the FLUXOS window of this forecast (all models shown over the same span)."""
-    hs = [int(round(float(sc.get("simulated_hours") or 0))) for sc in data.get("scenarios") or []]
+    hs = [int(round(float(sc.get("simulated_hours") or 0))) for sc in (data.get("_sec4") or data).get("scenarios") or []]
     return max(hs) if hs and max(hs) > 0 else 72
 
 
-def _cycle_content(i18n: _I18n, latest, data: dict, prefix: str, data_rel: str, *, is_latest: bool, cycle_id: str) -> str:
+def _cycle_content(i18n: _I18n, latest, data: dict, prefix: str, data_rel: str, *, is_latest: bool, cycle_id: str,
+                   hires: bool = False) -> str:
+    """``hires`` = the test page: section 4 and the impacts come from the 2 m model (data["hires_2m_maps"])."""
     status = data["status"]
+    alt = data.get("hires_2m_maps")
+    s4 = alt if (hires and alt) else {"scenarios": data["scenarios"], "likelihood": data.get("likelihood"), "sub": "hydraulics"}
+    data = {**data, "_sec4": s4}
+    grid_sw = ""
+    if alt:   # the two pages sit in the same folder
+        on = s4["sub"] != "hydraulics"
+        grid_sw = (f'<div class="gridsw"><span class="fc-l">{i18n.raw("hr2_sw_l")}</span><span class="segs">'
+                   f'<a class="seg" href="index.html#flood-group" aria-current="{"false" if on else "true"}">{i18n.raw("hr2_sw_20")}</a>'
+                   f'<a class="seg" href="hires_2m.html#flood-group" aria-current="{"true" if on else "false"}">{i18n.raw("hr2_sw_2")}</a>'
+                   f'</span></div>'
+                   + (f'<p class="hr2note">{i18n.raw("hr2_page", h=_horizon_h(data))}</p>' if on else ""))
     health = data.get("health") or {}
     if health.get("state") == "processing" and health.get("cycle") == status.get("cycle"):
         status = {**status, "_running_since": health.get("time")}
@@ -2126,15 +2209,16 @@ def _cycle_content(i18n: _I18n, latest, data: dict, prefix: str, data_rel: str, 
                           base + "hydrology/reach_flow.json" if data.get("flow_file") else None, geo)
     s12_ctl = (f'<div class="s12-ctl"><span class="fc-l">{i18n.raw("s12_ctl")}</span>{_scn_buttons(i18n, "s12-scn")}</div>'
                if data.get("precip_ens") or data.get("hydrology") else "")
-    s3 = _gauge_block(i18n, data.get("gauge"))
+    s3 = _gauge_block(i18n, data.get("gauge"), data.get("hires_2m"))
     out.append(f'<div class="s12{" s123" if s3 else ""}">{s12_ctl}{s1}{s2}{s3}</div>')   # rain (1), flow (2), river level (3) side by side
     # flood map (3) and 3-D animation (4) side by side on wide screens (same clock and scenario)
     strips: list = []
     ctl: list = []
-    hyd_html = _hydraulics_block(i18n, data["scenarios"], status, prefix, data_rel, data.get("likelihood"), ctl_out=ctl)
+    hyd_html = _hydraulics_block(i18n, s4["scenarios"], status, prefix, data_rel, s4.get("likelihood"), ctl_out=ctl,
+                                 sub=s4["sub"])
     H = _horizon_h(data)
-    anim_html = _animation_block(i18n, data["scenarios"], prefix, data_rel, data.get("hydrology"),
-                                 data.get("precip_ens"), data.get("tide"), strips_out=strips, hours=H)
+    anim_html = _animation_block(i18n, s4["scenarios"], prefix, data_rel, data.get("hydrology"),
+                                 data.get("precip_ens"), data.get("tide"), strips_out=strips, hours=H, sub=s4["sub"])
     def as_panel(html: str, sid: str) -> str:
         """section.card -> inner panel of section 3 (h2 -> h3), keeping ids for the scripts."""
         html = html.replace(f'<section class="card" id="{sid}"><h2>', f'<div class="panel" id="{sid}"><h3>', 1)
@@ -2148,14 +2232,14 @@ def _cycle_content(i18n: _I18n, latest, data: dict, prefix: str, data_rel: str, 
                if ctl else "")
         out.append(
             f'<div class="viz-outer"><section class="card flood3" id="flood-group">'
-            f'<h2><span class="num">4</span>{i18n.raw("grp_h")}</h2>'
+            f'<h2><span class="num">4</span>{i18n.raw("grp_h")}</h2>{grid_sw}'
             f'<div class="strips-row{" with-cam" if cams else ""}">'
             f'<div class="strips-wrap"><p class="muted strips-h"><strong>{i18n.raw("strips_h")}</strong> {i18n.raw("strips_p")}</p>'
             f'<div class="strip3">{strips[0]}</div></div>{cams}</div>{bar}'   # scenario/layer bar right above map + animation
             f'<div class="viz-pair">{as_panel(hyd_html, "map-card")}{anim_panel}</div></section></div>')
     else:
-        out.append(f'<div class="viz-outer">{hyd_html}{anim_html}</div>')
-    out.append(_impacts_section(i18n, data["scenarios"], prefix, data_rel))
+        out.append(f'<div class="viz-outer">{grid_sw}{hyd_html}{anim_html}</div>')
+    out.append(_impacts_section(i18n, s4["scenarios"], prefix, data_rel, sub=s4["sub"]))
     out.append(_emergency_block(i18n))
     api = f'{prefix}api/{data_rel}/'
     out.append(
@@ -2502,7 +2586,7 @@ def _chat_context(latest: dict | None, data: dict, history: list[dict]) -> dict:
     return ctx
 
 
-def _copy_api(op: Path, api: Path, cycle_ids: list[str]) -> None:
+def _copy_api(op: Path, api: Path, cycle_ids: list[str], test_layers=()) -> None:
     api.mkdir(parents=True, exist_ok=True)
     for name in ("latest.json", "history.json"):
         if (op / name).is_file():
@@ -2511,6 +2595,9 @@ def _copy_api(op: Path, api: Path, cycle_ids: list[str]) -> None:
         src = op / "cycles" / cid
         for path in src.rglob("*"):
             if path.is_file() and path.suffix.lower() in COPY_SUFFIXES:
+                top = path.relative_to(src).parts[0]
+                if top in TEST_LAYERS and top not in test_layers:   # a test layer that is off is not published
+                    continue
                 target = api / "cycles" / cid / path.relative_to(src)
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(path, target)
@@ -2525,6 +2612,7 @@ def build_site(
     base_url: str = "",
     chat_endpoint: str = "",
     webcams: list | None = None,
+    test_layers=(),
 ) -> list[Path]:
     """Render the static site into ``out_dir`` and return the files written.
 
@@ -2535,6 +2623,7 @@ def build_site(
     """
     op = Path(operational_dir)
     out_dir = Path(out_dir)
+    test_layers = tuple(x for x in (test_layers or ()) if x in TEST_LAYERS)
     i18n = _I18n(languages)
     i18n.partners = [c for c in (webcams or []) if c.get("url") and c.get("credit")]
     template = (ASSET_DIR / "page.html").read_text(encoding="utf-8")
@@ -2569,7 +2658,7 @@ def build_site(
 
         pages: dict[str, str] = {}
         if latest_rel:
-            data = _load_cycle(op, latest_rel)
+            data = _load_cycle(op, latest_rel, test_layers)
             data["webcams"] = list(webcams or [])   # live views: on the latest forecast only
             content = _cycle_content(i18n, latest, data, "", latest_rel, is_latest=True, cycle_id=latest_id)
             updated = (latest or {}).get("updated_at") or data["status"].get("finished_at") or ""
@@ -2579,11 +2668,17 @@ def build_site(
                 template, i18n, site_title=site_title, title=title, description=description_default,
                 prefix="", current="index", content=content, updated=updated, base_url=base_url, rel_path="",
             )
+            if data.get("hires_2m_maps"):   # test page: same forecast, section 4 from the 2 m model
+                pages["hires_2m.html"] = _page(
+                    template, i18n, site_title=site_title, title=f"{title} (2 m)", description=description_default,
+                    prefix="", current="index", updated=updated, base_url=base_url, rel_path="hires_2m.html",
+                    content=_cycle_content(i18n, latest, data, "", latest_rel, is_latest=True, cycle_id=latest_id, hires=True),
+                )
             for cid in selected:
                 if cid == latest_id:
                     continue
                 rel = f"cycles/{cid}"
-                cdata = _load_cycle(op, rel)
+                cdata = _load_cycle(op, rel, test_layers)
                 if not cdata["status"]:
                     continue
                 ccontent = _cycle_content(i18n, latest, cdata, "../../", rel, is_latest=False, cycle_id=cid)
@@ -2592,6 +2687,13 @@ def build_site(
                     description=description_default, prefix="../../", current="index", content=ccontent,
                     updated="", base_url=base_url, rel_path=f"cycles/{cid}/",
                 )
+                if cdata.get("hires_2m_maps"):
+                    pages[f"cycles/{cid}/hires_2m.html"] = _page(
+                        template, i18n, site_title=site_title, title=f"{site_title} – {cid} (2 m)",
+                        description=description_default, prefix="../../", current="index", updated="", base_url=base_url,
+                        rel_path=f"cycles/{cid}/hires_2m.html",
+                        content=_cycle_content(i18n, latest, cdata, "../../", rel, is_latest=False, cycle_id=cid, hires=True),
+                    )
         else:
             pages["index.html"] = _page(
                 template, i18n, site_title=site_title, title=f"{site_title} – {i18n.plain('no_data_t')}",
@@ -2618,7 +2720,7 @@ def build_site(
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(text, encoding="utf-8")
         # Cycle pages reference images through the cycle's data path relative to the page root.
-        _copy_api(op, tmp / "api", selected)
+        _copy_api(op, tmp / "api", selected, test_layers)
         if latest_rel:
             (tmp / "api").mkdir(parents=True, exist_ok=True)
             (tmp / "api" / "chat_context.json").write_text(

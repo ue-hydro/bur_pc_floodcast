@@ -1005,3 +1005,17 @@ html[data-scn="lower"] .wide-chart .chart .scn.lo,html[data-scn="upper"] .wide-c
 .legend i.irngc{background:#c5ced7}
 .chart text.pnl-t{font-weight:600;fill:var(--mute);paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round}
 .charttip .ct-k.rng{background:#c5ced7}
+
+/* test layer: 2 m model level (section 3). Only the line of the selected scenario is drawn. */
+.wide-chart .lvlchart .hr2{fill:none;stroke:#8e24aa;stroke-width:2.2;stroke-dasharray:2 3;stroke-linecap:round;display:none}
+html:not([data-scn]) .wide-chart .lvlchart .hr2.ce,html[data-scn="central"] .wide-chart .lvlchart .hr2.ce,
+html[data-scn="lower"] .wide-chart .lvlchart .hr2.lo,html[data-scn="upper"] .wide-chart .lvlchart .hr2.up{display:inline}
+:root[data-theme="dark"] .wide-chart .lvlchart .hr2{stroke:#ce93d8}
+.legend i.ln.hr2c{border-top:2.5px dotted #8e24aa}:root[data-theme="dark"] .legend i.ln.hr2c{border-top-color:#ce93d8}
+.charttip .ct-k.hr2{background:#8e24aa}
+.testtag{display:inline-block;font-size:.68em;font-weight:700;letter-spacing:.04em;padding:1px 5px;border-radius:3px;background:#8e24aa;color:#fff;vertical-align:1px}
+.hr2note{margin:8px 0 0;font-size:.82rem;color:var(--mute);border-left:3px solid #8e24aa;padding-left:8px}
+.gridsw{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:4px 0 10px;padding:8px 12px;background:var(--surface);border:1px solid var(--line);border-left:4px solid #8e24aa}
+.gridsw .fc-l{font-weight:700;font-size:.9rem}
+.gridsw a.seg{text-decoration:none;display:inline-flex;align-items:center;gap:6px}
+.gridsw a.seg[aria-current="true"]{background:var(--accent);color:#fff;border-color:var(--accent)}

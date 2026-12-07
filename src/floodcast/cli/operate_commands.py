@@ -60,7 +60,7 @@ def run_operate(args, config=None, *, json_output=True):
         if out is None:
             raise FloodcastError("INVALID_CONFIG", "operational", "no --out and no publish.output_dir")
         files = build_site(store.root, out, site_title=cfg.publish.site_title,
-                           base_url=cfg.publish.base_url)
+                           base_url=cfg.publish.base_url, test_layers=cfg.publish.test_layers)
         print(json.dumps({"site": str(out), "files": len(files)}, indent=2))
         return 0
     daemon = system.Daemon(cfg, processor=processor)

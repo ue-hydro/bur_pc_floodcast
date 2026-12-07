@@ -108,7 +108,7 @@ class Daemon:
 
         build_site(
             self.store.root, out, site_title=self.config.publish.site_title,
-            base_url=self.config.publish.base_url,
+            base_url=self.config.publish.base_url, test_layers=self.config.publish.test_layers,
         )
         command = self.config.publish.post_command
         if command:

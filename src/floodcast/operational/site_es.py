@@ -277,6 +277,22 @@ ES = {
     "lvl_h": "Nivel del río en Alcácer do Sal: previsto y medido",
     "lvl_p": ("Nivel del agua del Sado junto a la estación de la APA {code}, previsto por el modelo de inundación (FLUXOS) y medido por la "
               "estación en tiempo real. Metros sobre el nivel medio del mar. Sirve para comprobar si la previsión acierta."),
+    "hr2_sw_l": "Modelo usado en los mapas, la animación y los impactos:",
+    "hr2_sw_20": "20 m (operativo)",
+    "hr2_sw_2": "2 m <b class=\"testtag\">PRUEBA</b>",
+    "hr2_page": ("<b class=\"testtag\">PRUEBA</b> En esta página, los mapas de inundación, la animación 3-D y los impactos proceden del modelo de 2 m "
+                 "(LiDAR de la DGT, caja de 4 km × 4 km alrededor de la villa, {h} h de previsión). El nivel de alerta, la lluvia y el caudal son los "
+                 "de la previsión operativa de 20 m. Producto en evaluación."),
+    "hr2_cav_dem": "Terreno: MDT LiDAR de 2 m de la DGT (mayo de 2024). El lecho del río es un canal plano a −3 m, sin batimetría medida.",
+    "hr2_cav_in": "El caudal del río entra por una sola celda, lo que no está validado para crecidas.",
+    "hr2_cav_box": "Solo se simula la caja de 4 km × 4 km alrededor de la villa; fuera de ella no hay resultado de 2 m.",
+    "hr2_leg": "Modelo de 2 m <b class=\"testtag\">PRUEBA</b>",
+    "hr2_tip": "Modelo de 2 m (prueba)",
+    "hr2_note": ("<b class=\"testtag\">PRUEBA</b> La línea morada es el mismo nivel calculado en una malla de 2 m (LiDAR) en GPU, "
+                 "en el superordenador Deucalion. Está en evaluación y no entra en el nivel de alerta."),
+    "hr2_stats": "Modelo de 2 m frente a la estación ({n} h con medición): error medio {b} m, error absoluto medio {m} m.",
+    "hr2_method": ("Modelo de 2 m (prueba): FLUXOS en GPU sobre el MDT LiDAR de 2 m de la DGT, caja de 4 km × 4 km alrededor de la villa, "
+                   "{h} h de previsión, marea retrasada {d} h respecto a la del modelo de 20 m."),
     "lvl_obs": "Medido (APA)",
     "lvl_pred": "Previsto",
     "lvl_start": "inicio de la previsión",

@@ -167,3 +167,34 @@ def test_html_escapes_untrusted_text(tmp_path):
     out = tmp_path / "site"
     build_site(op, out)
     assert "<script>alert(1)</script>" not in (out / "index.html").read_text()
+
+
+def test_hires_2m_test_layer_is_off_unless_enabled(tmp_path):
+    """The 2 m test level is drawn and published only with test_layers=["hires_2m"]."""
+    op = tmp_path / "op"
+    op.mkdir()
+    write_demo_operational_dir(op)
+    cdir = sorted(p for p in (op / "cycles").iterdir() if p.is_dir())[-1]
+    t0 = datetime(2026, 12, 6, 18, tzinfo=UTC)
+    times = [(t0 + timedelta(hours=i)).strftime("%Y-%m-%dT%H:%M:%SZ") for i in range(-12, 24)]
+    wave = [round(0.1 * ((i % 12) - 6), 2) for i in range(len(times))]
+    (cdir / "gauge_level.json").write_text(json.dumps({
+        "gauge": {"name": "Alcácer do Sal", "code": "23F/01H"},
+        "predicted": {"times_utc": times[12:], "p10": wave[12:], "p50": wave[12:], "p90": wave[12:]},
+        "observed": {"times_utc": times[:16], "level_m": wave[:16], "fetched_utc": times[16]},
+    }))
+    (cdir / "hires_2m").mkdir()
+    (cdir / "hires_2m" / "level.json").write_text(json.dumps({
+        "layer": "hires_2m", "forecast_hours": 23, "tide_delay_h": 1.0,
+        "times_utc": times, "p10": wave, "p50": [v + 0.05 for v in wave], "p90": wave}))
+
+    off = tmp_path / "off"
+    files = build_site(op, off)
+    assert "hr2note" not in (off / "index.html").read_text(encoding="utf-8")
+    assert not [f for f in files if "hires_2m" in f.parts]
+
+    on = tmp_path / "on"
+    files = build_site(op, on, test_layers=["hires_2m"])
+    html = (on / "index.html").read_text(encoding="utf-8")
+    assert html.count('class="hr2 ') == 3 and "hr2note" in html and "+0.05" in html
+    assert [f for f in files if "hires_2m" in f.parts]

@@ -208,7 +208,7 @@ def _gauge_cells(domain, gauge: dict, shape) -> tuple[np.ndarray, np.ndarray] | 
     near = (yy - iy) ** 2 + (xx - ix) ** 2 <= r * r
     from . import impacts
 
-    river = impacts.permanent_water(domain.root)
+    river = impacts.permanent_water(domain.root, fluxos_dir=str(domain.fluxos.get("dir", "fluxos")))
     if river is not None and river.shape == tuple(shape):
         chan = near & river[yy, xx]
         if chan.any():
