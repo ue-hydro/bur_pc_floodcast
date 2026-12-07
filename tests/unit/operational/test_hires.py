@@ -30,3 +30,87 @@ def test_gauge_file_is_written_from_an_outside_level_series(tmp_path, monkeypatc
     again = gauges.update_cycle(tmp_path, None, refresh_observed=False)                 # hourly refresh, no hydraulics/
     assert again["predicted"] == pred
     assert json.loads((tmp_path / gauges.FILE).read_text())["gauge"]["code"] == "X"
+
+
+class _Cluster(hires.Remote):
+    """Scripted cluster: ``looks`` = what each 5-minute look returns ({job: state}, scenarios done)."""
+
+    def __init__(self, rs, looks):
+        super().__init__(rs)
+        self.looks, self.n, self.submitted, self.cancelled = looks, 100, [], None
+
+    def sh(self, script, inp=None, timeout=180):
+        if "sbatch" in script:
+            self.n += 1
+            self.submitted.append(script.split("-J fc2m_")[1].split()[0])
+            return f"{self.n}\n"
+        if script.startswith("squeue -h -u $USER -A acc -o 'job"):
+            look = self.looks.pop(0)
+            if isinstance(look, Exception):
+                raise look
+            queue, done = look
+            return "".join(f"job {j} {st}\n" for j, st in queue.items()) + "---\n" + "\n".join(done) + "\n"
+        if script.startswith("scancel"):
+            self.cancelled = script
+        return "0\n"
+
+
+def _prepared(tmp_path, domain_root):
+    (domain_root / "g").mkdir(parents=True)
+    (domain_root / "g" / "modset.template.json").write_text(json.dumps({"ROUGNESS_HEIGHT": 0.01}))
+    prep = {}
+    for s in ("p10", "p50", "p90"):
+        w = tmp_path / "w" / s
+        w.mkdir(parents=True)
+        (w / "inflow.fluxos").write_text("t,q\n0,5\n86400,5\n")
+        (w / "tide_level.csv").write_text("t,l\n0,10\n3600,10.5\n")
+        (w / "modset.json").write_text(json.dumps({"SIM_DATETIME_START": "2026-12-06 00:00:00"}))
+        prep[s] = {"workdir": str(w), "warmup_hours": 24.0}
+    return prep
+
+
+def _settings(**kw):
+    from floodcast.operational.config import RemoteHydraulicsSettings
+
+    return RemoteHydraulicsSettings(enabled=True, ssh=("ssh", "x"), root="/r", account="acc", grid_dir="g", **kw)
+
+
+def test_lost_job_is_submitted_again_and_job_numbers_are_saved(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(hires.time, "sleep", lambda s: None)
+    dom = SimpleNamespace(root=tmp_path / "dom", domain_id="d")
+    looks = [
+        ({}, []),                                                      # nothing yet: 101, 102, 103 submitted
+        ({"101": "PENDING", "102": "RUNNING", "103": "RUNNING"}, []),  # all waiting
+        RuntimeError("login node down"),                               # no answer: nothing is assumed
+        ({"101": "RUNNING"}, ["p50"]),                                 # p50 done; 103 (p90) vanished -> 104
+        ({"104": "PENDING"}, ["p50", "p10"]),
+        ({}, ["p50", "p10", "p90"]),
+    ]
+    rem = _Cluster(_settings(), looks)
+    book = tmp_path / "cache" / "jobs.json"
+    done = hires.run_jobs(rem, dom, "2026120700", _prepared(tmp_path, dom.root), book)
+    assert done == ["p10", "p50", "p90"] and rem.submitted == ["p10", "p50", "p90", "p90"]
+    saved = json.loads(book.read_text())
+    assert saved["p90"]["job"] == "104" and saved["p90"]["tries"] == 2 and saved["p10"]["tries"] == 1
+
+
+def test_restart_follows_the_saved_jobs_and_gives_up_after_the_limit(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(hires.time, "sleep", lambda s: None)
+    dom = SimpleNamespace(root=tmp_path / "dom", domain_id="d")
+    prep = _prepared(tmp_path, dom.root)
+    book = tmp_path / "cache" / "jobs.json"
+    book.parent.mkdir()
+    book.write_text(json.dumps({s: {"job": j, "tries": 1} for s, j in (("p10", "7"), ("p50", "8"), ("p90", "9"))}))
+    looks = [
+        ({"7": "RUNNING", "8": "RUNNING", "9": "RUNNING"}, []),        # restarted loop: same jobs, no new submission
+        ({"9": "RUNNING"}, ["p10", "p50"]),
+        ({}, ["p10", "p50"]),                                          # 9 lost -> 101
+        ({}, ["p10", "p50"]),                                          # 101 lost -> limit of 2 reached
+    ]
+    rem = _Cluster(_settings(max_submissions=2), looks)
+    assert hires.run_jobs(rem, dom, "2026120700", prep, book) == ["p10", "p50"]
+    assert rem.submitted == ["p90"] and prep["p10"]["modset"]["SIM_DATETIME_START"] == "2026-12-06 00:00:00"

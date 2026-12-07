@@ -106,8 +106,13 @@ class RemoteHydraulicsSettings(_Model):
     # The tide file is written for the local grid's sea edge, moved earlier by the domain's
     # tide_edge_lead_h; the remote grid's edge is next to the gauge, so the lead is taken back out.
     tide_delay_h: float = 0.0
-    poll_s: int = Field(default=60, ge=10)
-    timeout_s: int = Field(default=3 * 3600, ge=600)     # submit -> results, queue time included
+    poll_s: int = Field(default=300, ge=10)              # each job is looked up this often
+    # A job that left the queue without results (node failure, cancelled, failed run) is submitted
+    # again, at most this many times per scenario and forecast.
+    max_submissions: int = Field(default=3, ge=1, le=10)
+    # Jobs still queued or running are waited for until the next forecast is due; then they are
+    # cancelled, so the cluster is not left computing a forecast that has been replaced.
+    timeout_s: int = Field(default=6 * 3600, ge=600)
     month_cap_gpuh: float = Field(default=90.0, gt=0)     # no submission once this month's use passes it
     keep_cycles: int = Field(default=16, ge=1)            # product folders kept on the remote machine
 

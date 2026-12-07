@@ -108,76 +108,110 @@ def delay(text: str, hours: float) -> str:
     return "\n".join(out) + "\n"
 
 
-def submit(rem: Remote, domain, cyc: str, prepared: dict[str, dict]) -> list[str]:
+def submit(rem: Remote, domain, cyc: str, scen: str, prep: dict) -> str:
+    """Copy one scenario's inputs to the cluster and queue its job. Returns the job number."""
     rs = rem.rs
-    ids = []
-    for scen, prep in prepared.items():
-        src = Path(prep["workdir"])
-        warm_s = int(round(float(prep["warmup_hours"]) * 3600))
-        end_s = warm_s + rs.forecast_hours * 3600
-        if not (src / "tide_level.csv").is_file():
-            raise RuntimeError(f"{scen}: no tide series for the run (sea-level forecast unavailable)")
-        inflow = cut((src / "inflow.fluxos").read_text(), end_s)
-        tide = cut(delay((src / "tide_level.csv").read_text(), rs.tide_delay_h), end_s)
-        local = json.loads((src / "modset.json").read_text())
-        modset = json.loads((domain.root / rs.grid_dir / "modset.template.json").read_text())
-        modset["COMMENT"] = f"floodcast {domain.domain_id} {rs.layer} {cyc} {scen}"
-        modset["SIM_DATETIME_START"] = local["SIM_DATETIME_START"]
-        prep["modset"] = modset
-        dst = f"{rs.root}/cycles/{cyc}/{scen}"
-        rem.sh(f"mkdir -p {dst} && rm -f {dst}/done {dst}/failed")
-        for name, body in (("inflow.fluxos", inflow), ("tide_level.csv", tide), ("modset.json", json.dumps(modset, indent=1))):
-            rem.sh(f"cat > {dst}/{name}", inp=body)
-        jid = rem.sh(f"cd {rs.root} && sbatch --parsable -A {rs.account} -J {rs.job_prefix}{scen} "
-                     f"--export=ALL,CYCLE={cyc},SCEN={scen},WARMUP_S={warm_s} scenario.sbatch").strip()
-        ids.append(jid)
-        qmax = max(float(ln.split(",")[1]) for ln in inflow.splitlines()[1:])
-        log.info("%s %s: job %s submitted (peak inflow %.1f m3/s)", cyc, scen, jid, qmax)
-    rem.sh(f"echo {' '.join(ids)} > {rs.root}/cycles/{cyc}/submitted; cd {rs.root}/cycles && "
-           f"ls -d 20* | sort -r | tail -n +{rs.keep_cycles + 1} | xargs -r rm -r --")
-    return ids
+    src = Path(prep["workdir"])
+    warm_s = int(round(float(prep["warmup_hours"]) * 3600))
+    end_s = warm_s + rs.forecast_hours * 3600
+    if not (src / "tide_level.csv").is_file():
+        raise RuntimeError(f"{scen}: no tide series for the run (sea-level forecast unavailable)")
+    inflow = cut((src / "inflow.fluxos").read_text(), end_s)
+    tide = cut(delay((src / "tide_level.csv").read_text(), rs.tide_delay_h), end_s)
+    local = json.loads((src / "modset.json").read_text())
+    modset = json.loads((domain.root / rs.grid_dir / "modset.template.json").read_text())
+    modset["COMMENT"] = f"floodcast {domain.domain_id} {rs.layer} {cyc} {scen}"
+    modset["SIM_DATETIME_START"] = local["SIM_DATETIME_START"]
+    prep["modset"] = modset
+    dst = f"{rs.root}/cycles/{cyc}/{scen}"
+    rem.sh(f"mkdir -p {dst} && rm -f {dst}/done {dst}/failed")
+    for name, body in (("inflow.fluxos", inflow), ("tide_level.csv", tide), ("modset.json", json.dumps(modset, indent=1))):
+        rem.sh(f"cat > {dst}/{name}", inp=body)
+    jid = rem.sh(f"cd {rs.root} && sbatch --parsable -A {rs.account} -J {rs.job_prefix}{scen} "
+                 f"--export=ALL,CYCLE={cyc},SCEN={scen},WARMUP_S={warm_s} scenario.sbatch").strip().split(";")[0]
+    if not jid.isdigit():
+        raise RuntimeError(f"{scen}: job not accepted by the cluster ({jid[:80]!r})")
+    qmax = max(float(ln.split(",")[1]) for ln in inflow.splitlines()[1:])
+    log.info("%s %s: job %s submitted (peak inflow %.1f m3/s)", cyc, scen, jid, qmax)
+    return jid
 
 
-def wait(rem: Remote, cyc: str, scenarios, on_progress=None) -> dict[str, str]:
-    """Poll until every scenario has a ``done`` or ``failed`` marker, or its job has left the queue."""
+def poll(rem: Remote, cyc: str, scenarios) -> tuple[dict[str, str], set[str]]:
+    """One look at the cluster: ({job number: Slurm state} of our queued or running jobs, scenarios
+    with results). The queue is read BEFORE the result markers: a job writes its marker before it
+    leaves the queue, so a job in neither list really ended without results."""
     rs = rem.rs
+    out = rem.sh(f"squeue -h -u $USER -A {rs.account} -o 'job %i %T'; echo ---; cd {rs.root}/cycles/{cyc} 2>/dev/null && "
+                 f"for s in {' '.join(scenarios)}; do [ -f $s/done ] && echo $s; done; true")
+    head, _, tail = out.partition("---")
+    jobs = {f[1]: f[2] for f in (ln.split() for ln in head.splitlines()) if len(f) == 3 and f[0] == "job"}
+    return jobs, set(tail.split()) & set(scenarios)
+
+
+def run_jobs(rem: Remote, domain, cyc: str, prepared: dict[str, dict], jobs_file: Path, on_progress=None) -> list[str]:
+    """Submit the scenarios and follow them to the end. The job numbers are saved in ``jobs_file``, so
+    a restarted loop picks the same jobs up again. Every ``poll_s`` each job is looked up: queued or
+    running -> keep waiting; gone without results (node failure, cancelled, cluster restart, failed
+    run) -> submitted again, up to ``max_submissions`` times per scenario. When the cluster does not
+    answer, nothing is assumed: the next look decides. Returns the scenarios with results."""
+    rs = rem.rs
+    scenarios = list(prepared)
+    book: dict = json.loads(jobs_file.read_text()) if jobs_file.is_file() else {}
+
+    def save():
+        jobs_file.parent.mkdir(parents=True, exist_ok=True)
+        jobs_file.write_text(json.dumps(book, indent=1))
+
+    for s in scenarios:                                 # a restarted loop: the inputs already sent
+        if s in book and "modset" not in prepared[s]:
+            prepared[s]["modset"] = json.loads((domain.root / rs.grid_dir / "modset.template.json").read_text())
+            prepared[s]["modset"]["SIM_DATETIME_START"] = json.loads(
+                (Path(prepared[s]["workdir"]) / "modset.json").read_text())["SIM_DATETIME_START"]
     t_end = time.time() + rs.timeout_s
-    names = ",".join(f"{rs.job_prefix}{s}" for s in scenarios)
-    state: dict[str, str] = {}
-    misses = 0
+    gave_up: set[str] = set()
     while True:
         try:
-            out = rem.sh(f"cd {rs.root}/cycles/{cyc} && for s in {' '.join(scenarios)}; do "
-                         f"[ -f $s/done ] && echo $s done; [ -f $s/failed ] && echo $s failed; done; "
-                         f"echo queued $(squeue -h -u $USER -A {rs.account} -n {names} -o %j | wc -l)")
-            misses = 0
-        except (RuntimeError, subprocess.TimeoutExpired) as exc:   # login node busy: try again
-            misses += 1
-            if misses > 20:
-                raise RuntimeError(f"remote machine not answering: {exc}") from exc
-            time.sleep(rs.poll_s)
-            continue
-        queued = 0
-        for ln in out.splitlines():
-            a, _, b = ln.partition(" ")
-            if a == "queued":
-                queued = int(b or 0)
-            elif a in scenarios:
-                state[a] = b
-        if on_progress:
-            on_progress(sum(v == "done" for v in state.values()) / len(scenarios))
-        if len(state) == len(scenarios):
-            return state
-        if queued == 0:                       # jobs gone without a marker (cancelled, node failure)
-            time.sleep(20)                    # the marker is written last: one more look
-            out = rem.sh(f"cd {rs.root}/cycles/{cyc} && for s in {' '.join(scenarios)}; do "
-                         f"[ -f $s/done ] && echo $s done; true; done")
-            for ln in out.split("\n"):
-                if ln.endswith(" done"):
-                    state[ln.split()[0]] = "done"
-            return {s: state.get(s, "failed") for s in scenarios}
-        if time.time() > t_end:
-            raise RuntimeError(f"remote flood runs not finished after {rs.timeout_s / 3600:.1f} h")
+            queue, finished = poll(rem, cyc, scenarios)
+            waiting = []
+            for s in scenarios:
+                if s in finished or s in gave_up:
+                    continue
+                b = book.get(s)
+                if b and str(b["job"]) in queue:
+                    waiting.append(f"{s} {queue[str(b['job'])].lower()}")
+                    continue
+                tries = b["tries"] if b else 0
+                if tries >= rs.max_submissions:
+                    log.error("%s %s: no results after %d submissions (last job %s); given up", cyc, s, tries, b["job"])
+                    gave_up.add(s)
+                    continue
+                if b:
+                    log.warning("%s %s: job %s left the queue without results; submitting again (%d of %d)",
+                                cyc, s, b["job"], tries + 1, rs.max_submissions)
+                else:
+                    gpuh = rem.state()[1]
+                    if gpuh >= rs.month_cap_gpuh:
+                        raise RuntimeError(f"flood runs not submitted: {gpuh:.1f} GPU-h used this month "
+                                           f"(cap {rs.month_cap_gpuh:g})")
+                book[s] = {"job": submit(rem, domain, cyc, s, prepared[s]), "tries": tries + 1,
+                           "submitted_utc": datetime.now(UTC).strftime(Z)}
+                save()
+                waiting.append(f"{s} submitted")
+            if on_progress:
+                on_progress(len(finished) / len(scenarios))
+            if not waiting:
+                return [s for s in scenarios if s in finished]
+            log.info("%s flood runs: %s%s", cyc, ", ".join(waiting),
+                     f"; done: {', '.join(sorted(finished))}" if finished else "")
+        except (RuntimeError, subprocess.TimeoutExpired, OSError) as exc:
+            if "GPU-h used this month" in str(exc):
+                raise
+            log.warning("%s: cluster not answering (%s); trying again in %d s", cyc, str(exc)[:120], rs.poll_s)
+        if time.time() > t_end:                         # a newer forecast is due: stop following this one
+            ids = " ".join(str(b["job"]) for b in book.values())
+            with contextlib.suppress(Exception):
+                rem.sh(f"scancel {ids}")
+            raise RuntimeError(f"flood runs not finished after {rs.timeout_s / 3600:.1f} h; jobs {ids} cancelled")
         time.sleep(rs.poll_s)
 
 
@@ -378,30 +412,14 @@ def run_cycle(cfg, domain, cycle: datetime, out: Path, cache: Path, prepared: di
     cyc = f"{cycle:%Y%m%d%H}"
     scenarios = list(prepared)
     raw = cache / rs.layer
-    done_remote = rem.sh(f"cd {rs.root}/cycles/{cyc} 2>/dev/null && ls */done 2>/dev/null; "
-                         f"[ -f {rs.root}/cycles/{cyc}/submitted ] && echo submitted; true").split()
-    if "submitted" not in done_remote:
-        queued, gpuh = rem.state()
-        t_end = time.time() + rs.timeout_s
-        while queued:                                   # runs of an earlier forecast still going
-            if time.time() > t_end:
-                raise RuntimeError("earlier flood runs still queued on the remote machine")
-            time.sleep(rs.poll_s)
-            queued, gpuh = rem.state()
-        if gpuh >= rs.month_cap_gpuh:
-            raise RuntimeError(f"flood runs not submitted: {gpuh:.1f} GPU-h used this month (cap {rs.month_cap_gpuh:g})")
-        log.info("%s: submitting the flood runs (%.1f GPU-h used this month)", cyc, gpuh)
-        submit(rem, domain, cyc, prepared)
-    else:                                               # loop restarted while the jobs were out
-        for s, prep in prepared.items():
-            prep["modset"] = json.loads(rem.sh(f"cat {rs.root}/cycles/{cyc}/{s}/modset.json"))
-    state = wait(rem, cyc, scenarios, on_progress)
-    ok = [s for s in scenarios if state.get(s) == "done"]
+    ok = run_jobs(rem, domain, cyc, prepared, raw / "jobs.json", on_progress)
     for s in scenarios:
         if s not in ok:
-            log.error("%s %s: remote flood run failed", cyc, s)
+            log.error("%s %s: remote flood run without results", cyc, s)
     if not ok:
-        raise RuntimeError("all remote flood runs failed")
+        raise RuntimeError("no remote flood run produced results")
+    with contextlib.suppress(Exception):               # old product folders on the cluster
+        rem.sh(f"cd {rs.root}/cycles && ls -d 20* | sort -r | tail -n +{rs.keep_cycles + 1} | xargs -r rm -r --")
     dom2, info = remote_domain(domain, rs.grid_dir)
     eng = _engine(dom2, rs.grid_dir, info, cfg.hydraulics.snapshot_every_h)
     caveats = list(dom2.fluxos.get("remote_caveats") or CAVEATS)
