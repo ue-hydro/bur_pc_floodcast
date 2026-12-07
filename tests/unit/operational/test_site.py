@@ -211,3 +211,31 @@ def test_test_layer_only_on_newest_cycles(tmp_path):
     files = build_site(op, tmp_path / "site", test_layers=["hires_2m"], test_layer_cycles=1)
     with_layer = {f.parts[f.parts.index("hires_2m") - 1] for f in files if "hires_2m" in f.parts}
     assert with_layer == {cycles[-1].name}
+
+
+def test_main_model_2m_replaces_the_20m_level(tmp_path):
+    """main_model="hires_2m": the 2 m level is the forecast line (no test line, no TEST tag); a
+    forecast without 2 m maps keeps the 20 m maps and says so."""
+    from floodcast.operational.site import _load_cycle
+
+    op = tmp_path / "op"
+    cdir = op / "cycles" / "2026010100"
+    (cdir / "hydraulics" / "p50").mkdir(parents=True)
+    (cdir / "hydraulics" / "p50" / "summary.json").write_text(json.dumps({"scenario": "p50", "max_depth_m": 1.0}))
+    hours = [f"2026-01-01T{h:02d}:00:00Z" for h in range(24)]
+    (cdir / "gauge_level.json").write_text(json.dumps({
+        "gauge": {"code": "23F/01H", "name": "Alcácer do Sal"},
+        "predicted": {"times_utc": hours, "p10": [0.1] * 24, "p50": [0.2] * 24, "p90": [0.3] * 24}}))
+    (cdir / "hires_2m").mkdir()
+    (cdir / "hires_2m" / "level.json").write_text(json.dumps({
+        "forecast_start_utc": hours[6], "forecast_hours": 17, "tide_delay_h": 1.0,
+        "times_utc": hours, "p10": [1.1] * 24, "p50": [1.2] * 24, "p90": [1.3] * 24}))
+    d = _load_cycle(op, "cycles/2026010100", ("hires_2m",), "hires_2m")
+    assert d["_main_missing"] and d["gauge"]["predicted"]["p50"][0] == 0.2      # no 2 m maps: 20 m kept
+    (cdir / "hires_2m" / "p50").mkdir()
+    (cdir / "hires_2m" / "p50" / "summary.json").write_text(json.dumps({"scenario": "p50", "max_depth_m": 2.0}))
+    d = _load_cycle(op, "cycles/2026010100", ("hires_2m",), "hires_2m")
+    assert d["_sub"] == "hires_2m" and d["scenarios"][0]["max_depth_m"] == 2.0
+    assert d["gauge"]["predicted"]["times_utc"][0] == hours[6] and set(d["gauge"]["predicted"]["p50"]) == {1.2}
+    assert d["hires_2m"] is None and d["model_20m"]["scenarios"][0]["max_depth_m"] == 1.0
+    assert "_sub" not in _load_cycle(op, "cycles/2026010100", ("hires_2m",), "")

@@ -548,7 +548,7 @@ def publish_site(cfg: OperationalConfig, store, push: bool = False) -> None:
             pass
     build_site(store.root, cfg.publish.output_dir, site_title=cfg.publish.site_title,
                base_url=cfg.publish.base_url, chat_endpoint=cfg.publish.chat_endpoint,
-               webcams=[w.model_dump() for w in cfg.publish.webcams], test_layers=cfg.publish.test_layers, test_layer_cycles=cfg.publish.test_layer_cycles)
+               webcams=[w.model_dump() for w in cfg.publish.webcams], test_layers=cfg.publish.test_layers, test_layer_cycles=cfg.publish.test_layer_cycles, main_model=cfg.publish.main_model)
     if push and cfg.publish.post_command:
         import subprocess
 
@@ -622,6 +622,30 @@ def refresh_gauges(cfg: OperationalConfig, store, p, force: bool = False) -> boo
         except Exception as exc:   # never fatal
             log.warning("APA gauge refresh for %s failed: %s", cdir.name, exc)
     return changed
+
+
+HIRES_CHECK_S = 300      # 2 m results are copied in from the HPC driver: looked for every 5 min
+HIRES_SETTLE_S = 180     # ... and used only once the copy has been quiet this long
+
+
+def hires_arrived(cfg: OperationalConfig, store) -> bool:
+    """New or changed 2 m results (cycles/<id>/hires_2m) in the newest forecasts: True once, when
+    the files have stopped changing, so the page is rebuilt with them."""
+    from floodcast.operational.store import read_json
+
+    if "hires_2m" not in (*cfg.publish.test_layers, cfg.publish.main_model):
+        return False
+    sig, newest = {}, 0.0
+    for d in sorted((store.root / "cycles").glob("*/hires_2m"))[-3:]:
+        for f in (d / "level.json", d / "likelihood.json", *sorted(d.glob("*/summary.json"))):
+            if f.is_file():
+                sig[str(f.relative_to(store.root))] = int(f.stat().st_mtime)
+        newest = max([newest] + [q.stat().st_mtime for q in d.rglob("*") if q.is_file()])
+    state = store.root / "state" / "hires_seen.json"
+    if not sig or sig == read_json(state, None) or time.time() - newest < HIRES_SETTLE_S:
+        return False
+    write_json(state, sig)
+    return True
 
 
 def latest_complete(store) -> bool:
@@ -808,7 +832,16 @@ def main() -> int:
             wait = next_wait_s(cfg, started) if not args.cycle else 30.0
             idle_status(store, wait, processed=len(cycles))
             end = time.monotonic() + wait
+            nxt = 0.0
             while not STOP and time.monotonic() < end:
+                if time.monotonic() >= nxt:
+                    nxt = time.monotonic() + HIRES_CHECK_S
+                    try:
+                        if hires_arrived(cfg, store):
+                            log.info("2 m model results arrived: page refreshed")
+                            publish_site(cfg, store, push=latest_complete(store))
+                    except Exception:
+                        log.exception("2 m results check failed")
                 time.sleep(1)
     finally:
         lock.release()

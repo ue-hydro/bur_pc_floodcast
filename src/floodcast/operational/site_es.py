@@ -286,6 +286,16 @@ ES = {
     "hr2_cav_dem": "Terreno: MDT LiDAR de 2 m de la DGT (mayo de 2024). El lecho del río es un canal plano a −3 m, sin batimetría medida.",
     "hr2_cav_in": "El caudal del río entra por una sola celda, lo que no está validado para crecidas.",
     "hr2_cav_box": "Solo se simula la caja de 4 km × 4 km alrededor de la villa; fuera de ella no hay resultado de 2 m.",
+    "m2_fallback": "Esta previsión se muestra con el modelo de reserva de 20 m: los resultados del modelo de 2 m no están disponibles para ella.",
+    "m2_method": ("Modelo de inundación: FLUXOS en GPU (supercomputador Deucalion) sobre el modelo digital del terreno LiDAR de 2 m de la DGT "
+                  "(mayo de 2024), en una caja de 4 km × 4 km alrededor de la villa; {h} h de previsión; la marea entra con {d} h de retraso "
+                  "respecto al nivel previsto para el tramo de Alcácer."),
+    "lvl_m_pred2": ("Previsto: superficie del agua de FLUXOS (terreno + profundidad) junto a la estación, en la malla de 2 m. "
+                    "El lecho del río no está medido (canal plano a −3 m), por lo que la bajamar prevista puede quedar por encima de la medida."),
+    "imp_m_lim2": "<b>Limitaciones:</b> terreno LiDAR de 2 m con el lecho del río simplificado (canal plano, sin batimetría medida), solo la caja de 4 km × 4 km alrededor de la villa, modelo hidrológico no calibrado e incertidumbre de la lluvia prevista. Las cifras son indicativas y se recalculan automáticamente con cada nueva previsión.",
+    "about_how2": " El modelo de inundación se ejecuta en una malla de 2 m sobre el levantamiento LiDAR de la DGT (mayo de 2024), en una caja de 4 km × 4 km alrededor de la villa, en GPU en el supercomputador Deucalion. Si faltan esos resultados, la página muestra el modelo de reserva de 20 m.",
+    "about_lim_dem2": "El terreno del modelo hidráulico es el modelo digital del terreno LiDAR de 2 m de la DGT (mayo de 2024). El lecho del río no está medido (canal plano a −3 m), el caudal del río entra por una sola celda y los puentes se tratan como terreno abierto por debajo; solo se simula la caja de 4 km × 4 km alrededor de la villa.",
+    "about_lim_3d2": "En la animación 3D el agua de cada calle se lee en la malla de 2 m del modelo; una calle cuenta como inundada con al menos 10 cm de agua en 10 m (o el 10 %) de su longitud. El propio río no cuenta como inundación, y se excluyen puentes y túneles. Los edificios en 3D (contornos de OpenStreetMap, altura indicada o estimada) sirven de orientación; el recuento de referencia es el de la sección Impactos. Las calles sin nombre en OpenStreetMap no aparecen. Por defecto el relieve se muestra en sus proporciones reales (sin exageración).",
     "hr2_leg": "Modelo de 2 m <b class=\"testtag\">PRUEBA</b>",
     "hr2_tip": "Modelo de 2 m (prueba)",
     "hr2_note": ("<b class=\"testtag\">PRUEBA</b> La línea morada es el mismo nivel calculado en una malla de 2 m (LiDAR) en GPU, "
@@ -349,7 +359,7 @@ ES = {
     "imp_notiming": "Las horas de llegada, pico y secado por lugar aparecen a partir de la próxima previsión (esta simulación se hizo antes de calcularlas).",
     "imp_m_h": "Cómo se determinaron los lugares afectados",
     "imp_m_src": "<b>Fuente:</b> edificios, carreteras/calles y equipamientos de OpenStreetMap (© colaboradores de OSM, ODbL), extraídos una vez para el área del modelo. No es el registro oficial: pueden faltar elementos o nombres.",
-    "imp_m_depth": "<b>Agua:</b> para cada celda de 20 m del modelo FLUXOS se usa la profundidad máxima simulada en todo el periodo de la previsión del escenario seleccionado.",
+    "imp_m_depth": "<b>Agua:</b> para cada celda de {g} m del modelo FLUXOS se usa la profundidad máxima simulada en todo el periodo de la previsión del escenario seleccionado.",
     "imp_m_bld": "<b>Edificios:</b> se comprueba el agua en los vértices y el centro de cada edificio; cuenta como «con agua» si alguno de esos puntos tiene ≥ 0,10 m, y «con más de 0,5 m» si tiene ≥ 0,50 m. Los edificios no están en el terreno del modelo (el agua puede ocupar su celda), así que indica exposición, no agua dentro.",
     "imp_m_road": "<b>Carreteras:</b> puntos cada 10 m a lo largo del eje de cada carretera; longitud «inundada» con ≥ 0,10 m e «intransitable» con ≥ 0,30 m (límite de la norma australiana ARR 2019 para vehículos ligeros). Una carretera con nombre o número aparece como «cortada» si algún tramo es intransitable. Puentes y túneles se excluyen (el terreno del modelo no los representa).",
     "imp_m_fac": "<b>Equipamientos:</b> los de OSM en esta área — escuelas y guarderías, centros de salud, farmacias, bomberos, policía, ayuntamiento, mercados, gasolineras, lugares de culto, subestaciones eléctricas, depuradora y estaciones de bombeo — con ≥ 0,10 m en algún punto; se indica la peligrosidad ARR máxima (H1–H6).",

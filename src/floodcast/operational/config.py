@@ -197,6 +197,9 @@ class PublishSettings(_Model):
     test_layers: list[str] = Field(default_factory=list)
     # Test layers are shown for this many of the newest forecasts only (their files are large).
     test_layer_cycles: int = Field(default=4, ge=0)
+    # "hires_2m" = the 2 m model is the forecast shown (level, maps, 3-D, impacts); a forecast without
+    # 2 m results falls back to the 20 m model. "" = the 20 m model is shown.
+    main_model: str = ""
 
 
 class OperationalConfig(_Model):

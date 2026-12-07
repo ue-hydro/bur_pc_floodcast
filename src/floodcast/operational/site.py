@@ -138,6 +138,26 @@ T: dict[str, tuple[str, str]] = {
                    "The river flow enters through a single cell, which is not validated for floods."),
     "hr2_cav_box": ("Só a caixa de 4 km × 4 km em torno da vila é simulada; fora dela não há resultado de 2 m.",
                     "Only the 4 km × 4 km box around the town is simulated; outside it there is no 2 m result."),
+    "m2_fallback": ("Esta previsão é mostrada com o modelo de reserva de 20 m: os resultados do modelo de 2 m não estão disponíveis para ela.",
+                    "This forecast is shown with the 20 m backup model: the 2 m model results are not available for it."),
+    "m2_method": ("Modelo de inundação: FLUXOS em GPU (supercomputador Deucalion) sobre o modelo digital do terreno LiDAR de 2 m da DGT "
+                  "(maio de 2024), numa caixa de 4 km × 4 km em torno da vila; {h} h de previsão; a maré entra com {d} h de atraso "
+                  "em relação ao nível previsto para o troço de Alcácer.",
+                  "Flood model: FLUXOS on a GPU (Deucalion supercomputer) over the DGT 2 m LiDAR digital terrain model (May 2024), "
+                  "in a 4 km × 4 km box around the town; {h} h of forecast; the tide enters {d} h later than the level forecast "
+                  "for the Alcácer reach."),
+    "lvl_m_pred2": ("Previsto: superfície da água do FLUXOS (terreno + profundidade) junto à estação, na malha de 2 m. "
+                    "O leito do rio não está medido (canal plano a −3 m), por isso a baixa-mar prevista pode ficar acima da medida.",
+                    "Forecast: FLUXOS water surface (terrain + depth) at the gauge, on the 2 m grid. "
+                    "The river bed is not surveyed (flat channel at −3 m), so the forecast low water can stay above the measured one."),
+    "imp_m_lim2": ("<b>Limitações:</b> terreno LiDAR de 2 m com o leito do rio simplificado (canal plano, sem batimetria medida), só a caixa de 4 km × 4 km em torno da vila, modelo hidrológico não calibrado e incerteza da chuva prevista. Os números são indicativos e são recalculados automaticamente a cada nova previsão.",
+                   "<b>Limitations:</b> 2 m LiDAR terrain with a simplified river bed (flat channel, no surveyed bathymetry), only the 4 km × 4 km box around the town, uncalibrated hydrological model and uncertain rainfall forecast. Figures are indicative and recomputed automatically at every new forecast."),
+    "about_how2": (" O modelo de inundação corre numa malha de 2 m sobre o levantamento LiDAR da DGT (maio de 2024), numa caixa de 4 km × 4 km em torno da vila, em GPU no supercomputador Deucalion. Se esses resultados faltarem, a página mostra o modelo de reserva de 20 m.",
+                   " The flood model runs on a 2 m grid over the DGT LiDAR survey (May 2024), in a 4 km × 4 km box around the town, on a GPU of the Deucalion supercomputer. If those results are missing, the page shows the 20 m backup model."),
+    "about_lim_dem2": ("O terreno do modelo hidráulico é o modelo digital do terreno LiDAR de 2 m da DGT (maio de 2024). O leito do rio não foi medido (canal plano a −3 m), o caudal do rio entra numa única célula e as pontes são tratadas como terreno aberto por baixo; só a caixa de 4 km × 4 km em torno da vila é simulada.",
+                       "The hydraulic model terrain is the DGT 2 m LiDAR digital terrain model (May 2024). The river bed is not surveyed (flat channel at −3 m), the river flow enters through a single cell and bridges are treated as open ground underneath; only the 4 km × 4 km box around the town is simulated."),
+    "about_lim_3d2": ("Na animação 3D, a água em cada rua é lida na malha de 2 m do modelo; uma rua conta como alagada com pelo menos 10 cm de água em 10 m (ou 10 %) do seu comprimento. O próprio rio não conta como inundação, e pontes e túneis são excluídos. Os edifícios em 3D (contornos do OpenStreetMap, altura indicada ou estimada) servem de orientação; a contagem de referência é a da secção Impactos. Ruas sem nome no OpenStreetMap não aparecem. Por defeito o relevo é mostrado nas proporções reais (sem exagero).",
+                      "In the 3-D animation the water on each street is read on the model's 2 m grid; a street counts as flooded with at least 10 cm of water over 10 m (or 10 %) of its length. The river itself does not count as flooding, and bridges and tunnels are excluded. The 3-D buildings (OpenStreetMap footprints, stated or estimated height) are for orientation; the reference count is the one in the Impacts section. Streets without a name in OpenStreetMap are not shown. By default the relief is shown at its real proportions (no exaggeration)."),
     "hr2_leg": ("Modelo de 2 m <b class=\"testtag\">TESTE</b>", "2 m model <b class=\"testtag\">TEST</b>"),
     "hr2_tip": ("Modelo de 2 m (teste)", "2 m model (test)"),
     "hr2_note": ("<b class=\"testtag\">TESTE</b> A linha roxa é o mesmo nível calculado numa malha de 2 m (LiDAR) em GPU, "
@@ -226,8 +246,8 @@ T: dict[str, tuple[str, str]] = {
     "imp_m_h": ("Como foram determinados os locais afetados", "How the affected places were determined"),
     "imp_m_src": ("<b>Fonte:</b> edifícios, estradas/arruamentos e equipamentos do OpenStreetMap (© contribuidores OSM, ODbL), extraídos uma vez para a área do modelo. Não é o cadastro oficial: podem faltar elementos ou nomes.",
                   "<b>Source:</b> buildings, roads/streets and facilities from OpenStreetMap (© OSM contributors, ODbL), extracted once for the model area. It is not the official register: features or names may be missing."),
-    "imp_m_depth": ("<b>Água:</b> para cada célula de 20 m do modelo FLUXOS usa-se a profundidade máxima simulada em todo o período da previsão do cenário selecionado.",
-                    "<b>Water:</b> for each 20 m cell of the FLUXOS model the maximum simulated depth over the whole forecast period of the selected scenario is used."),
+    "imp_m_depth": ("<b>Água:</b> para cada célula de {g} m do modelo FLUXOS usa-se a profundidade máxima simulada em todo o período da previsão do cenário selecionado.",
+                    "<b>Water:</b> for each {g} m cell of the FLUXOS model the maximum simulated depth over the whole forecast period of the selected scenario is used."),
     "imp_m_bld": ("<b>Edifícios:</b> verifica-se a água nos vértices e no centro de cada edifício; conta como «com água» se algum desses pontos tiver ≥ 0,10 m, e «com mais de 0,5 m» se tiver ≥ 0,50 m. Os edifícios não existem no terreno do modelo (a água pode ocupar a célula onde estão), por isso isto indica exposição, não água dentro de casa.",
                   "<b>Buildings:</b> water is checked at each building's corners and centre; it counts as «with water» if any of those points has ≥ 0.10 m, and «deeper than 0.5 m» if ≥ 0.50 m. Buildings are not in the model terrain (water can occupy their cell), so this means exposure, not water inside."),
     "imp_m_road": ("<b>Estradas:</b> pontos a cada 10 m ao longo do eixo de cada estrada; comprimento «inundado» com ≥ 0,10 m e «intransitável» com ≥ 0,30 m (limite da norma australiana ARR 2019 para veículos ligeiros). Uma estrada com nome ou número aparece como «cortada» se algum troço estiver intransitável. Pontes e túneis são excluídos (o terreno do modelo não os representa).",
@@ -1481,7 +1501,10 @@ def _gauge_block(i18n: _I18n, doc: dict | None, hires: dict | None = None) -> st
         i18n.raw("lvl_m_st", name=g.get("name", ""), code=g.get("code", ""), url=_Html(_esc(g.get("url", "")))),
         i18n.raw("lvl_m_zero", z=f'{float(g.get("gauge_zero_m") or 0):.2f}'),
         i18n.raw("lvl_m_prov"),
+        i18n.raw("lvl_m_pred2") if doc.get("_model") == "hires_2m" else
         i18n.raw("lvl_m_pred", r=f'{float(g.get("radius_m") or 60):g}'))
+        + tuple([i18n.raw("m2_method", h=f'{float(doc.get("_hours") or 72):g}', d=f'{float(doc.get("_tide_delay_h") or 0):g}')]
+                if doc.get("_model") == "hires_2m" else [])
         + tuple([i18n.raw("lvl_m_tide", d=_Html(_short_t(cal["fitted_utc"])), n=cal.get("days", 90),
                      e=f'{cal["stats"]["rmse_test_m"]:.2f}', e0=f'{cal["stats"]["rmse_raw_m"]:.2f}')]
            if cal.get("stats") else [])) + "</ul>"
@@ -1538,6 +1561,7 @@ def _short_t(iso) -> str:
 
 
 def _impacts_section(i18n: _I18n, scenarios: list[dict], prefix: str, data_rel: str, sub: str = "hydraulics") -> str:
+    fine = sub != "hydraulics"
     """Section 4: exposure per scenario (the page-wide scenario switch picks which one shows), every
     affected place with its depth and timing and a snapshot of the simulated flood around it."""
     byname = {sc.get("scenario"): sc for sc in scenarios if sc.get("impacts")}
@@ -1580,8 +1604,10 @@ def _impacts_section(i18n: _I18n, scenarios: list[dict], prefix: str, data_rel: 
             f'<span><b>{_num(im.get("roads_impassable_km"), 1)} km</b> {i18n.raw("imp_road_imp")}</span></div>'
             f'{table}</div>')
     note = "" if timed else f'<p class="notice">{i18n.raw("imp_notiming")}</p>'
-    method = "<ul>" + "".join(f"<li>{i18n.raw(k)}</li>" for k in
-                              ("imp_m_src", "imp_m_depth", "imp_m_bld", "imp_m_road", "imp_m_fac", "imp_m_time", "imp_m_snap", "imp_m_lim")) + "</ul>"
+    method = "<ul>" + "".join(
+        f"<li>{i18n.raw(k, g=2 if fine else 20) if k == 'imp_m_depth' else i18n.raw(k)}</li>" for k in
+        ("imp_m_src", "imp_m_depth", "imp_m_bld", "imp_m_road", "imp_m_fac", "imp_m_time", "imp_m_snap",
+         "imp_m_lim2" if fine else "imp_m_lim")) + "</ul>"
     return (f'<section class="card" id="impacts"><h2><span class="num">5</span>{i18n.raw("imp_h")}</h2>'
             f'<p class="muted">{i18n.raw("imp_p")}</p>{_scn_buttons(i18n, "imp-scn", available={names[k] for k in byname if k in names})}'
             f'{note}{"".join(blocks)}'
@@ -2118,7 +2144,35 @@ def _with(d: dict | None, **extra) -> dict | None:
 TEST_LAYERS = ("hires_2m",)   # known test layers; each lives in cycles/<id>/<layer>/ and is off by default
 
 
-def _load_cycle(op: Path, rel: str, test_layers=()) -> dict:
+def _promote_main(data: dict, main_model: str) -> dict:
+    """``main_model = "hires_2m"``: the 2 m model IS the forecast shown (level, maps, 3-D, impacts).
+    A cycle without complete 2 m results keeps the 20 m model and is marked as a fallback."""
+    if main_model != "hires_2m":
+        return data
+    maps, lvl, gauge = data.get("hires_2m_maps"), data.get("hires_2m"), data.get("gauge")
+    if not (maps and lvl and len(lvl.get("times_utc") or []) > 1 and lvl.get("p50")):
+        if data.get("scenarios"):
+            data["_main_missing"] = True
+        return data
+    data["model_20m"] = {"scenarios": data["scenarios"], "likelihood": data.get("likelihood")}
+    data["scenarios"], data["likelihood"], data["_sub"] = maps["scenarios"], maps.get("likelihood"), "hires_2m"
+    if gauge:
+        t0 = lvl.get("forecast_start_utc") or ""
+        keep = [i for i, t in enumerate(lvl["times_utc"]) if t >= t0]
+        pred = {"times_utc": [lvl["times_utc"][i] for i in keep]}
+        for k in ("p10", "p50", "p90"):
+            v = lvl.get(k) or lvl["p50"]
+            pred[k] = [v[i] for i in keep]
+        b = (maps["scenarios"][0].get("bounds_wgs84") or {}) if maps["scenarios"] else {}
+        data["gauge"] = {**gauge, "predicted": pred, "cells_wgs84": [], "_model": "hires_2m",
+                         "_hours": lvl.get("forecast_hours"), "_tide_delay_h": lvl.get("tide_delay_h"),
+                         **({"domain_bounds": [[b["south"], b["west"]], [b["north"], b["east"]]]}
+                            if all(k in b for k in ("south", "west", "north", "east")) else {})}
+    data["hires_2m"] = data["hires_2m_maps"] = None
+    return data
+
+
+def _load_cycle(op: Path, rel: str, test_layers=(), main_model: str = "") -> dict:
     """Load everything we know about one cycle directory (``cycles/<id>``)."""
     cdir = op / rel
 
@@ -2135,7 +2189,7 @@ def _load_cycle(op: Path, rel: str, test_layers=()) -> dict:
 
     scenarios = load_scenarios(cdir / "hydraulics")
     hires_scn = load_scenarios(cdir / "hires_2m") if "hires_2m" in test_layers else []
-    return {
+    return _promote_main({
         "hires_2m_maps": ({"scenarios": hires_scn, "likelihood": _read_json(cdir / "hires_2m" / "likelihood.json"),
                            "sub": "hires_2m"} if hires_scn else None),
         "health": _read_json(op / "health.json"),
@@ -2152,7 +2206,7 @@ def _load_cycle(op: Path, rel: str, test_layers=()) -> dict:
         "screening": _read_json(cdir / "screening.json"),
         "hydrology": _read_json(cdir / "hydrology" / "summary.json"),
         "scenarios": scenarios,
-    }
+    }, main_model if "hires_2m" in test_layers else "")
 
 
 def _horizon_h(data: dict) -> int:
@@ -2166,7 +2220,8 @@ def _cycle_content(i18n: _I18n, latest, data: dict, prefix: str, data_rel: str, 
     """``hires`` = the test page: section 4 and the impacts come from the 2 m model (data["hires_2m_maps"])."""
     status = data["status"]
     alt = data.get("hires_2m_maps")
-    s4 = alt if (hires and alt) else {"scenarios": data["scenarios"], "likelihood": data.get("likelihood"), "sub": "hydraulics"}
+    s4 = alt if (hires and alt) else {"scenarios": data["scenarios"], "likelihood": data.get("likelihood"),
+                                      "sub": data.get("_sub", "hydraulics")}
     data = {**data, "_sec4": s4}
     grid_sw = ""
     if alt:   # the two pages sit in the same folder
@@ -2176,6 +2231,8 @@ def _cycle_content(i18n: _I18n, latest, data: dict, prefix: str, data_rel: str, 
                    f'<a class="seg" href="hires_2m.html#flood-group" aria-current="{"true" if on else "false"}">{i18n.raw("hr2_sw_2")}</a>'
                    f'</span></div>'
                    + (f'<p class="hr2note">{i18n.raw("hr2_page", h=_horizon_h(data))}</p>' if on else ""))
+    elif data.get("_main_missing"):
+        grid_sw = f'<p class="notice">{i18n.raw("m2_fallback")}</p>'
     health = data.get("health") or {}
     if health.get("state") == "processing" and health.get("cycle") == status.get("cycle"):
         status = {**status, "_running_since": health.get("time")}
@@ -2435,8 +2492,15 @@ def _products_block(i18n: _I18n, ens: dict | None) -> str:
             f'<div class="tablewrap"><table class="prodtbl"><thead><tr>{head}</tr></thead><tbody>{rows}</tbody></table></div></section>')
 
 
-def _about_content(i18n: _I18n, ens: dict | None = None) -> str:
-    lim = _texts("about_lim")
+def _about_content(i18n: _I18n, ens: dict | None = None, main_model: str = "") -> str:
+    lim = {k: list(v) for k, v in _texts("about_lim").items()}
+    how2 = ""
+    if main_model == "hires_2m":   # terrain (item 3) and 3-D viewer (item 6) describe the 2 m model
+        for idx, key in ((2, "about_lim_dem2"), (5, "about_lim_3d2")):
+            alt = _texts(key)
+            for lang in lim:
+                lim[lang][idx] = alt[lang]
+        how2 = i18n.raw("about_how2")
     items = ""
     for pt, en, es in zip(lim["pt"], lim["en"], lim["es"], strict=True):
         spans = "".join(f'<span lang="{lang}">{_esc(text)}</span>'
@@ -2445,7 +2509,7 @@ def _about_content(i18n: _I18n, ens: dict | None = None) -> str:
     return (
         f'<h1>{i18n.raw("about_h")}</h1>'
         f'<section class="card"><h2>{i18n.raw("about_what_h")}</h2><p>{i18n.raw("about_what")}</p></section>'
-        f'<section class="card"><h2>{i18n.raw("about_how_h")}</h2><p>{i18n.raw("about_how")}</p></section>'
+        f'<section class="card"><h2>{i18n.raw("about_how_h")}</h2><p>{i18n.raw("about_how")}{how2}</p></section>'
         f'<section class="card"><h2>{i18n.raw("about_lim_h")}</h2><ul>{items}</ul></section>'
         f"{_products_block(i18n, ens)}"
         f"{_emergency_block(i18n)}"
@@ -2615,6 +2679,7 @@ def build_site(
     webcams: list | None = None,
     test_layers=(),
     test_layer_cycles: int = 4,
+    main_model: str = "",
 ) -> list[Path]:
     """Render the static site into ``out_dir`` and return the files written.
 
@@ -2625,7 +2690,8 @@ def build_site(
     """
     op = Path(operational_dir)
     out_dir = Path(out_dir)
-    test_layers = tuple(x for x in (test_layers or ()) if x in TEST_LAYERS)
+    main_model = main_model if main_model in TEST_LAYERS else ""
+    test_layers = tuple(x for x in dict.fromkeys((*(test_layers or ()), main_model)) if x in TEST_LAYERS)
     i18n = _I18n(languages)
     i18n.partners = [c for c in (webcams or []) if c.get("url") and c.get("credit")]
     template = (ASSET_DIR / "page.html").read_text(encoding="utf-8")
@@ -2662,7 +2728,7 @@ def build_site(
 
         pages: dict[str, str] = {}
         if latest_rel:
-            data = _load_cycle(op, latest_rel, test_layers if latest_id in test_ids else ())
+            data = _load_cycle(op, latest_rel, test_layers if latest_id in test_ids else (), main_model)
             data["webcams"] = list(webcams or [])   # live views: on the latest forecast only
             content = _cycle_content(i18n, latest, data, "", latest_rel, is_latest=True, cycle_id=latest_id)
             updated = (latest or {}).get("updated_at") or data["status"].get("finished_at") or ""
@@ -2682,7 +2748,7 @@ def build_site(
                 if cid == latest_id:
                     continue
                 rel = f"cycles/{cid}"
-                cdata = _load_cycle(op, rel, test_layers if cid in test_ids else ())
+                cdata = _load_cycle(op, rel, test_layers if cid in test_ids else (), main_model)
                 if not cdata["status"]:
                     continue
                 ccontent = _cycle_content(i18n, latest, cdata, "../../", rel, is_latest=False, cycle_id=cid)
@@ -2714,7 +2780,7 @@ def build_site(
         pages["about.html"] = _page(
             template, i18n, site_title=site_title, title=f"{site_title} – {i18n.plain('about_h')}",
             description=description_default, prefix="", current="about",
-            content=_about_content(i18n, _load_cycle(op, latest_rel).get("precip_ens") if latest_rel else None),
+            content=_about_content(i18n, _load_cycle(op, latest_rel).get("precip_ens") if latest_rel else None, main_model),
             base_url=base_url, rel_path="about.html",
         )
         if chat_endpoint:
