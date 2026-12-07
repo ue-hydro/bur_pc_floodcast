@@ -198,3 +198,16 @@ def test_hires_2m_test_layer_is_off_unless_enabled(tmp_path):
     html = (on / "index.html").read_text(encoding="utf-8")
     assert html.count('class="hr2 ') == 3 and "hr2note" in html and "+0.05" in html
     assert [f for f in files if "hires_2m" in f.parts]
+
+
+def test_test_layer_only_on_newest_cycles(tmp_path):
+    op = tmp_path / "op"
+    op.mkdir()
+    write_demo_operational_dir(op)
+    cycles = sorted(p for p in (op / "cycles").iterdir() if p.is_dir())
+    for c in cycles:
+        (c / "hires_2m").mkdir()
+        (c / "hires_2m" / "level.json").write_text("{}")
+    files = build_site(op, tmp_path / "site", test_layers=["hires_2m"], test_layer_cycles=1)
+    with_layer = {f.parts[f.parts.index("hires_2m") - 1] for f in files if "hires_2m" in f.parts}
+    assert with_layer == {cycles[-1].name}

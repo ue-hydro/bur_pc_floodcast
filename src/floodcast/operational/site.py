@@ -2586,7 +2586,8 @@ def _chat_context(latest: dict | None, data: dict, history: list[dict]) -> dict:
     return ctx
 
 
-def _copy_api(op: Path, api: Path, cycle_ids: list[str], test_layers=()) -> None:
+def _copy_api(op: Path, api: Path, cycle_ids: list[str], test_layers=(), test_ids=None) -> None:
+    """``test_ids`` = the cycles whose test-layer files are published (None = all selected)."""
     api.mkdir(parents=True, exist_ok=True)
     for name in ("latest.json", "history.json"):
         if (op / name).is_file():
@@ -2596,7 +2597,7 @@ def _copy_api(op: Path, api: Path, cycle_ids: list[str], test_layers=()) -> None
         for path in src.rglob("*"):
             if path.is_file() and path.suffix.lower() in COPY_SUFFIXES:
                 top = path.relative_to(src).parts[0]
-                if top in TEST_LAYERS and top not in test_layers:   # a test layer that is off is not published
+                if top in TEST_LAYERS and (top not in test_layers or (test_ids is not None and cid not in test_ids)):
                     continue
                 target = api / "cycles" / cid / path.relative_to(src)
                 target.parent.mkdir(parents=True, exist_ok=True)
@@ -2613,6 +2614,7 @@ def build_site(
     chat_endpoint: str = "",
     webcams: list | None = None,
     test_layers=(),
+    test_layer_cycles: int = 4,
 ) -> list[Path]:
     """Render the static site into ``out_dir`` and return the files written.
 
@@ -2650,6 +2652,8 @@ def build_site(
         selected = list(existing[:MAX_CYCLE_PAGES])
         if latest_id and latest_id not in selected:
             selected.insert(0, latest_id)
+        # test layers are large (2 m viewers): only the newest forecasts carry them
+        test_ids = set(sorted(selected, reverse=True)[:max(0, int(test_layer_cycles))]) if test_layers else set()
         description_default = (
             "Experimental flood forecast prototype for the Sado river at Alcácer do Sal (BUR_PC project)."
             if "pt" not in i18n.langs
@@ -2658,7 +2662,7 @@ def build_site(
 
         pages: dict[str, str] = {}
         if latest_rel:
-            data = _load_cycle(op, latest_rel, test_layers)
+            data = _load_cycle(op, latest_rel, test_layers if latest_id in test_ids else ())
             data["webcams"] = list(webcams or [])   # live views: on the latest forecast only
             content = _cycle_content(i18n, latest, data, "", latest_rel, is_latest=True, cycle_id=latest_id)
             updated = (latest or {}).get("updated_at") or data["status"].get("finished_at") or ""
@@ -2678,7 +2682,7 @@ def build_site(
                 if cid == latest_id:
                     continue
                 rel = f"cycles/{cid}"
-                cdata = _load_cycle(op, rel, test_layers)
+                cdata = _load_cycle(op, rel, test_layers if cid in test_ids else ())
                 if not cdata["status"]:
                     continue
                 ccontent = _cycle_content(i18n, latest, cdata, "../../", rel, is_latest=False, cycle_id=cid)
@@ -2720,7 +2724,7 @@ def build_site(
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(text, encoding="utf-8")
         # Cycle pages reference images through the cycle's data path relative to the page root.
-        _copy_api(op, tmp / "api", selected, test_layers)
+        _copy_api(op, tmp / "api", selected, test_layers, test_ids)
         if latest_rel:
             (tmp / "api").mkdir(parents=True, exist_ok=True)
             (tmp / "api" / "chat_context.json").write_text(

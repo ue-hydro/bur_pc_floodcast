@@ -67,7 +67,7 @@ def main() -> int:
             print(f"likelihood map not rebuilt: {exc}")
         build_site(store.root, cfg.publish.output_dir, site_title=cfg.publish.site_title,
                    base_url=cfg.publish.base_url, chat_endpoint=cfg.publish.chat_endpoint,
-                   test_layers=cfg.publish.test_layers)
+                   test_layers=cfg.publish.test_layers, test_layer_cycles=cfg.publish.test_layer_cycles)
         print("local site rebuilt")
     return 0 if done else 1
 

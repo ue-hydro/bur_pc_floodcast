@@ -548,7 +548,7 @@ def publish_site(cfg: OperationalConfig, store, push: bool = False) -> None:
             pass
     build_site(store.root, cfg.publish.output_dir, site_title=cfg.publish.site_title,
                base_url=cfg.publish.base_url, chat_endpoint=cfg.publish.chat_endpoint,
-               webcams=[w.model_dump() for w in cfg.publish.webcams], test_layers=cfg.publish.test_layers)
+               webcams=[w.model_dump() for w in cfg.publish.webcams], test_layers=cfg.publish.test_layers, test_layer_cycles=cfg.publish.test_layer_cycles)
     if push and cfg.publish.post_command:
         import subprocess
 

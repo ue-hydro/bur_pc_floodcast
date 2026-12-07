@@ -195,6 +195,8 @@ class PublishSettings(_Model):
     # Test layers drawn on the site, e.g. ["hires_2m"] (2 m model level at the town gauge, read from
     # cycles/<id>/hires_2m/level.json). Empty = none shown and none of their files published.
     test_layers: list[str] = Field(default_factory=list)
+    # Test layers are shown for this many of the newest forecasts only (their files are large).
+    test_layer_cycles: int = Field(default=4, ge=0)
 
 
 class OperationalConfig(_Model):
