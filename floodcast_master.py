@@ -378,7 +378,11 @@ def handle_cycle(cfg: OperationalConfig, p: CycleProcessor, cycle: datetime, *, 
             if flow_trigger:
                 done = []
                 watcher = None
-                if prog:
+                remote = cfg.hydraulics.remote.enabled     # flood model run on the HPC cluster (hires.py)
+                prepared: dict = {}
+                if prog and remote:
+                    prog.start("hydraulics")
+                elif prog:
                     from floodcast.operational.progress import FluxosWatcher
 
                     prog.start("hydraulics")
@@ -407,6 +411,11 @@ def handle_cycle(cfg: OperationalConfig, p: CycleProcessor, cycle: datetime, *, 
                             log.warning("tide boundary series unavailable: %s", exc)
 
                     def run_one(scenario):
+                        if remote:     # inputs only: inflow hydrograph, tide series, run window
+                            prepared[scenario] = p.hydraulics.run(
+                                cycle, scenario, hours, q, cache / "fluxos" / scenario, out / "hydraulics" / scenario,
+                                member={"p10": 0, "p50": 1, "p90": 2}.get(scenario), tide=tide_bc, prepare_only=True)
+                            return scenario
                         res = p.hydraulics.run(cycle, scenario, hours, q, cache / "fluxos" / scenario,
                                                out / "hydraulics" / scenario,
                                                member={"p10": 0, "p50": 1, "p90": 2}.get(scenario), tide=tide_bc)
@@ -429,19 +438,39 @@ def handle_cycle(cfg: OperationalConfig, p: CycleProcessor, cycle: datetime, *, 
                         raise errors_h[0]
                     for exc in errors_h:
                         fail("hydraulics", exc)
+                    if remote:
+                        from floodcast.operational import hires
+
+                        rs = cfg.hydraulics.remote
+                        prepared = {s_: prepared[s_] for s_ in cfg.hydraulics.scenarios if s_ in prepared}
+                        done = hires.run_cycle(
+                            cfg, p.domain, cycle, out, cache, prepared,
+                            on_progress=(lambda f: prog.update("hydraulics", f, "HPC")) if prog else None)
+                        for s_ in done:
+                            add_rain_to_forcing(out / rs.layer / s_, control.get("tp"), cycle, p.domain,
+                                                scenario_rain=scenario_rain(p, s_))
+                        if len(done) < len(prepared):
+                            fail("hydraulics", RuntimeError(f"flood runs without results: "
+                                                            f"{sorted(set(prepared) - set(done))}"))
                     status["stages"]["hydraulics"] = {"state": "done", "scenarios": done,
                                                       "finished_at": iso(now_utc())}
-                    try:
-                        from floodcast.operational.hydraulics import likelihood_map
+                    if not remote:
+                        try:
+                            from floodcast.operational.hydraulics import likelihood_map
 
-                        likelihood_map(out / "hydraulics", float(p.hydraulics.info["cellsize"]))
-                    except Exception as exc:
-                        log.warning("likelihood map not produced: %s", exc)
+                            likelihood_map(out / "hydraulics", float(p.hydraulics.info["cellsize"]))
+                        except Exception as exc:
+                            log.warning("likelihood map not produced: %s", exc)
                     try:   # forecast river level at the APA gauge (+ the measurements so far)
                         from floodcast.operational import gauges
 
                         gauges.ACCESS_FILE = store.root / "state" / "snirh_access.json"
-                        gauges.update_cycle(out, p.domain)
+                        pred = None
+                        if remote:
+                            from floodcast.operational.store import read_json as _rj
+
+                            pred = hires.gauge_prediction(_rj(out / cfg.hydraulics.remote.layer / "level.json"))
+                        gauges.update_cycle(out, p.domain, predicted=pred)
                     except Exception as exc:
                         log.warning("gauge level comparison not produced: %s", exc)
                 except Exception as exc:
@@ -541,7 +570,8 @@ def publish_site(cfg: OperationalConfig, store, push: bool = False) -> None:
     from floodcast.operational.hydraulics import inject_operational_adapter
     from floodcast.operational.site import build_site
 
-    for wd in (store.root / "cycles").glob("*/hydraulics/*/webgl"):   # viewers get the current adapter
+    cyc_root = store.root / "cycles"
+    for wd in (*cyc_root.glob("*/hydraulics/*/webgl"), *cyc_root.glob(f"*/{cfg.hydraulics.remote.layer}/*/webgl")):   # viewers get the current adapter
         try:
             inject_operational_adapter(wd)
         except OSError:
@@ -585,8 +615,8 @@ def refresh_gauges(cfg: OperationalConfig, store, p, force: bool = False) -> boo
     changed = False
     cutoff = now_utc() - timedelta(days=7)
     todo = []
-    for cdir in sorted((store.root / "cycles").glob("*/hydraulics")):
-        cdir = cdir.parent
+    cyc_root = store.root / "cycles"   # forecasts with a flood model run (here or on the cluster)
+    for cdir in sorted({d.parent for d in cyc_root.glob("*/hydraulics")} | {f.parent for f in cyc_root.glob(f"*/{gauges.FILE}")}):
         try:
             if parse_cycle(cdir.name) < cutoff:
                 continue

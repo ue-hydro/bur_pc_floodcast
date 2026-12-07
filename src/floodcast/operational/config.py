@@ -91,7 +91,29 @@ class HydrologySettings(_Model):
     parallel_members: int = Field(default=4, ge=1, le=64)
 
 
+class RemoteHydraulicsSettings(_Model):
+    """Flood model run on another machine (an HPC cluster with Slurm), reached over ssh. The loop
+    writes the inputs here, submits one job per scenario, waits, fetches the results and builds the
+    products. Logins and account names live in the server's own TOML, never in the repository."""
+    enabled: bool = False
+    ssh: tuple[str, ...] = ()            # full command prefix, e.g. ["ssh", "-i", key, "-o", "BatchMode=yes", "user@host"]
+    root: str = ""                       # remote folder holding cycles/, grid/, scenario.sbatch, products.py
+    account: str = ""                    # Slurm account charged
+    grid_dir: str = "fluxos_2m"          # domain folder with the remote grid (dem_info.json, modset.template.json)
+    layer: str = "hires_2m"              # results go to cycles/<id>/<layer>/ ([publish] main_model reads them)
+    job_prefix: str = "fc2m_"
+    forecast_hours: int = Field(default=72, ge=6, le=240)
+    # The tide file is written for the local grid's sea edge, moved earlier by the domain's
+    # tide_edge_lead_h; the remote grid's edge is next to the gauge, so the lead is taken back out.
+    tide_delay_h: float = 0.0
+    poll_s: int = Field(default=60, ge=10)
+    timeout_s: int = Field(default=3 * 3600, ge=600)     # submit -> results, queue time included
+    month_cap_gpuh: float = Field(default=90.0, gt=0)     # no submission once this month's use passes it
+    keep_cycles: int = Field(default=16, ge=1)            # product folders kept on the remote machine
+
+
 class HydraulicsSettings(_Model):
+    remote: RemoteHydraulicsSettings = RemoteHydraulicsSettings()
     # Percentile of the ensemble (ranked by peak) driving each FLUXOS scenario.
     # Lower / central / upper bound: the real ensemble member whose peak sits at that percentile.
     scenarios: tuple[str, ...] = ("p10", "p50", "p90")

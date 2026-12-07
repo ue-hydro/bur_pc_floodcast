@@ -306,7 +306,10 @@ class FluxosEngine:
         return f"/run/{name}" if self.in_container else str(host / name)
 
     def run(self, cycle: datetime, scenario: str, hours: np.ndarray, q: np.ndarray,
-            workdir: Path, outdir: Path, member: int | None = None, tide: dict | None = None) -> dict:
+            workdir: Path, outdir: Path, member: int | None = None, tide: dict | None = None,
+            prepare_only: bool = False) -> dict:
+        """``prepare_only``: write the run's inputs (inflow, tide, settings) to ``workdir`` and return
+        their description without running FLUXOS here (the run is done elsewhere, see hires.py)."""
         hs = self.config.hydraulics
         if member is None:
             member = policies.select_scenario(q, scenario)
@@ -382,6 +385,13 @@ class FluxosEngine:
                 tide_info = {"edges": [dict(e) for e in edges], "lag_h": hs.tide_lag_h, "offset_m": hs.tide_offset_m,
                              "source": tide.get("source", ""), "transfer": tide.get("transfer")}
         (workdir / "modset.json").write_text(json.dumps(modset, indent=2))
+        if prepare_only:
+            return {"workdir": str(workdir), "sim_start_utc": iso(sim_start), "warmup_hours": warm_h,
+                    "initial_condition": hs.initial_condition, "tide_boundary": tide_info, "manning_n": hs.manning_n,
+                    "ensemble_member": int(member), "inflow_peak_m3s": round(float(q_win.max()), 2),
+                    "forcing": {"sim_start_utc": iso(sim_start), "rain": [],
+                                "inflow": [{"t_s": round(float(t) * 3600.0), "q_m3s": round(float(v), 2)}
+                                           for t, v in zip(t_h, q_win, strict=True)]}}
         self.runner.run(
             "fluxos", [self._p(workdir, "modset.json")], [Mount(workdir, "/run", "rw")],
             workdir=self._p(workdir, ""), log_path=workdir / "fluxos.log",

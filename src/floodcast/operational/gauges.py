@@ -276,14 +276,21 @@ def predicted_at_gauge(cycle_dir: Path, domain, gauge: dict) -> dict | None:
 # ---------------------------------------------------------------- per-forecast file
 
 
-def update_cycle(cycle_dir: Path, domain, *, refresh_observed: bool = True, now: datetime | None = None) -> dict | None:
+def update_cycle(cycle_dir: Path, domain, *, refresh_observed: bool = True, now: datetime | None = None,
+                 predicted: dict | None = None) -> dict | None:
     """Create/refresh ``<cycle>/gauge_level.json``. The prediction is computed once; measurements are
-    re-fetched while the forecast window is still running (plus ``REFRESH_AFTER_END_H``)."""
+    re-fetched while the forecast window is still running (plus ``REFRESH_AFTER_END_H``).
+    ``predicted``: level series computed elsewhere (flood model run on another machine); it replaces
+    the one read from ``hydraulics/``."""
     gauge = gauge_config(domain)
-    if gauge is None or not (cycle_dir / "hydraulics").is_dir():
+    if gauge is None:
         return None
     path = cycle_dir / FILE
     doc = json.loads(path.read_text()) if path.is_file() else {}
+    if predicted:
+        doc["predicted"], doc["cells_wgs84"] = predicted, doc.get("cells_wgs84") or []
+    if not (cycle_dir / "hydraulics").is_dir() and not doc.get("predicted"):
+        return None
     doc["gauge"] = {k: gauge.get(k) for k in ("code", "name", "snirh_site", "gauge_zero_m", "lat", "lon", "radius_m")}
     doc["gauge"]["url"] = SNIRH_STATION.format(site=gauge["snirh_site"])
     for sdir in sorted((cycle_dir / "hydraulics").glob("*/summary.json")):   # model area + tide calibration used
@@ -297,12 +304,12 @@ def update_cycle(cycle_dir: Path, domain, *, refresh_observed: bool = True, now:
         tr = (summ.get("tide_boundary") or {}).get("transfer") or {}
         if tr.get("stats") and not doc.get("tide_calibration"):
             doc["tide_calibration"] = {k: tr.get(k) for k in ("fitted_utc", "days", "stats")}
-    if not doc.get("cells_wgs84"):
+    if not doc.get("cells_wgs84") and not predicted and (cycle_dir / "hydraulics").is_dir():
         try:
             doc["cells_wgs84"] = gauge_cells_wgs84(domain, gauge)
         except Exception as exc:
             log.warning("gauge map cells not computed: %s", exc)
-    if not doc.get("predicted"):
+    if not doc.get("predicted") and (cycle_dir / "hydraulics").is_dir():
         try:
             doc["predicted"] = predicted_at_gauge(cycle_dir, domain, gauge)
         except Exception as exc:   # never fatal for the forecast
