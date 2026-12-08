@@ -1,5 +1,5 @@
 # Vendored verbatim from FLUXOS_cpp supporting_scripts/2_Read_Outputs/output_supporting_lib/fluxos_viewer.py
-# (commit 4054be2, real-city layer). Do not edit here: update FLUXOS and re-copy.
+# (commit 2a3ab03: mesh_step and per-pixel water edge). Do not edit here: update FLUXOS and re-copy.
 #!/usr/bin/env python3
 # Copyright 2026, Diogo Costa, diogo.costa@uevora.pt
 # This file is part of the FLUXOS model.
@@ -2674,8 +2674,12 @@ def _download_satellite(sw_lat, sw_lon, ne_lat, ne_lon,
 def export_webgl(dem, meta, results, mesh_type, variable, clim,
                  output_dir="fluxos_web", h_min=0.001, step=5,
                  n_particles=65536, utm_to_ll=None, sat_resolution=5,
-                 sat_zoom_boost=0, city_layer=True, city_osm_file=None):
+                 sat_zoom_boost=0, city_layer=True, city_osm_file=None, mesh_step=None,
+                 mesh_step_mobile=None):
     """Export FLUXOS results as an interactive WebGL particle viewer.
+
+    ``mesh_step``: grid cells per cell of the 3-D terrain / water mesh (None: about 430 x 310
+    mesh cells whatever the grid); mesh_step_mobile: the same on phones. The water edge is drawn at the grid resolution in any case.
 
     Creates a directory with index.html + data files that can be served
     via any HTTP server for an earth.nullschool-style visualization.
@@ -2917,6 +2921,10 @@ def export_webgl(dem, meta, results, mesh_type, variable, clim,
         "h_max": float(gh_max),
         "height_exaggeration": 0.1,
     }
+    if mesh_step:
+        metadata["mesh_step"] = int(mesh_step)
+    if mesh_step_mobile:
+        metadata["mesh_step_mobile"] = int(mesh_step_mobile)
     if has_concentration:
         metadata["has_concentration"] = True
         metadata["conc_max"] = float(conc_max)
@@ -3758,6 +3766,12 @@ vec3 getSkyColor(vec3 ray) {
 
 void main() {
     if (v_depth < 0.001) discard;
+    // The wet edge at the resolution of the model grid, not of the (coarser) mesh: a mesh triangle
+    // that spans wet and dry cells is drawn only over the cells that hold water.
+    vec4 f0 = texture2D(u_velocity, v_uv);
+    vec4 f1 = texture2D(u_velocity_next, v_uv);
+    float f_depth = mix(f0.b * step(0.5, f0.a), f1.b * step(0.5, f1.a), u_time_frac) * u_h_max;
+    if (f_depth < 0.001) discard;
 
     // ── 1. Depth normalization ──
     float t = clamp(v_depth / (u_h_max * 0.5), 0.0, 1.0);
@@ -4444,9 +4458,14 @@ function sampleHeight(heightData, imgW, imgH, fx, fy) {
 }
 
 function buildTerrainMesh(heightData, imgW, imgH, meta, exaggeration) {
-    // Build mesh at half resolution — good balance of smoothness vs performance
-    const stepX = Math.max(1, Math.floor(imgW / 430));
-    const stepY = Math.max(1, Math.floor(imgH / 310));
+    // Mesh coarser than the grid — good balance of smoothness vs performance. metadata.mesh_step
+    // (grid cells per mesh cell, same in x and y) overrides it for grids whose narrow dikes and
+    // quays must stay in the terrain.
+    // metadata.mesh_step_mobile: the same for phones and tablets (less memory).
+    const small = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) && meta.mesh_step_mobile;
+    const ms = small ? meta.mesh_step_mobile : meta.mesh_step;
+    const stepX = ms ? Math.max(1, ms | 0) : Math.max(1, Math.floor(imgW / 430));
+    const stepY = ms ? Math.max(1, ms | 0) : Math.max(1, Math.floor(imgH / 310));
     const meshW = Math.floor((imgW - 1) / stepX) + 1;
     const meshH = Math.floor((imgH - 1) / stepY) + 1;
 

@@ -343,7 +343,8 @@ def export_webgl(eng, series_file: Path, view_file: Path, dest: Path, max_depth:
     with contextlib.redirect_stdout(io.StringIO()):
         fv.export_webgl(np.flipud(zb), meta, results, "regular", "h", (0.0, max(float(max_depth), 0.5)),
                         output_dir=str(dest), h_min=hy.MIN_FLOODED_DEPTH_M / 10, step=max(1, len(results) // 150),
-                        n_particles=32768, utm_to_ll=tf, sat_resolution=3, city_layer=False)
+                        n_particles=32768, utm_to_ll=tf, sat_resolution=3, city_layer=False,
+                        mesh_step=1, mesh_step_mobile=3)    # terrain and water at the model's 2 m; lighter on phones
     if not (dest / "index.html").is_file():
         return None
     try:   # streets, 3-D buildings and the street-by-street timeline; river and bridges left out
