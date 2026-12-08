@@ -320,11 +320,14 @@ def export_webgl(eng, series_file: Path, view_file: Path, dest: Path, max_depth:
 
     results = []
     hs, vxs, vys = sr["h"], v["vx"], v["vy"]    # read once: every access to an .npz member unpacks all of it
+    # On land the viewer shows water from the same depth as the maps and the flooded area (0.1 m):
+    # a film of a few centimetres is not flooding and must not be drawn as flooding. The river is drawn whole.
+    water = impacts.permanent_water(root, fluxos_dir=eng.fdir)
     for k, t in enumerate(sr["t"]):
         if vt and int(t) not in vt:      # frames between the hours: maps and timing only, not the viewer
             continue
         h = hs[k].astype(float)
-        w = h > 0.005
+        w = (h > 0.005) & (water | (h >= hy.MIN_FLOODED_DEPTH_M))
         ii, jj = np.nonzero(w)           # ii = row from the south
         d = np.zeros((ii.size, 12))
         d[:, 0], d[:, 1] = ii, jj
