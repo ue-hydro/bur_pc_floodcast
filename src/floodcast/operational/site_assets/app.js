@@ -1040,9 +1040,39 @@
     var fb = document.getElementById("map-fallback"); if (fb) fb.style.display = "none";
     var L = window.L; if (!L) return;
     var card = document.getElementById("map-card");
-    var map = L.map("map", { scrollWheelZoom: false });
+    var map = L.map("map", { scrollWheelZoom: false, zoomSnap: 0.25 });
     addBasemaps(map);
     var overlay = null, current = null, scn = null, frame = -1, mode = "time", shownSrc = null;
+    // Opening view: the simulated area fills the map. A small box (the 2 m town grid, 4 km) is fitted
+    // to the map's longer side and centred on the simulated water (the river and the town), so that
+    // sits in the middle of the map both ways and only hills at the top or bottom of the box are left
+    // out; a large domain (the 20 m backup) is shown whole.
+    var focus = null, moved = false;
+    function fit(bb) {
+      var b = L.latLngBounds(bb), small = (b.getEast() - b.getWest()) < 0.08;
+      if (small) map.setView(focus || b.getCenter(), map.getBoundsZoom(b, true) - 0.25, { animate: false });   // one snap out: the whole width shows
+      else map.fitBounds(b, { animate: false });
+    }
+    // centre of the water drawn in a map image (its non-transparent pixels), as a position on the map
+    function findFocus(src, bb) {
+      var im = new Image();
+      im.onload = function () {
+        try {
+          var n = 200, c = document.createElement("canvas"); c.width = c.height = n;
+          var g = c.getContext("2d"); g.drawImage(im, 0, 0, n, n);
+          var a = g.getImageData(0, 0, n, n).data, x0 = n, x1 = -1, y0 = n, y1 = -1;
+          for (var y = 0; y < n; y++) for (var x = 0; x < n; x++) if (a[(y * n + x) * 4 + 3] > 40) {
+            if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+          }
+          if (x1 < 0) return;
+          var b = L.latLngBounds(bb), fx = (x0 + x1 + 1) / 2 / n, fy = (y0 + y1 + 1) / 2 / n;
+          focus = L.latLng(b.getNorth() - fy * (b.getNorth() - b.getSouth()), b.getWest() + fx * (b.getEast() - b.getWest()));
+          if (!moved && current) fit(current);
+        } catch (e) {}
+      };
+      im.src = src;
+    }
+    map.on("dragstart zoomstart", function (e) { if (e.originalEvent || e.type === "dragstart") moved = true; });
     var slider = card.querySelector(".mapanim .slider"), label = card.querySelector(".mapanim .tlabel"),
         maxBtn = card.querySelector(".mapanim .maxbtn"), anim = card.querySelector(".mapanim"),
         lgDepth = card.querySelector(".depthlegend.dp"), lgLk = card.querySelector(".depthlegend.lk");
@@ -1057,7 +1087,7 @@
         next.once("load", drop); next.once("error", drop); setTimeout(drop, 4000);
       }
       overlay = next; shownSrc = src;
-      if (!current) map.fitBounds(bb);
+      if (!current) { fit(bb); findFocus(src, bb); }
       current = bb;
     }
     var layer = "depth", lgLy = card.querySelectorAll(".depthlegend.ly");
@@ -1084,7 +1114,7 @@
       label.textContent = stamp(f.t, 0) + (f.km2 != null ? " · " + f.km2 + " km²" : "");
       slider.value = String(Math.max(0, frame));
     }
-    addRecenter(map, function () { if (current) map.fitBounds(current); });
+    addRecenter(map, function () { moved = false; if (current) fit(current); });
     addClockBadge(map);
     var ctl = document.getElementById("flood-ctl") || card;   // shared bar for 3.1 map + 3.2 animation
     var lkBtn = ctl.querySelector(".lkbtn");
@@ -1144,7 +1174,7 @@
       shownSrc = null;
       if (lkBtn.getAttribute("aria-pressed") === "true") select(P[SCN.cur] || "p50"); else select("likelihood");
     });
-    function refit() { map.invalidateSize(); if (current) map.fitBounds(current); }
+    function refit() { map.invalidateSize(); if (current) fit(current); }
     setTimeout(refit, 100); setTimeout(refit, 800);
     if (window.ResizeObserver) new ResizeObserver(refit).observe(document.getElementById("map"));
     select((cfg.scenarios.filter(function (x) { return x.id === "p50"; })[0] || cfg.scenarios[0]).id);  // default: median
