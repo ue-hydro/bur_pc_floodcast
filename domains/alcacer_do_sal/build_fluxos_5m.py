@@ -47,6 +47,12 @@ WATER_MAX_M = 0.05      # LiDAR hydro-flattened water surface reads 0.00 m (edge
 BRIDGE_M = 10.0         # half-width (m) of the corridors that join broken flattened water
 WATER_BRIDGE_M = 0.6    # ... only through cells below this (m MSL)
 EDGE_FILL_M = 40.0      # LiDAR gaps narrower than this are filled from the nearest LiDAR cell
+# Openings in the river dikes that the LiDAR sees open but that hold the tide in reality (the outlet of
+# a field ditch through the dike: a gated culvert). (x, y, radius in m): inside the circle, gaps in the
+# ground narrower than GATE_SPAN_M are raised to the dike on either side. Without this one the tide tops
+# a 1.63 m sill in a dike of 2.5 to 3 m and a film of water spreads over the field next to the IC1.
+GATES = [(542030.0, 4246768.0, 30.0)]
+GATE_SPAN_M = 22.0
 UPSTREAM_MAX_M = 1.0    # upstream of where the OSM outline ends the river goes on to the box edge
                         # (LiDAR: water surface and bars below this, m MSL): river for the impact
                         # counts, terrain left as the LiDAR has it
@@ -160,6 +166,15 @@ def main() -> None:
         gy = (gh["yllcorner"] + gh["nrows"] * gh["cellsize"] - Y[gap]) / gh["cellsize"] - 0.5
         z[gap] = nd.map_coordinates(g, [gy, gx], order=1, mode="nearest")
 
+    # gated openings in the dikes: closed (see GATES)
+    span = int(round(GATE_SPAN_M / CS)) | 1
+    shut = nd.grey_closing(z, size=(span, span)) if GATES else z
+    gate_cells = 0
+    for gx0, gy0, rad in GATES:
+        disc = ((X - gx0) ** 2 + (Y - gy0) ** 2 <= rad ** 2) & (shut > z + 0.05)
+        gate_cells += int(disc.sum())
+        z[disc] = shut[disc]
+
     # 3. river = OSM outline where the LiDAR is the flattened water surface, main connected body
     chan_geom = shape(json.loads((HERE / "fluxos" / "channel.geojson").read_text())["features"][0]["geometry"])
     osm = contains_xy(chan_geom.buffer(CS), X, Y)
@@ -221,7 +236,8 @@ def main() -> None:
             "inflow_x": inflow[0], "inflow_y": inflow[1], "inflow_wgs84": [lon, lat],
             "tide_edges": tide_edges, "datum_offset_m": DATUM_OFFSET_M, "channel_bed_m_msl": BED_M,
             "source": f"DGT LiDAR MDT 0.5 m (May 2024) averaged to {CS:g} m; edge gaps from the nearest LiDAR cell",
-            "lidar_gap_cells": int(gap_all.sum())}
+            "lidar_gap_cells": int(gap_all.sum()),
+            "dike_gates_closed": [{"x": g[0], "y": g[1], "radius_m": g[2]} for g in GATES], "dike_gate_cells": gate_cells}
     (OUT / "dem_info.json").write_text(json.dumps(info, indent=1))
     print(f"{OUT.name}: {nx}x{ny} cells of {CS:g} m; LiDAR gaps filled {int(gap_all.sum())}; river cells "
           f"{int(water.sum())} ({water.sum() * CS * CS / 1e6:.2f} km2), carved {int(main.sum())}; inflow ({inflow[0]:.0f}, {inflow[1]:.0f}); "
