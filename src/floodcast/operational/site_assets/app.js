@@ -1288,6 +1288,66 @@
     });
   });
 
+  // ---- computational mesh (technical details of 4.1 and 4.2): the model's cells drawn over the
+  // satellite image. The grid is square in UTM; over a few km its lines are straight in latitude /
+  // longitude to within centimetres, so they are interpolated between the four corners.
+  Array.prototype.forEach.call(document.querySelectorAll(".meshmap"), function (el) {
+    var det = el.closest("details"), done = false;
+    function init() {
+      if (done) return;
+      done = true;
+      loadLeaflet(function () {
+        var L = window.L, m = JSON.parse(el.getAttribute("data-mesh")), nx = m.nx, ny = m.ny;
+        var hint = el.parentNode.querySelector(".meshhint");
+        function ll(i, j) {
+          var u = i / nx, v = j / ny, a = (1 - u) * (1 - v), b = u * (1 - v), c = (1 - u) * v, d = u * v;
+          return [a * m.sw[0] + b * m.se[0] + c * m.nw[0] + d * m.ne[0], a * m.sw[1] + b * m.se[1] + c * m.nw[1] + d * m.ne[1]];
+        }
+        // cell index of a point (the grid is a parallelogram in latitude / longitude to this accuracy)
+        var e1 = [m.se[0] - m.sw[0], m.se[1] - m.sw[1]], e2 = [m.nw[0] - m.sw[0], m.nw[1] - m.sw[1]];
+        var det2 = e1[0] * e2[1] - e1[1] * e2[0];
+        function ij(lat, lon) {
+          var a = lat - m.sw[0], b = lon - m.sw[1];
+          return [(a * e2[1] - b * e2[0]) / det2 * nx, (e1[0] * b - e1[1] * a) / det2 * ny];
+        }
+        var map = L.map(el, { scrollWheelZoom: false, zoomSnap: 0.25, maxZoom: 22 });
+        var sat = BASEMAPS["Satélite / Satellite"];
+        L.tileLayer(sat[0], { maxZoom: 22, maxNativeZoom: 19, attribution: sat[1].attribution }).addTo(map);
+        L.control.scale({ imperial: false }).addTo(map);
+        L.polygon([m.sw, m.se, m.ne, m.nw], { color: "#fff", weight: 2, fill: false, interactive: false }).addTo(map);
+        var grid = L.polyline([], { color: "#ffd54a", weight: 1, opacity: 0.9, interactive: false, renderer: L.canvas() }).addTo(map);
+        // start on the town reach (the gauge of the page, when it is inside the grid), else the grid centre
+        var c0 = ll(nx / 2, ny / 2), gm = document.querySelector(".gmap[data-lat]");
+        if (gm) {
+          var gl = [+gm.getAttribute("data-lat"), +gm.getAttribute("data-lon")], gf = ij(gl[0], gl[1]);
+          if (gf[0] > 0 && gf[0] < nx && gf[1] > 0 && gf[1] < ny) c0 = gl;
+        }
+        function home() { map.setView(c0, 19.5); }
+        function draw() {
+          var b = map.getBounds(), c = [b.getSouthWest(), b.getSouthEast(), b.getNorthWest(), b.getNorthEast()];
+          var i0 = Infinity, i1 = -Infinity, j0 = Infinity, j1 = -Infinity;
+          c.forEach(function (p) { var f = ij(p.lat, p.lng); i0 = Math.min(i0, f[0]); i1 = Math.max(i1, f[0]); j0 = Math.min(j0, f[1]); j1 = Math.max(j1, f[1]); });
+          i0 = Math.max(0, Math.floor(i0) - 1); i1 = Math.min(nx, Math.ceil(i1) + 1);
+          j0 = Math.max(0, Math.floor(j0) - 1); j1 = Math.min(ny, Math.ceil(j1) + 1);
+          var px = map.latLngToLayerPoint(ll(0, 0)).distanceTo(map.latLngToLayerPoint(ll(1, 0)));
+          if (i1 <= i0 || j1 <= j0 || px < 4) { grid.setLatLngs([]); if (hint) hint.hidden = !(px < 4); return; }
+          if (hint) hint.hidden = true;
+          var segs = [], i, j;
+          for (i = i0; i <= i1; i++) segs.push([ll(i, j0), ll(i, j1)]);
+          for (j = j0; j <= j1; j++) segs.push([ll(i0, j), ll(i1, j)]);
+          grid.setLatLngs(segs);
+        }
+        addRecenter(map, home);
+        map.on("moveend zoomend", draw);
+        home();
+        setTimeout(function () { map.invalidateSize(); draw(); }, 60);
+        if (window.ResizeObserver) new ResizeObserver(function () { map.invalidateSize(); }).observe(el);
+      });
+    }
+    if (det) det.addEventListener("toggle", function () { if (det.open) init(); });
+    if (!det || det.open) init();
+  });
+
   // ---- auto-refresh: every 5 min check whether a newer version of this page exists (new forecast or
   // new layout) and reload only then, keeping the scroll position; never while the chat is open.
   (function () {

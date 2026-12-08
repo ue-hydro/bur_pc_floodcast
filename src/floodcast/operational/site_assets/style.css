@@ -651,6 +651,8 @@ svg.chart .hoverl{stroke:var(--ink);stroke-width:1;stroke-dasharray:3 3;opacity:
 .snapbtn[aria-pressed="true"]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent)}
 .snaprow td{padding:0 0 10px;border-bottom:1px solid var(--line)}
 .snapmap{height:300px;border:1px solid var(--line)}
+.meshmap{height:420px;border:1px solid var(--line);margin:.4rem 0}
+@media (max-width:640px){.meshmap{height:320px}}
 .detbtn{margin-left:6px;font-size:.85rem;font-weight:600;white-space:nowrap}
 
 /* chat: minimised bar at the bottom (all screens), clearly open to any question */

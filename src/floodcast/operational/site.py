@@ -281,6 +281,14 @@ T: dict[str, tuple[str, str]] = {
     "step3_t": ("Zonas inundadas", "Flooded areas"),
     "step3_d": ("FLUXOS 2D, só se o caudal o justificar", "FLUXOS 2-D, only if the flow warrants it"),
     "details": ("Detalhes técnicos", "Technical details"),
+    "mesh_h": ("Malha de cálculo", "Computational mesh"),
+    "mesh_p": ("Cada quadrado amarelo é uma célula do modelo: {g} m × {g} m no terreno. A caixa simulada tem "
+               "{w} km × {h} km, ou seja, {n} células; o contorno branco é o seu limite. Afaste o mapa para ver a "
+               "caixa inteira.",
+               "Each yellow square is one model cell: {g} m × {g} m on the ground. The simulated box is "
+               "{w} km × {h} km, that is, {n} cells; the white outline is its limit. Zoom out to see the whole box."),
+    "mesh_far": ("Aproxime o mapa para ver as células (a esta escala ficam demasiado pequenas para desenhar).",
+                 "Zoom in to see the cells (at this scale they are too small to draw)."),
     "official_btn": ("Avisos oficiais (ANEPC)", "Official warnings (ANEPC)"),
     "foot_contact": ("Contacto", "Contact"),
     "foot_contact_org": ("Universidade de Évora · MED / CREATE", "University of Évora · MED / CREATE"),
@@ -1686,7 +1694,7 @@ def _hydraulics_block(i18n: _I18n, scenarios: list[dict], status: dict, prefix: 
         f'<div class="depthlegend dp">{_legend_html(i18n)}</div>{lk_legend}'
         f'<p class="muted map-info2">{info}</p>'
         f'{_layer_legends(i18n) if any(e.get("layers") for e in cfg["scenarios"]) else ""}'
-        f'{_details(i18n, "<h3>" + i18n.raw("caveats") + "</h3><ul>" + "".join(caveats) + "</ul>")}</section>'
+        f'{_details(i18n, _mesh_block(i18n, scenarios) + "<h3>" + i18n.raw("caveats") + "</h3><ul>" + "".join(caveats) + "</ul>")}</section>'
     )
 
 
@@ -1906,8 +1914,37 @@ def _animation_block(i18n: _I18n, scenarios: list[dict], prefix: str, data_rel: 
         f'📍 {i18n.raw("vc_drop")}</button></div>'
         f'</div></div>'
         f'</div>'
+        f'{_details(i18n, _mesh_block(i18n, scenarios))}'
         f'</section>'
     )
+
+
+def _mesh_block(i18n: _I18n, scenarios: list[dict]) -> str:
+    """Map of the model's cells over the satellite image (technical details of 4.1 and 4.2): the four
+    corners of the grid in latitude/longitude; the page interpolates the cell lines between them."""
+    sc = next((x for x in scenarios if x.get("bounds_wgs84")), None)
+    if not sc:
+        return ""
+    b, g = sc["bounds_wgs84"], float(sc.get("grid_m") or 20.0)
+    try:
+        from pyproj import Transformer
+
+        crs = sc.get("crs") or "EPSG:32629"
+        fwd, inv = Transformer.from_crs(4326, crs, always_xy=True), Transformer.from_crs(crs, 4326, always_xy=True)
+        x0, y0 = fwd.transform(b["west"], b["south"])
+        x1, y1 = fwd.transform(b["east"], b["north"])
+        nx, ny = int(round((x1 - x0) / g)), int(round((y1 - y0) / g))
+        ll = {k: [round(v, 7) for v in inv.transform(x, y)[::-1]]
+              for k, (x, y) in {"sw": (x0, y0), "se": (x1, y0), "nw": (x0, y1), "ne": (x1, y1)}.items()}
+    except Exception:   # no projection library: the box in latitude/longitude (cells a few metres off)
+        return ""
+    if nx < 1 or ny < 1:
+        return ""
+    doc = json.dumps({**ll, "nx": nx, "ny": ny}).replace("</", "<\\/")
+    return (f'<h3>{i18n.raw("mesh_h")}</h3><p class="muted">'
+            f'{i18n.raw("mesh_p", g=_num(g, 0), w=_num(nx * g / 1000, 1), h=_num(ny * g / 1000, 1), n=_num(nx * ny, 0))}</p>'
+            f'<div class="meshmap" data-mesh="{_esc(doc)}" role="region" aria-label="{_esc(i18n.plain("mesh_h"))}"></div>'
+            f'<p class="muted meshhint" hidden>{i18n.raw("mesh_far")}</p>')
 
 
 def _details(i18n: _I18n, inner: str) -> str:

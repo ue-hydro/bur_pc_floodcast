@@ -31,6 +31,11 @@ ES = {
     "step3_t": "Zonas inundadas",
     "step3_d": "FLUXOS 2D, solo si el caudal lo justifica",
     "details": "Detalles técnicos",
+    "mesh_h": "Malla de cálculo",
+    "mesh_p": ("Cada cuadrado amarillo es una celda del modelo: {g} m × {g} m en el terreno. La caja simulada tiene "
+               "{w} km × {h} km, es decir, {n} celdas; el contorno blanco es su límite. Aleje el mapa para ver la "
+               "caja entera."),
+    "mesh_far": "Acerque el mapa para ver las celdas (a esta escala son demasiado pequeñas para dibujarlas).",
     "official_btn": "Avisos oficiales (ANEPC)",
     "foot_contact": "Contacto",
     "foot_contact_org": "Universidad de Évora · MED / CREATE",
