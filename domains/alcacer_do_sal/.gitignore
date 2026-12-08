@@ -1,2 +1,4 @@
 _cache/
 __pycache__/
+fluxos_2m/*.asc
+fluxos_5m/*.asc

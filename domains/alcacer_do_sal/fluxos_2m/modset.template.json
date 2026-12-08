@@ -1,0 +1,46 @@
+{
+ "COMMENT": "benchmark Alcacer LiDAR 2 m, forcing of the 5 m laptop test (cycle 2026-12-06 12Z, p50)",
+ "DEM_FILE": "dem.asc",
+ "SIM_DATETIME_START": "2026-12-06 06:00:00",
+ "RESTART": false,
+ "INFLOW_FILE": {
+  "FILENAME": "inflow.fluxos",
+  "DISCHARGE_LOCATION": {
+   "X_COORDINATE": 544600.0,
+   "Y_COORDINATE": 4246608.0
+  }
+ },
+ "OUTPUT": {
+  "OUTPUT_FOLDER": "out",
+  "PRINT_STEP": 900,
+  "H_MIN_TO_PRINT": 0.01
+ },
+ "ROUGNESS_HEIGHT": 0.01,
+ "STEADY_STATE": {
+  "STATUS": false
+ },
+ "SOIL_INFILTRATION": {
+  "STATUS": false
+ },
+ "EXTERNAL_MODULES": {
+  "ADE_TRANSPORT": {
+   "STATUS": false
+  }
+ },
+ "MANNING_N": 0.03,
+ "BOUNDARY_CONDITIONS": {
+  "WATER_LEVEL": {
+   "STATUS": true,
+   "FILENAME": "tide_level.csv",
+   "EDGE": [
+    {
+     "EDGE": "west",
+     "FROM": 875,
+     "TO": 937
+    }
+   ],
+   "VELOCITY": "zero_gradient",
+   "COMMENT": "sea level at the Sado mouth (Open-Meteo marine) -> town reach, floodcast"
+  }
+ }
+}

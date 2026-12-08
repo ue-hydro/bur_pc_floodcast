@@ -1,0 +1,24 @@
+{
+ "xllcorner": 540725.0,
+ "yllcorner": 4245025.0,
+ "ncols": 806,
+ "nrows": 806,
+ "cellsize": 5.0,
+ "inflow_x": 544732.5,
+ "inflow_y": 4246672.5,
+ "inflow_wgs84": [
+  -8.487941088914095,
+  38.36711462948991
+ ],
+ "tide_edges": [
+  {
+   "EDGE": "west",
+   "FROM": 329,
+   "TO": 535
+  }
+ ],
+ "datum_offset_m": 10.0,
+ "channel_bed_m_msl": -3.0,
+ "source": "DGT LiDAR MDT 0.5 m (May 2024) averaged to 5 m; gaps from Copernicus GLO-30",
+ "lidar_gap_cells": 8766
+}

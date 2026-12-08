@@ -1,0 +1,24 @@
+{
+ "xllcorner": 540725.0,
+ "yllcorner": 4245025.0,
+ "ncols": 2015,
+ "nrows": 2015,
+ "cellsize": 2.0,
+ "inflow_x": 544600.0,
+ "inflow_y": 4246608.0,
+ "inflow_wgs84": [
+  -8.489461861869394,
+  38.366539971241586
+ ],
+ "tide_edges": [
+  {
+   "EDGE": "west",
+   "FROM": 875,
+   "TO": 937
+  }
+ ],
+ "datum_offset_m": 10.0,
+ "channel_bed_m_msl": -3.0,
+ "source": "DGT LiDAR MDT 0.5 m (May 2024) averaged to 2 m; edge gaps from the nearest LiDAR cell",
+ "lidar_gap_cells": 60220
+}
