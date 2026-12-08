@@ -36,6 +36,7 @@ log = logging.getLogger("floodcast.hires")
 UTC = timezone.utc
 FILL_H = 6                 # first hours of the run only fill the channel: left out of the level series
 FILM_MARGIN_M = 0.01
+KEEP_SERIES_CYCLES = 8      # forecasts whose fetched frames stay in the cache (2 days)
 Z = "%Y-%m-%dT%H:%M:%SZ"
 CAVEATS = [
     "FLUXOS on a 2 m LiDAR grid (DGT, May 2024), 4 km x 4 km box around the town.",
@@ -281,6 +282,8 @@ def export_webgl(eng, series_file: Path, view_file: Path, dest: Path, max_depth:
 
     results = []
     for k, t in enumerate(sr["t"]):
+        if vt and int(t) not in vt:      # frames between the hours: maps and timing only, not the viewer
+            continue
         h = sr["h"][k].astype(float)
         w = h > 0.005
         ii, jj = np.nonzero(w)           # ii = row from the south
@@ -450,6 +453,10 @@ def run_cycle(cfg, domain, cycle: datetime, out: Path, cache: Path, prepared: di
             log.warning("likelihood map not produced: %s", exc)
     for s in built:
         (root / s / "max_depth.npy").unlink(missing_ok=True)
+    old = sorted({f.parents[2] for f in cache.parent.glob(f"*/{rs.layer}/*/series.npz")})[:-KEEP_SERIES_CYCLES]
+    for cdir in old:                                    # raw frames of older forecasts (~100 MB a scenario)
+        for f in cdir.glob(f"{rs.layer}/*/series.npz"):
+            f.unlink(missing_ok=True)
     doc = level_doc(cyc, raw, built, rs)
     if doc:
         write_json(root / "level.json", doc)
