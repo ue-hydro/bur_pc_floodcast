@@ -287,6 +287,7 @@ T: dict[str, tuple[str, str]] = {
                "caixa inteira.",
                "Each yellow square is one model cell: {g} m × {g} m on the ground. The simulated box is "
                "{w} km × {h} km, that is, {n} cells; the white outline is its limit. Zoom out to see the whole box."),
+    "mesh_close": ("Fechar", "Close"),
     "mesh_far": ("Aproxime o mapa para ver as células (a esta escala ficam demasiado pequenas para desenhar).",
                  "Zoom in to see the cells (at this scale they are too small to draw)."),
     "official_btn": ("Avisos oficiais (ANEPC)", "Official warnings (ANEPC)"),
@@ -1665,6 +1666,12 @@ def _hydraulics_block(i18n: _I18n, scenarios: list[dict], status: dict, prefix: 
         buttons += ('<div class="segs lyr" role="group">' + "".join(
             f'<button type="button" class="seg" data-layer="{k}" aria-pressed="{"true" if k == "depth" else "false"}">{i18n.raw("ly_" + k)}</button>'
             for k in ("depth", "arrival", "hazard", "duration")) + "</div>")
+    mesh = _mesh_block(i18n, scenarios)
+    if mesh:   # grid icon after the layer buttons: opens the map of the model's cells
+        buttons += (f'<button type="button" class="seg meshbtn" title="{_esc(i18n.plain("mesh_h"))}" '
+                    f'aria-label="{_esc(i18n.plain("mesh_h"))}" aria-haspopup="dialog">'
+                    f'<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" '
+                    f'd="M3.5 3.5h17v17h-17zM9.2 3.5v17M14.8 3.5v17M3.5 9.2h17M3.5 14.8h17"/></svg></button>')
     if ctl_out is not None:   # the caller shows these once for 3.1 and 3.2 together
         ctl_out.append(buttons)
     first = byname.get("p50") or scenarios[0]
@@ -1694,7 +1701,9 @@ def _hydraulics_block(i18n: _I18n, scenarios: list[dict], status: dict, prefix: 
         f'<div class="depthlegend dp">{_legend_html(i18n)}</div>{lk_legend}'
         f'<p class="muted map-info2">{info}</p>'
         f'{_layer_legends(i18n) if any(e.get("layers") for e in cfg["scenarios"]) else ""}'
-        f'{_details(i18n, _mesh_block(i18n, scenarios) + "<h3>" + i18n.raw("caveats") + "</h3><ul>" + "".join(caveats) + "</ul>")}</section>'
+        f'{_details(i18n, "<h3>" + i18n.raw("caveats") + "</h3><ul>" + "".join(caveats) + "</ul>")}'
+        + (f'<dialog class="meshdlg"><button type="button" class="meshclose" aria-label="{_esc(i18n.plain("mesh_close"))}">×</button>'
+           f'{mesh}</dialog>' if mesh else "") + '</section>'
     )
 
 
@@ -1914,7 +1923,6 @@ def _animation_block(i18n: _I18n, scenarios: list[dict], prefix: str, data_rel: 
         f'📍 {i18n.raw("vc_drop")}</button></div>'
         f'</div></div>'
         f'</div>'
-        f'{_details(i18n, _mesh_block(i18n, scenarios))}'
         f'</section>'
     )
 

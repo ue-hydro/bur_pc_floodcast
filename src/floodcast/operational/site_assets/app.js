@@ -1288,11 +1288,11 @@
     });
   });
 
-  // ---- computational mesh (technical details of 4.1 and 4.2): the model's cells drawn over the
+  // ---- computational mesh (grid icon after the layer buttons of 4.1): the model's cells drawn over the
   // satellite image. The grid is square in UTM; over a few km its lines are straight in latitude /
   // longitude to within centimetres, so they are interpolated between the four corners.
   Array.prototype.forEach.call(document.querySelectorAll(".meshmap"), function (el) {
-    var det = el.closest("details"), done = false;
+    var det = el.closest("details"), dlg = el.closest("dialog"), done = false;
     function init() {
       if (done) return;
       done = true;
@@ -1343,6 +1343,18 @@
         setTimeout(function () { map.invalidateSize(); draw(); }, 60);
         if (window.ResizeObserver) new ResizeObserver(function () { map.invalidateSize(); }).observe(el);
       });
+    }
+    if (dlg) {   // opened by the grid icon; closed by its button, Esc or a click outside it
+      Array.prototype.forEach.call(document.querySelectorAll(".meshbtn"), function (b) {
+        b.addEventListener("click", function () {
+          if (dlg.showModal) dlg.showModal(); else dlg.setAttribute("open", "");
+          init();
+        });
+      });
+      var x = dlg.querySelector(".meshclose");
+      if (x) x.addEventListener("click", function () { dlg.close ? dlg.close() : dlg.removeAttribute("open"); });
+      dlg.addEventListener("click", function (ev) { if (ev.target === dlg && dlg.close) dlg.close(); });
+      return;
     }
     if (det) det.addEventListener("toggle", function () { if (det.open) init(); });
     if (!det || det.open) init();

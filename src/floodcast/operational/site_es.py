@@ -35,6 +35,7 @@ ES = {
     "mesh_p": ("Cada cuadrado amarillo es una celda del modelo: {g} m × {g} m en el terreno. La caja simulada tiene "
                "{w} km × {h} km, es decir, {n} celdas; el contorno blanco es su límite. Aleje el mapa para ver la "
                "caja entera."),
+    "mesh_close": "Cerrar",
     "mesh_far": "Acerque el mapa para ver las celdas (a esta escala son demasiado pequeñas para dibujarlas).",
     "official_btn": "Avisos oficiales (ANEPC)",
     "foot_contact": "Contacto",

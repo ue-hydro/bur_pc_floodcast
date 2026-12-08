@@ -653,6 +653,14 @@ svg.chart .hoverl{stroke:var(--ink);stroke-width:1;stroke-dasharray:3 3;opacity:
 .snapmap{height:300px;border:1px solid var(--line)}
 .meshmap{height:420px;border:1px solid var(--line);margin:.4rem 0}
 @media (max-width:640px){.meshmap{height:320px}}
+.meshbtn{display:inline-flex;align-items:center;justify-content:center;padding-left:9px;padding-right:9px;border:1px solid var(--navy);border-radius:6px;vertical-align:middle}
+:root[data-theme="dark"] .meshbtn{border-color:#7db4e6}
+.meshbtn svg{width:17px;height:17px;display:block}
+.meshdlg{width:min(940px,94vw);max-height:92vh;border:1px solid var(--line);border-radius:12px;padding:14px 18px 16px;background:var(--surface);color:inherit;box-shadow:0 18px 50px rgba(0,0,0,.35)}
+.meshdlg::backdrop{background:rgba(10,20,35,.55)}
+.meshdlg h3{margin:0 34px 6px 0}
+.meshdlg .meshmap{height:min(62vh,560px)}
+.meshclose{position:absolute;top:8px;right:10px;border:0;background:none;font-size:1.7rem;line-height:1;cursor:pointer;color:inherit;padding:2px 8px}
 .detbtn{margin-left:6px;font-size:.85rem;font-weight:600;white-space:nowrap}
 
 /* chat: minimised bar at the bottom (all screens), clearly open to any question */
