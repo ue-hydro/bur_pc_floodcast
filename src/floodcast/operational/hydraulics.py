@@ -599,12 +599,13 @@ class FluxosEngine:
             z = np.load(series_file)
             land_done = bool(z["land_depth"]) if "land_depth" in z.files else False
             bed = getattr(self, "_fluxos_bed", None)
+            hs, vs = z["h"], z["v"]        # read once: every access to an .npz member unpacks all of it
             for k, t in enumerate(z["t"]):
-                h = z["h"][k].astype(float)
+                h = hs[k].astype(float)
                 if ground is not None and bed is not None and not land_done:   # older series: FLUXOS depths
                     land = np.isfinite(ground) & (h > 0)
                     h = np.where(land, np.clip(bed + h - np.where(land, ground, 0.0), 0.0, None), h)
-                yield int(t), h, z["v"][k].astype(float)
+                yield int(t), h, vs[k].astype(float)
 
         if files:
             steps, n_steps = from_files(), len(files)

@@ -281,10 +281,11 @@ def export_webgl(eng, series_file: Path, view_file: Path, dest: Path, max_depth:
         return np.pad(b, ((0, n - b.shape[0]), (0, n - b.shape[1])), mode="edge")
 
     results = []
+    hs, vxs, vys = sr["h"], v["vx"], v["vy"]    # read once: every access to an .npz member unpacks all of it
     for k, t in enumerate(sr["t"]):
         if vt and int(t) not in vt:      # frames between the hours: maps and timing only, not the viewer
             continue
-        h = sr["h"][k].astype(float)
+        h = hs[k].astype(float)
         w = h > 0.005
         ii, jj = np.nonzero(w)           # ii = row from the south
         d = np.zeros((ii.size, 12))
@@ -292,7 +293,7 @@ def export_webgl(eng, series_file: Path, view_file: Path, dest: Path, max_depth:
         d[:, 2], d[:, 3] = meta["xllcorner"] + jj * cs, meta["yllcorner"] + ii * cs
         d[:, 4], d[:, 5] = zb[w] + h[w], h[w]
         if int(t) in vt:
-            d[:, 6], d[:, 7] = full(v["vx"][vt[int(t)]])[w], full(v["vy"][vt[int(t)]])[w]
+            d[:, 6], d[:, 7] = full(vxs[vt[int(t)]])[w], full(vys[vt[int(t)]])[w]
         d[:, 11] = -1
         results.append({"time": float(t), "data": d})
     if dest.exists():
