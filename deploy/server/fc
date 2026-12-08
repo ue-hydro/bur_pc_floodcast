@@ -9,7 +9,7 @@
 #   fc cancel     cancel our jobs on the cluster (asks first)
 # Lives next to server.toml; host names, key and account are read from it.
 R=${FC_HOME:-$(cd "$(dirname "$(readlink -f "$0")")" && pwd)}
-LOG=$R/tmp/loop.log; TOML=$R/server.toml; SCREEN=fc_loop
+LOG=${FC_LOG:-$R/tmp/loop.log}; TOML=$R/server.toml; SCREEN=fc_loop
 PY=$R/env/bin/python
 
 cluster() {   # run a shell line on the cluster; $ROOT, $ACCOUNT and $PREFIX are set there
@@ -38,16 +38,51 @@ jobs() {
 
 case "${1:-status}" in
   status)
-    p=$(loop_pid)
-    if [ -n "$p" ]; then echo "== loop: running (pid $p, since $(ps -o lstart= -p $p))"; else echo "== loop: NOT RUNNING  (fc start)"; fi
-    echo "== now: $(date -u '+%Y-%m-%d %H:%M UTC'); server load $(cut -d' ' -f1-3 /proc/loadavg); disk $(df -h --output=avail,pcent "$R" | tail -1 | xargs)"
-    echo "== on the site: forecast $(grep -o 'forecast [0-9T:Z-]* complete' "$LOG" | tail -1 | cut -d' ' -f2 | sed 's/T/ /; s/:00:00Z/ UTC/')  | last upload: $(grep 'web: uploaded' "$LOG" | tail -1 | cut -c1-16) UTC"
-    echo "== last log lines"; lines | tail -${N:-12} | sed 's/,[0-9]* INFO floodcast\.[a-z]*:/ /; s/^/   /'
-    N=3 jobs ;;
+    if [ -t 1 ] || [ -n "$FC_COLOR" ]; then
+      B=$'\033[1m'; D=$'\033[2m'; X=$'\033[0m'; RED=$'\033[1;97;41m'; GRN=$'\033[1;30;42m'; YEL=$'\033[1;30;43m'
+      MAG=$'\033[1;97;45m'; CYA=$'\033[1;30;46m'; m=$'\033[95m'; c=$'\033[96m'; g=$'\033[92m'; y=$'\033[93m'; r=$'\033[91m'
+    else B=; D=; X=; RED=; GRN=; YEL=; MAG=; CYA=; m=; c=; g=; y=; r=; fi
+    p=$(loop_pid); L=$(lines | tail -400)
+    cyc=$(echo "$L" | grep -o 'NEW FORECAST [0-9-]* [0-9]* UTC' | tail -1 | cut -d' ' -f3-)
+    # where the forecast is now: the last step that started and has not ended
+    st=$(echo "$L" | awk '/NEW FORECAST/{s=0} /> 1\/3 .*started/{s=1} /> 2\/3 .*started/{s=2} /> 3\/3 .*started/{s=3} /flood runs:/{s=3} /flood runs ended|: flooded [0-9.]+ km2/{if(s==3)s=4} /< 3\/3 .*DONE/{s=5} /publishing online/{s=6} /web: uploaded/{if(s==6)s=7} /idle until/{s=8} /loop started/{if(s==0||s>=7)s=8} END{print s+0}')
+    if [ "$st" = 3 ] && ! echo "$L" | grep -q 'flood runs:'; then st=3; fi
+    nxt=$(echo "$L" | grep -o 'idle until [0-9]*:[0-9]*' | tail -1 | cut -d' ' -f3)
+    if [ -z "$p" ]; then where="${RED}  LOOP NOT RUNNING  ${X}  start it with: fc start"
+    else case $st in
+      1) where="${CYA}  KHROMELEQUE  ${X} ${B}step 1 of 4: rain forecasts${X} (forecast $cyc)";;
+      2) where="${CYA}  KHROMELEQUE  ${X} ${B}step 2 of 4: hydrology${X} (forecast $cyc)";;
+      3) where="${MAG}  DEUCALION  ${X} ${B}step 3 of 4: 2 m flood runs on the GPU${X} (forecast $cyc): $(echo "$L" | grep -o 'flood runs: .*' | tail -1 | cut -c13-)";;
+      4) where="${CYA}  KHROMELEQUE  ${X} ${B}step 3 of 4: building the maps from the cluster results${X} (forecast $cyc)";;
+      5|6) where="${YEL}  KHROMELEQUE -> WEB  ${X} ${B}step 4 of 4: publishing${X} (forecast $cyc)";;
+      *) where="${GRN}  IDLE  ${X} ${B}waiting for the next forecast${X}${nxt:+ (looks again at $nxt UTC)}";;
+    esac; fi
+    mark() { if [ "$st" -gt "$2" ] || [ "$st" -ge 7 ]; then printf '%s' "${g}done${X}"; elif [ "$st" -ge "$1" ] && [ "$st" -le "$2" ]; then printf '%s' "${y}${B}NOW${X}"; else printf '%s' "${D}waiting${X}"; fi; }
+    echo "${B}FLOODCAST${X}  $(date -u '+%Y-%m-%d %H:%M UTC')   ${D}server load $(cut -d' ' -f1-3 /proc/loadavg), disk free $(df -h --output=avail "$R" | tail -1 | xargs)${X}"
+    echo; echo " NOW: $where"; echo
+    echo "   1 rain forecasts  ${c}khromeleque${X}  $(mark 1 1)"
+    echo "   2 hydrology       ${c}khromeleque${X}  $(mark 2 2)"
+    echo "   3 flood runs      ${m}DEUCALION${X}    $(mark 3 3)"
+    echo "     flood maps      ${c}khromeleque${X}  $(mark 4 4)"
+    echo "   4 publish         ${y}web site${X}     $(mark 5 6)"
+    echo
+    [ -n "$p" ] && echo " ${B}loop${X} running since $(ps -o lstart= -p $p | cut -c5-16) (pid $p)"
+    echo " ${B}on the site${X} forecast $(grep -o 'forecast [0-9T:Z-]* complete' "$LOG" | tail -1 | cut -d' ' -f2 | sed 's/T/ /; s/:00:00Z/ UTC/'), last upload $(grep 'web: uploaded' "$LOG" | tail -1 | cut -c1-16) UTC"
+    echo; echo " ${B}LOOP LOG${X}  ${m}magenta = Deucalion${X}  ${c}cyan = khromeleque${X}  ${g}green = result / published${X}  ${y}yellow${X}/${r}red = warning / error${X}"
+    echo "$L" | tail -${N:-14} | sed -E 's/,[0-9]+ (INFO|WARNING|ERROR|CRITICAL) floodcast\.[a-z.]*:/ \1/; s/ INFO//' | awk -v m="$m" -v c="$c" -v g="$g" -v y="$y" -v r="$r" -v x="$X" -v b="$B" '
+      / ERROR| CRITICAL|Traceback|given up|failed/ {print "   " r $0 x; next}
+      / WARNING|not answering/ {print "   " y $0 x; next}
+      /NEW FORECAST/ {print "   " b $0 x; next}
+      /job [0-9]+|flood runs/ {print "   " m $0 x; next}
+      /: flooded [0-9.]+ km2|web: uploaded|publishing online|page refreshed/ {print "   " g $0 x; next}
+      /idle until|=====|loop started/ {print "   " $0; next}
+      {print "   " c $0 x}'
+    echo; echo " ${MAG} DEUCALION ${X}"
+    N=3 jobs | sed -E "s/^== cluster: (.*)/ ${B}\1${X}/; s/(exit=0)/${g}\1${X}/g; s/(exit=[1-9][0-9]*)/${r}\1${X}/g; s/ (RUNNING) / ${g}\1${X} /; s/ (PENDING) / ${y}\1${X} /" ;;
   watch)   # the status page again every N seconds (default 60, at least 30: each one asks the cluster)
     n=${2:-60}; [ "$n" -ge 30 ] 2>/dev/null || n=30
     trap 'echo; exit 0' INT
-    while :; do out=$("$0" status 2>&1); clear 2>/dev/null || printf '\033[2J\033[H'; echo "$out"
+    while :; do out=$(FC_COLOR=1 "$0" status 2>&1); clear 2>/dev/null || printf '\033[2J\033[H'; echo "$out"
       echo; echo "(again every $n s; Ctrl-C to leave, the loop keeps running)"; sleep "$n"; done ;;
   log)     echo "(Ctrl-C to leave; the loop keeps running)"; tail -n 2000 -F "$LOG" | grep --line-buffered -E "$KEEP" | grep --line-buffered -v -E "$BARS" ;;
   jobs)    jobs ;;
