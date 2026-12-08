@@ -1,6 +1,7 @@
 #!/bin/bash
 # One place to follow and control the forecast loop, from the forecast server.
 #   fc status     loop, forecast on the site, last log lines, cluster jobs, GPU-hours this month
+#   fc watch [s]  the status page, refreshed every s seconds (default 60); Ctrl-C to leave
 #   fc log        follow the loop log (progress bars left out); Ctrl-C to leave
 #   fc jobs       cluster queue and the last finished 2 m jobs
 #   fc stop | start | restart     the forecast loop (jobs already on the cluster keep running;
@@ -43,6 +44,11 @@ case "${1:-status}" in
     echo "== on the site: forecast $(grep -o 'forecast [0-9T:Z-]* complete' "$LOG" | tail -1 | cut -d' ' -f2 | sed 's/T/ /; s/:00:00Z/ UTC/')  | last upload: $(grep 'web: uploaded' "$LOG" | tail -1 | cut -c1-16) UTC"
     echo "== last log lines"; lines | tail -${N:-12} | sed 's/,[0-9]* INFO floodcast\.[a-z]*:/ /; s/^/   /'
     N=3 jobs ;;
+  watch)   # the status page again every N seconds (default 60, at least 30: each one asks the cluster)
+    n=${2:-60}; [ "$n" -ge 30 ] 2>/dev/null || n=30
+    trap 'echo; exit 0' INT
+    while :; do out=$("$0" status 2>&1); clear 2>/dev/null || printf '\033[2J\033[H'; echo "$out"
+      echo; echo "(again every $n s; Ctrl-C to leave, the loop keeps running)"; sleep "$n"; done ;;
   log)     echo "(Ctrl-C to leave; the loop keeps running)"; tail -n 2000 -F "$LOG" | grep --line-buffered -E "$KEEP" | grep --line-buffered -v -E "$BARS" ;;
   jobs)    jobs ;;
   stop)
@@ -59,5 +65,5 @@ case "${1:-status}" in
     cluster 'squeue -h -u $USER -A $ACCOUNT -o "%.9i %.12j %.9T %.9M" | grep "$PREFIX"' || { echo "no jobs of ours in the queue"; exit 0; }
     read -r -p "cancel these jobs? the running loop will submit them again unless it is stopped [y/N] " a
     [ "$a" = y ] && cluster 'ids=$(squeue -h -u $USER -A $ACCOUNT -o "%i %j" | awk -v p="$PREFIX" "index(\$2,p)==1{print \$1}"); [ -n "$ids" ] && scancel $ids' && echo cancelled ;;
-  *) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//' ;;
+  *) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//' ;;
 esac
