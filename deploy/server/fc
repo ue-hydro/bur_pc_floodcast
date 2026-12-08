@@ -40,7 +40,7 @@ case "${1:-status}" in
     p=$(loop_pid)
     if [ -n "$p" ]; then echo "== loop: running (pid $p, since $(ps -o lstart= -p $p))"; else echo "== loop: NOT RUNNING  (fc start)"; fi
     echo "== now: $(date -u '+%Y-%m-%d %H:%M UTC'); server load $(cut -d' ' -f1-3 /proc/loadavg); disk $(df -h --output=avail,pcent "$R" | tail -1 | xargs)"
-    echo "== on the site: $(grep -o 'on the site: .*' "$LOG" | tail -1 | cut -c14-)  | last upload: $(grep 'web: uploaded' "$LOG" | tail -1 | cut -c1-16) UTC"
+    echo "== on the site: forecast $(grep -o 'forecast [0-9T:Z-]* complete' "$LOG" | tail -1 | cut -d' ' -f2 | sed 's/T/ /; s/:00:00Z/ UTC/')  | last upload: $(grep 'web: uploaded' "$LOG" | tail -1 | cut -c1-16) UTC"
     echo "== last log lines"; lines | tail -${N:-12} | sed 's/,[0-9]* INFO floodcast\.[a-z]*:/ /; s/^/   /'
     N=3 jobs ;;
   log)     echo "(Ctrl-C to leave; the loop keeps running)"; tail -n 2000 -F "$LOG" | grep --line-buffered -E "$KEEP" | grep --line-buffered -v -E "$BARS" ;;
