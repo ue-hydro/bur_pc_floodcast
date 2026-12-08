@@ -113,6 +113,7 @@ class RemoteHydraulicsSettings(_Model):
     # Jobs still queued or running are waited for until the next forecast is due; then they are
     # cancelled, so the cluster is not left computing a forecast that has been replaced.
     timeout_s: int = Field(default=6 * 3600, ge=600)
+    build_workers: int = Field(default=3, ge=1, le=8)     # scenarios whose products are built at the same time
     month_cap_gpuh: float = Field(default=90.0, gt=0)     # no submission once this month's use passes it
     keep_cycles: int = Field(default=16, ge=1)            # product folders kept on the remote machine
 

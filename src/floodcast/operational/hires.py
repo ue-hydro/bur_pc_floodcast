@@ -318,6 +318,11 @@ def export_webgl(eng, series_file: Path, view_file: Path, dest: Path, max_depth:
     return "webgl/index.html"
 
 
+def _build_job(args) -> dict:
+    """``build`` in a worker process (arguments in one tuple so it can be sent to the pool)."""
+    return build(*args)
+
+
 def write_clean_series(series: Path, dest: Path, retained_m: float) -> None:
     """FLUXOS keeps water still below its roughness height (ROUGNESS_HEIGHT): a cell that was wet once
     keeps that film for the rest of the run. It is storage in the roughness layer, not water one
@@ -426,9 +431,8 @@ def run_cycle(cfg, domain, cycle: datetime, out: Path, cache: Path, prepared: di
     dom2, info = remote_domain(domain, rs.grid_dir)
     eng = _engine(dom2, rs.grid_dir, info, cfg.hydraulics.snapshot_every_h)
     caveats = list(dom2.fluxos.get("remote_caveats") or CAVEATS)
-    sim_start = cycle
     root = out / rs.layer
-    built = []
+    jobs = []
     for s in ok:
         d = raw / s
         src = f"{rs.root}/cycles/{cyc}/{s}"
@@ -438,12 +442,40 @@ def run_cycle(cfg, domain, cycle: datetime, out: Path, cache: Path, prepared: di
         rem.fetch(f"{src}/view.npz", d / "view.npz")
         (d / "modset.json").write_text(json.dumps(prepared[s].get("modset") or {}))
         sim_start = datetime.fromisoformat(prepared[s]["sim_start_utc"].replace("Z", "+00:00"))
-        summ = build(eng, s, d / "series.npz", d / "view.npz", sim_start, root / s, prepared[s], caveats)
+        jobs.append((eng, s, d / "series.npz", d / "view.npz", sim_start, root / s, prepared[s], caveats))
+    built = []
+
+    def finished(s, summ):
         log.info("%s %s: flooded %s km2, max depth on land %s m, buildings %s, 3-D %s", cyc, s,
                  summ.get("flooded_area_km2"), summ.get("max_flood_depth_m"),
                  (summ.get("impacts") or {}).get("buildings_flooded"), "yes" if summ["webgl"] else "no")
-        (d / "view.npz").unlink(missing_ok=True)        # only the viewer needs it
+        (raw / s / "view.npz").unlink(missing_ok=True)   # only the viewer needs it
         built.append(s)
+
+    todo = list(jobs)
+    if rs.build_workers > 1 and len(jobs) > 1:          # one process per scenario: the build is CPU-bound
+        import multiprocessing as mp
+        from concurrent.futures import ProcessPoolExecutor
+
+        try:
+            with ProcessPoolExecutor(max_workers=min(rs.build_workers, len(jobs)), mp_context=mp.get_context("spawn")) as pool:
+                futs = [(a, pool.submit(_build_job, a)) for a in jobs]
+                todo = []
+                for a, fut in futs:
+                    try:
+                        finished(a[1], fut.result())
+                    except Exception as exc:  # noqa: BLE001  (this scenario is tried again below)
+                        log.warning("%s %s: parallel build failed (%s); building it alone", cyc, a[1], str(exc)[:160])
+                        todo.append(a)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("%s: parallel build not available (%s); building one at a time", cyc, str(exc)[:160])
+            todo = [a for a in jobs if a[1] not in built]
+    for a in todo:
+        try:
+            finished(a[1], build(*a))
+        except Exception as exc:  # noqa: BLE001
+            log.error("%s %s: products not built: %s", cyc, a[1], exc)
+    built = [s for s in scenarios if s in built]
     if not built:
         raise RuntimeError("no remote flood results could be fetched")
     if len(built) == len(scenarios):
