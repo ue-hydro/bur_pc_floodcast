@@ -1,0 +1,63 @@
+#!/bin/bash
+# One place to follow and control the forecast loop, from the forecast server.
+#   fc status     loop, forecast on the site, last log lines, cluster jobs, GPU-hours this month
+#   fc log        follow the loop log (progress bars left out); Ctrl-C to leave
+#   fc jobs       cluster queue and the last finished 2 m jobs
+#   fc stop | start | restart     the forecast loop (jobs already on the cluster keep running;
+#                                 a started loop picks them up again)
+#   fc cancel     cancel our jobs on the cluster (asks first)
+# Lives next to server.toml; host names, key and account are read from it.
+R=${FC_HOME:-$(cd "$(dirname "$(readlink -f "$0")")" && pwd)}
+LOG=$R/tmp/loop.log; TOML=$R/server.toml; SCREEN=fc_loop
+PY=$R/env/bin/python
+
+cluster() {   # run a shell line on the cluster; $ROOT, $ACCOUNT and $PREFIX are set there
+  "$PY" - "$TOML" "$1" "${N:-6}" <<'PYEOF'
+import subprocess, sys, tomllib
+c = tomllib.load(open(sys.argv[1], "rb"))["operational"]["hydraulics"]["remote"]
+pre = f"ROOT={c['root']}; ACCOUNT={c['account']}; PREFIX={c.get('job_prefix', 'fc2m_')}; N={int(sys.argv[3])}; "
+sys.exit(subprocess.run(list(c["ssh"]) + [pre + sys.argv[2]], stderr=subprocess.DEVNULL, timeout=90).returncode)
+PYEOF
+}
+loop_pid() { pgrep -f "floodcast_master.py $TOML" | head -1; }
+KEEP='INFO floodcast\.(progress|master|hires|operational\.hires)|WARNING|ERROR|CRITICAL|Traceback'   # the loop's own lines
+BARS='\[#*\.*\] +[0-9]+%'
+lines() { grep -E "$KEEP" "$LOG" | grep -v -E "$BARS"; }
+
+jobs() {
+  echo "== cluster: our jobs in the queue"
+  cluster 'squeue -h -u $USER -A $ACCOUNT -o "%.9i %.12j %.9T %.9M %R" | grep "$PREFIX" || echo "   none"
+           echo "== cluster: GPU-hours this month"
+           sacct -u $USER -A $ACCOUNT -X -n -P -S $(date +%Y-%m-01) -o JobName,ElapsedRaw,AllocTRES | grep "^$PREFIX" |
+             awk -F"|" "{b=0; n=split(\$3,a,\",\"); for(i=1;i<=n;i++) if(a[i]~/^billing=/){sub(/billing=/,\"\",a[i]); b=a[i]} s+=b/32*\$2/3600; k++} END{printf \"   %.1f GPU-h in %d jobs\n\", s, k}"
+           echo "== cluster: last finished jobs"
+           cd $ROOT && for d in $(ls -dt run_* 2>/dev/null | head -$N); do sed "s/^/   ${d#run_}  /; s/ Successful loading.*| Performance: / | /" $d/summary.txt 2>/dev/null; done' \
+    || echo "   the cluster does not answer"
+}
+
+case "${1:-status}" in
+  status)
+    p=$(loop_pid)
+    if [ -n "$p" ]; then echo "== loop: running (pid $p, since $(ps -o lstart= -p $p))"; else echo "== loop: NOT RUNNING  (fc start)"; fi
+    echo "== now: $(date -u '+%Y-%m-%d %H:%M UTC'); server load $(cut -d' ' -f1-3 /proc/loadavg); disk $(df -h --output=avail,pcent "$R" | tail -1 | xargs)"
+    echo "== on the site: $(grep -o 'on the site: .*' "$LOG" | tail -1 | cut -c14-)  | last upload: $(grep 'web: uploaded' "$LOG" | tail -1 | cut -c1-16) UTC"
+    echo "== last log lines"; lines | tail -${N:-12} | sed 's/,[0-9]* INFO floodcast\.[a-z]*:/ /; s/^/   /'
+    N=3 jobs ;;
+  log)     echo "(Ctrl-C to leave; the loop keeps running)"; tail -n 2000 -F "$LOG" | grep --line-buffered -E "$KEEP" | grep --line-buffered -v -E "$BARS" ;;
+  jobs)    jobs ;;
+  stop)
+    p=$(loop_pid); [ -z "$p" ] && { echo "the loop is not running"; exit 0; }
+    if pgrep -u "$USER" -f "publish_server|rsync .*$R/run/site" >/dev/null; then echo "an upload to the site is running: try again in a few minutes (or: fc stop now)"; [ "$2" = now ] || exit 1; fi
+    screen -S $SCREEN -X quit; sleep 2; p=$(loop_pid); [ -n "$p" ] && kill $p
+    echo "loop stopped. Jobs on the cluster keep running; 'fc start' picks them up." ;;
+  start)
+    [ -n "$(loop_pid)" ] && { echo "the loop is already running (pid $(loop_pid)): not started twice"; exit 1; }
+    screen -dmS $SCREEN bash -c "$R/run_cycle.sh >> $LOG 2>&1"; sleep 5
+    [ -n "$(loop_pid)" ] && echo "loop started (pid $(loop_pid)); follow it with: fc log" || { echo "the loop did not start; see $LOG"; exit 1; } ;;
+  restart) "$0" stop "$2" && "$0" start ;;
+  cancel)
+    cluster 'squeue -h -u $USER -A $ACCOUNT -o "%.9i %.12j %.9T %.9M" | grep "$PREFIX"' || { echo "no jobs of ours in the queue"; exit 0; }
+    read -r -p "cancel these jobs? the running loop will submit them again unless it is stopped [y/N] " a
+    [ "$a" = y ] && cluster 'ids=$(squeue -h -u $USER -A $ACCOUNT -o "%i %j" | awk -v p="$PREFIX" "index(\$2,p)==1{print \$1}"); [ -n "$ids" ] && scancel $ids' && echo cancelled ;;
+  *) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//' ;;
+esac

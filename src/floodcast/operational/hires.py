@@ -19,6 +19,7 @@ import dataclasses
 import io
 import json
 import logging
+import re
 import shutil
 import subprocess
 import time
@@ -149,6 +150,34 @@ def poll(rem: Remote, cyc: str, scenarios) -> tuple[dict[str, str], set[str]]:
     return jobs, set(tail.split()) & set(scenarios)
 
 
+def job_report(rem: Remote, job: str) -> str:
+    """What the cluster wrote about one finished job (``run_<job>/summary.txt``), as one log line:
+    state and wall time from Slurm, model run time, products step, snapshots, level range at the gauge."""
+    rs = rem.rs
+    out = rem.sh(f"sacct -j {job} -X -n -P -o State,Elapsed,NodeList 2>/dev/null | head -1; echo ---; "
+                 f"cat {rs.root}/run_{job}/summary.txt 2>/dev/null; true", timeout=60)
+    head, _, txt = out.partition("---")
+    f = (head.strip().split("|") + ["", "", ""])[:3]
+
+    def num(key: str) -> str | None:
+        m = re.search(rf"{key}=?\s*(-?[\d.]+)", txt)
+        return m.group(1) if m else None
+
+    walls = re.findall(r"wall_s=(\d+)", txt)
+    bits = [f"{f[0].lower() or 'state unknown'} in {f[1] or '?'} on {f[2] or '?'}"]
+    if walls:
+        bits.append(f"model run {int(walls[0]) / 60:.1f} min")
+    if len(walls) > 1:
+        bits.append(f"products {walls[1]} s")
+    if num("snapshots"):
+        bits.append(f"{num('snapshots')} snapshots")
+    if num("gauge_min") and num("gauge_max"):
+        bits.append(f"level at the gauge {num('gauge_min')} to {num('gauge_max')} m (whole run, with warm-up)")
+    if num("wet_area_max"):
+        bits.append(f"largest wet area {num('wet_area_max')} km2 (river included)")
+    return "; ".join(bits)
+
+
 def run_jobs(rem: Remote, domain, cyc: str, prepared: dict[str, dict], jobs_file: Path, on_progress=None) -> list[str]:
     """Submit the scenarios and follow them to the end. The job numbers are saved in ``jobs_file``, so
     a restarted loop picks the same jobs up again. Every ``poll_s`` each job is looked up: queued or
@@ -170,11 +199,18 @@ def run_jobs(rem: Remote, domain, cyc: str, prepared: dict[str, dict], jobs_file
                 (Path(prepared[s]["workdir"]) / "modset.json").read_text())["SIM_DATETIME_START"]
     t_end = time.time() + rs.timeout_s
     gave_up: set[str] = set()
+    reported: set[str] = set()
     while True:
         try:
             queue, finished = poll(rem, cyc, scenarios)
             waiting = []
             for s in scenarios:
+                if s in finished and s not in reported and s in book:
+                    reported.add(s)                     # once per scenario; never stops the forecast
+                    try:
+                        log.info("%s %s: job %s on the cluster: %s", cyc, s, book[s]["job"], job_report(rem, str(book[s]["job"])))
+                    except Exception as exc:  # noqa: BLE001
+                        log.info("%s %s: job %s finished (no details: %s)", cyc, s, book[s]["job"], str(exc)[:80])
                 if s in finished or s in gave_up:
                     continue
                 b = book.get(s)
@@ -201,6 +237,8 @@ def run_jobs(rem: Remote, domain, cyc: str, prepared: dict[str, dict], jobs_file
             if on_progress:
                 on_progress(len(finished) / len(scenarios))
             if not waiting:
+                with contextlib.suppress(Exception):
+                    log.info("%s flood runs ended; GPU use this month %.1f of %g GPU-h", cyc, rem.state()[1], rs.month_cap_gpuh)
                 return [s for s in scenarios if s in finished]
             log.info("%s flood runs: %s%s", cyc, ", ".join(waiting),
                      f"; done: {', '.join(sorted(finished))}" if finished else "")
