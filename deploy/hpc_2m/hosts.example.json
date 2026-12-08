@@ -1,0 +1,12 @@
+{
+  "server": {
+    "ssh": "user@forecast-server.example.org",
+    "port": 22,
+    "data": "/path/to/floodcast/run/data/operational/alcacer_do_sal"
+  },
+  "cluster": {
+    "ssh": "user@login.cluster.example.org",
+    "root": "/path/to/project/floodcast_2m",
+    "account": "gpu_account_name"
+  }
+}

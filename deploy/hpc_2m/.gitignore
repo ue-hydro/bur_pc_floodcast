@@ -5,3 +5,4 @@ driver.out
 driver.pid
 STOP
 PUSH_SITE
+hosts.json
