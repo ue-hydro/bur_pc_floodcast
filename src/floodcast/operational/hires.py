@@ -75,6 +75,33 @@ class Remote:
         tmp.replace(local)
         return True
 
+    @property
+    def accounts(self) -> str:
+        """Slurm accounts our jobs run under (GPU, plus the CPU backup's)."""
+        rs = self.rs
+        return ",".join(a for a in dict.fromkeys((rs.account, rs.cpu_account if rs.cpu_backup else "")) if a)
+
+    def coreh(self) -> float:
+        """Core-hours our jobs used this month on the CPU backup account (billing = cores held)."""
+        rs = self.rs
+        if not rs.cpu_account:
+            return 0.0
+        out = self.sh(f"sacct -u $USER -A {rs.cpu_account} -X -n -P -S $(date +%Y-%m-01) -o JobName,ElapsedRaw,AllocTRES "
+                      f"| grep '^{rs.job_prefix}' ; true")
+        total = 0.0
+        for ln in out.strip().splitlines():
+            f = ln.split("|")
+            if len(f) < 3 or not f[1].isdigit():
+                continue
+            b = [x for x in (f[2] if len(f) > 2 else "").split(",") if x.startswith("billing=")]
+            total += (int(b[0].split("=")[1]) if b else 0) * int(f[1] or 0) / 3600
+        return total
+
+    def partition_nodes(self, partition: str) -> int:
+        """Number of nodes in a Slurm partition (0 if unknown)."""
+        out = self.sh(f"sinfo -h -p {partition} -o %D ; true", timeout=60)
+        return sum(int(x) for x in out.split() if x.isdigit())
+
     def state(self) -> tuple[int, float]:
         """(jobs of ours queued or running, GPU-hours they used this month)."""
         rs = self.rs
@@ -110,8 +137,9 @@ def delay(text: str, hours: float) -> str:
     return "\n".join(out) + "\n"
 
 
-def submit(rem: Remote, domain, cyc: str, scen: str, prep: dict) -> str:
-    """Copy one scenario's inputs to the cluster and queue its job. Returns the job number."""
+def submit(rem: Remote, domain, cyc: str, scen: str, prep: dict, backend: str = "gpu") -> str:
+    """Copy one scenario's inputs to the cluster and queue its job (``backend`` "gpu", or "cpu" for
+    the backup on one CPU node). Returns the job number."""
     rs = rem.rs
     src = Path(prep["workdir"])
     warm_s = int(round(float(prep["warmup_hours"]) * 3600))
@@ -129,25 +157,53 @@ def submit(rem: Remote, domain, cyc: str, scen: str, prep: dict) -> str:
     rem.sh(f"mkdir -p {dst} && rm -f {dst}/done {dst}/failed")
     for name, body in (("inflow.fluxos", inflow), ("tide_level.csv", tide), ("modset.json", json.dumps(modset, indent=1))):
         rem.sh(f"cat > {dst}/{name}", inp=body)
-    jid = rem.sh(f"cd {rs.root} && sbatch --parsable -A {rs.account} -J {rs.job_prefix}{scen} "
-                 f"--export=ALL,CYCLE={cyc},SCEN={scen},WARMUP_S={warm_s} scenario.sbatch").strip().split(";")[0]
+    acc, script = (rs.cpu_account, rs.cpu_script) if backend == "cpu" else (rs.account, "scenario.sbatch")
+    jid = rem.sh(f"cd {rs.root} && sbatch --parsable -A {acc} -J {rs.job_prefix}{scen} "
+                 f"--export=ALL,CYCLE={cyc},SCEN={scen},WARMUP_S={warm_s} {script}").strip().split(";")[0]
     if not jid.isdigit():
         raise RuntimeError(f"{scen}: job not accepted by the cluster ({jid[:80]!r})")
     qmax = max(float(ln.split(",")[1]) for ln in inflow.splitlines()[1:])
-    log.info("%s %s: job %s submitted (peak inflow %.1f m3/s)", cyc, scen, jid, qmax)
+    log.info("%s %s: job %s submitted%s (peak inflow %.1f m3/s)", cyc, scen, jid,
+             " on the CPU nodes (backup)" if backend == "cpu" else "", qmax)
     return jid
 
 
-def poll(rem: Remote, cyc: str, scenarios) -> tuple[dict[str, str], set[str]]:
-    """One look at the cluster: ({job number: Slurm state} of our queued or running jobs, scenarios
-    with results). The queue is read BEFORE the result markers: a job writes its marker before it
-    leaves the queue, so a job in neither list really ended without results."""
+def poll(rem: Remote, cyc: str, scenarios) -> tuple[dict[str, tuple[str, str, str]], set[str]]:
+    """One look at the cluster: ({job number: (Slurm state, partition, pending reason)} of our queued
+    or running jobs, scenarios with results). The queue is read BEFORE the result markers: a job
+    writes its marker before it leaves the queue, so a job in neither list really ended without results."""
     rs = rem.rs
-    out = rem.sh(f"squeue -h -u $USER -A {rs.account} -o 'job %i %T'; echo ---; cd {rs.root}/cycles/{cyc} 2>/dev/null && "
+    out = rem.sh(f"squeue -h -u $USER -A {rem.accounts} -o 'job|%i|%T|%P|%r'; echo ---; cd {rs.root}/cycles/{cyc} 2>/dev/null && "
                  f"for s in {' '.join(scenarios)}; do [ -f $s/done ] && echo $s; done; true")
     head, _, tail = out.partition("---")
-    jobs = {f[1]: f[2] for f in (ln.split() for ln in head.splitlines()) if len(f) == 3 and f[0] == "job"}
+    jobs = {f[1]: (f[2], f[3], f[4]) for f in (ln.split("|", 4) for ln in head.splitlines()) if len(f) == 5 and f[0] == "job"}
     return jobs, set(tail.split()) & set(scenarios)
+
+
+def hostlist_count(spec: str) -> int:
+    """Number of hosts in a Slurm host list such as ``gnx[502-504,506],gnx601``."""
+    n = 0
+    for m in re.finditer(r"[^,\[]+(?:\[([^\]]*)\])?", spec):
+        if m.group(1) is None:
+            n += 1
+            continue
+        for part in m.group(1).split(","):
+            a, _, b = part.partition("-")
+            n += int(b) - int(a) + 1 if b else 1
+    return n
+
+
+def nodes_out(rem: Remote, partition: str, reason: str, sizes: dict) -> bool:
+    """True when a pending job waits because its partition has no usable node at all (all nodes
+    drained, down or reserved for maintenance, or the partition down), not because they are busy."""
+    if re.search(r"PartitionDown|PartitionInactive", reason):
+        return True
+    m = re.search(r"UnavailableNodes:(\S+)", reason)
+    if not reason.startswith("ReqNodeNotAvail") or not m:
+        return False
+    if partition not in sizes:
+        sizes[partition] = rem.partition_nodes(partition)
+    return sizes[partition] > 0 and hostlist_count(m.group(1)) >= sizes[partition]
 
 
 def job_report(rem: Remote, job: str) -> str:
@@ -197,12 +253,16 @@ def run_jobs(rem: Remote, domain, cyc: str, prepared: dict[str, dict], jobs_file
             prepared[s]["modset"] = json.loads((domain.root / rs.grid_dir / "modset.template.json").read_text())
             prepared[s]["modset"]["SIM_DATETIME_START"] = json.loads(
                 (Path(prepared[s]["workdir"]) / "modset.json").read_text())["SIM_DATETIME_START"]
-    t_end = time.time() + rs.timeout_s
+    first = [datetime.strptime(v["submitted_utc"], Z).replace(tzinfo=UTC).timestamp()
+             for v in book.values() if v.get("submitted_utc")]
+    t_end = (min(first) if first else time.time()) + rs.timeout_s   # a restarted loop keeps the same deadline
     gave_up: set[str] = set()
     reported: set[str] = set()
+    cap_logged = False
     while True:
         try:
             queue, finished = poll(rem, cyc, scenarios)
+            sizes: dict[str, int] = {}
             waiting = []
             for s in scenarios:
                 if s in finished and s not in reported and s in book:
@@ -215,7 +275,39 @@ def run_jobs(rem: Remote, domain, cyc: str, prepared: dict[str, dict], jobs_file
                     continue
                 b = book.get(s)
                 if b and str(b["job"]) in queue:
-                    waiting.append(f"{s} {queue[str(b['job'])].lower()}")
+                    st, part, why = queue[str(b["job"])]
+                    if (rs.cpu_backup and rs.cpu_account and b.get("backend", "gpu") == "gpu" and st == "PENDING"
+                            and nodes_out(rem, part, why, sizes)):
+                        if "gpu_out_since" not in b:
+                            b["gpu_out_since"] = time.time()
+                            save()
+                            log.warning("%s %s: job %s waits because every node of %s is out of service; "
+                                        "moving it to the CPU nodes in %d min if they stay out", cyc, s, b["job"],
+                                        part, rs.cpu_backup_after_s // 60)
+                        if time.time() - b["gpu_out_since"] >= rs.cpu_backup_after_s:
+                            used = rem.coreh()
+                            if used >= rs.month_cap_coreh:
+                                if not cap_logged:
+                                    log.error("%s: CPU backup not used: %.0f core-h this month (cap %g); "
+                                              "waiting for the GPU nodes", cyc, used, rs.month_cap_coreh)
+                                    cap_logged = True
+                            else:
+                                rem.sh(f"scancel {b['job']}")
+                                old = b["job"]
+                                book[s] = {"job": submit(rem, domain, cyc, s, prepared[s], backend="cpu"),
+                                           "tries": b["tries"], "backend": "cpu",
+                                           "submitted_utc": datetime.now(UTC).strftime(Z)}
+                                save()
+                                log.warning("%s %s: GPU nodes still out of service: GPU job %s cancelled, "
+                                            "scenario moved to the CPU nodes as job %s (%.0f core-h used this month)",
+                                            cyc, s, old, book[s]["job"], used)
+                                waiting.append(f"{s} moved to CPU")
+                                continue
+                    elif b.pop("gpu_out_since", None) is not None:
+                        save()
+                        log.info("%s %s: GPU nodes back; job %s stays on the GPU", cyc, s, b["job"])
+                    where = " on CPU" if b.get("backend") == "cpu" else ""
+                    waiting.append(f"{s} {st.lower()}{where}")
                     continue
                 tries = b["tries"] if b else 0
                 if tries >= rs.max_submissions:
@@ -230,8 +322,9 @@ def run_jobs(rem: Remote, domain, cyc: str, prepared: dict[str, dict], jobs_file
                     if gpuh >= rs.month_cap_gpuh:
                         raise RuntimeError(f"flood runs not submitted: {gpuh:.1f} GPU-h used this month "
                                            f"(cap {rs.month_cap_gpuh:g})")
-                book[s] = {"job": submit(rem, domain, cyc, s, prepared[s]), "tries": tries + 1,
-                           "submitted_utc": datetime.now(UTC).strftime(Z)}
+                backend = b.get("backend", "gpu") if b else "gpu"
+                book[s] = {"job": submit(rem, domain, cyc, s, prepared[s], backend=backend), "tries": tries + 1,
+                           "backend": backend, "submitted_utc": datetime.now(UTC).strftime(Z)}
                 save()
                 waiting.append(f"{s} submitted")
             if on_progress:
@@ -239,6 +332,8 @@ def run_jobs(rem: Remote, domain, cyc: str, prepared: dict[str, dict], jobs_file
             if not waiting:
                 with contextlib.suppress(Exception):
                     log.info("%s flood runs ended; GPU use this month %.1f of %g GPU-h", cyc, rem.state()[1], rs.month_cap_gpuh)
+                    if any(v.get("backend") == "cpu" for v in book.values()):
+                        log.info("%s CPU backup use this month %.0f of %g core-h", cyc, rem.coreh(), rs.month_cap_coreh)
                 return [s for s in scenarios if s in finished]
             log.info("%s flood runs: %s%s", cyc, ", ".join(waiting),
                      f"; done: {', '.join(sorted(finished))}" if finished else "")

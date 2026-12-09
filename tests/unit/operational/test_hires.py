@@ -38,20 +38,29 @@ class _Cluster(hires.Remote):
     def __init__(self, rs, looks):
         super().__init__(rs)
         self.looks, self.n, self.submitted, self.cancelled = looks, 100, [], None
+        self.scripts, self.cancels = [], []
 
     def sh(self, script, inp=None, timeout=180):
         if "sbatch" in script:
             self.n += 1
             self.submitted.append(script.split("-J fc2m_")[1].split()[0])
+            self.scripts.append(script.split()[-1] + " " + script.split(" -A ")[1].split()[0])
             return f"{self.n}\n"
-        if script.startswith("squeue -h -u $USER -A acc -o 'job"):
+        if script.startswith("squeue -h -u $USER -A ") and "'job|" in script:
             look = self.looks.pop(0)
             if isinstance(look, Exception):
                 raise look
             queue, done = look
-            return "".join(f"job {j} {st}\n" for j, st in queue.items()) + "---\n" + "\n".join(done) + "\n"
+            rows = []
+            for j, st in queue.items():
+                st, part, why = (st, "normal-a100-40", "None") if isinstance(st, str) else st
+                rows.append(f"job|{j}|{st}|{part}|{why}\n")
+            return "".join(rows) + "---\n" + "\n".join(done) + "\n"
+        if script.startswith("sinfo -h -p"):
+            return "4\n6\n7\n"                       # 17 nodes in the GPU partition
         if script.startswith("scancel"):
             self.cancelled = script
+            self.cancels.append(script)
         return "0\n"
 
 
@@ -114,3 +123,50 @@ def test_restart_follows_the_saved_jobs_and_gives_up_after_the_limit(tmp_path, m
     rem = _Cluster(_settings(max_submissions=2), looks)
     assert hires.run_jobs(rem, dom, "2026120700", prep, book) == ["p10", "p50"]
     assert rem.submitted == ["p90"] and prep["p10"]["modset"]["SIM_DATETIME_START"] == "2026-12-06 00:00:00"
+
+
+OUT = ("PENDING", "normal-a100-40", "ReqNodeNotAvail, UnavailableNodes:gnx[502-504,506,510-513,516,522,525-531]")
+SOME_OUT = ("PENDING", "normal-a100-40", "ReqNodeNotAvail, UnavailableNodes:gnx[502-504]")
+BUSY = ("PENDING", "normal-a100-40", "Resources")
+
+
+def test_hostlist_count():
+    assert hires.hostlist_count("gnx[502-504,506,510-513,516,522,525-531]") == 17
+    assert hires.hostlist_count("gnx501") == 1 and hires.hostlist_count("a[1-2],b7,c[3,5]") == 5
+
+
+def test_cpu_backup_only_when_every_gpu_node_is_out(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    clock = [0.0]
+    monkeypatch.setattr(hires.time, "sleep", lambda s: clock.__setitem__(0, clock[0] + s))
+    monkeypatch.setattr(hires.time, "time", lambda: 1e9 + clock[0])
+    dom = SimpleNamespace(root=tmp_path / "dom", domain_id="d")
+    looks = [
+        ({}, []),                                                     # 101 p10, 102 p50, 103 p90 on GPU
+        ({"101": OUT, "102": BUSY, "103": SOME_OUT}, []),             # p10: all 17 out -> clock starts
+        ({"101": OUT, "102": BUSY, "103": SOME_OUT}, []),             # 5 min: not yet
+        ({"101": OUT, "102": BUSY, "103": SOME_OUT}, []),             # 10 min
+        ({"101": OUT, "102": BUSY, "103": SOME_OUT}, []),             # 15 min: p10 -> CPU job 104
+        ({"104": "RUNNING", "102": "RUNNING", "103": "RUNNING"}, []),
+        ({}, ["p10", "p50", "p90"]),
+    ]
+    rem = _Cluster(_settings(poll_s=300, cpu_backup=True, cpu_account="cacc"), looks)
+    book = tmp_path / "cache" / "jobs.json"
+    assert hires.run_jobs(rem, dom, "2026120700", _prepared(tmp_path, dom.root), book) == ["p10", "p50", "p90"]
+    assert rem.cancels == ["scancel 101"]
+    assert rem.scripts[-1] == "scenario_cpu.sbatch cacc" and rem.scripts[0] == "scenario.sbatch acc"
+    saved = json.loads(book.read_text())
+    assert saved["p10"] == {**saved["p10"], "job": "104", "backend": "cpu", "tries": 1}
+    assert saved["p50"]["backend"] == "gpu" and "gpu_out_since" not in saved["p90"]
+
+
+def test_no_cpu_backup_when_switched_off(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(hires.time, "sleep", lambda s: None)
+    dom = SimpleNamespace(root=tmp_path / "dom", domain_id="d")
+    looks = [({}, [])] + [({"101": OUT, "102": OUT, "103": OUT}, [])] * 3 + [({}, ["p10", "p50", "p90"])]
+    rem = _Cluster(_settings(cpu_backup_after_s=0), looks)
+    hires.run_jobs(rem, dom, "2026120700", _prepared(tmp_path, dom.root), tmp_path / "jobs.json")
+    assert rem.cancels == [] and all(x.startswith("scenario.sbatch") for x in rem.scripts)

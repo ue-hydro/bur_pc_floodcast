@@ -16,7 +16,8 @@ cluster() {   # run a shell line on the cluster; $ROOT, $ACCOUNT and $PREFIX are
   "$PY" - "$TOML" "$1" "${N:-6}" <<'PYEOF'
 import subprocess, sys, tomllib
 c = tomllib.load(open(sys.argv[1], "rb"))["operational"]["hydraulics"]["remote"]
-pre = f"ROOT={c['root']}; ACCOUNT={c['account']}; PREFIX={c.get('job_prefix', 'fc2m_')}; N={int(sys.argv[3])}; "
+cpu = c.get("cpu_account", "") if c.get("cpu_backup") else ""
+pre = f"ROOT={c['root']}; ACCOUNT={c['account']}; CPUACC={cpu}; ACCOUNTS={','.join(a for a in (c['account'], cpu) if a)}; PREFIX={c.get('job_prefix', 'fc2m_')}; N={int(sys.argv[3])}; "
 sys.exit(subprocess.run(list(c["ssh"]) + [pre + sys.argv[2]], stderr=subprocess.DEVNULL, timeout=90).returncode)
 PYEOF
 }
@@ -27,10 +28,12 @@ lines() { grep -E "$KEEP" "$LOG" | grep -v -E "$BARS"; }
 
 jobs() {
   echo "== cluster: our jobs in the queue"
-  cluster 'squeue -h -u $USER -A $ACCOUNT -o "%.9i %.12j %.9T %.9M %R" | grep "$PREFIX" || echo "   none"
+  cluster 'squeue -h -u $USER -A $ACCOUNTS -o "%.9i %.12j %.9T %.9M %.15P %R" | grep "$PREFIX" || echo "   none"
            echo "== cluster: GPU-hours this month"
            sacct -u $USER -A $ACCOUNT -X -n -P -S $(date +%Y-%m-01) -o JobName,ElapsedRaw,AllocTRES | grep "^$PREFIX" |
              awk -F"|" "{b=0; n=split(\$3,a,\",\"); for(i=1;i<=n;i++) if(a[i]~/^billing=/){sub(/billing=/,\"\",a[i]); b=a[i]} s+=b/32*\$2/3600; k++} END{printf \"   %.1f GPU-h in %d jobs\n\", s, k}"
+           [ -n "$CPUACC" ] && sacct -u $USER -A $CPUACC -X -n -P -S $(date +%Y-%m-01) -o JobName,ElapsedRaw,AllocTRES | grep "^$PREFIX" |
+             awk -F"|" "{b=0; n=split(\$3,a,\",\"); for(i=1;i<=n;i++) if(a[i]~/^billing=/){sub(/billing=/,\"\",a[i]); b=a[i]} s+=b*\$2/3600; k++} END{if(k) printf \"   %.0f core-h in %d CPU backup jobs\n\", s, k}"
            echo "== cluster: last finished jobs"
            cd $ROOT && for d in $(ls -dt run_* 2>/dev/null | head -$N); do sed "s/^/   ${d#run_}  /; s/ Successful loading.*| Performance: / | /" $d/summary.txt 2>/dev/null; done' \
     || echo "   the cluster does not answer"
@@ -97,8 +100,8 @@ case "${1:-status}" in
     [ -n "$(loop_pid)" ] && echo "loop started (pid $(loop_pid)); follow it with: fc log" || { echo "the loop did not start; see $LOG"; exit 1; } ;;
   restart) "$0" stop "$2" && "$0" start ;;
   cancel)
-    cluster 'squeue -h -u $USER -A $ACCOUNT -o "%.9i %.12j %.9T %.9M" | grep "$PREFIX"' || { echo "no jobs of ours in the queue"; exit 0; }
+    cluster 'squeue -h -u $USER -A $ACCOUNTS -o "%.9i %.12j %.9T %.9M %.15P" | grep "$PREFIX"' || { echo "no jobs of ours in the queue"; exit 0; }
     read -r -p "cancel these jobs? the running loop will submit them again unless it is stopped [y/N] " a
-    [ "$a" = y ] && cluster 'ids=$(squeue -h -u $USER -A $ACCOUNT -o "%i %j" | awk -v p="$PREFIX" "index(\$2,p)==1{print \$1}"); [ -n "$ids" ] && scancel $ids' && echo cancelled ;;
+    [ "$a" = y ] && cluster 'ids=$(squeue -h -u $USER -A $ACCOUNTS -o "%i %j" | awk -v p="$PREFIX" "index(\$2,p)==1{print \$1}"); [ -n "$ids" ] && scancel $ids' && echo cancelled ;;
   *) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//' ;;
 esac

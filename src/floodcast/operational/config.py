@@ -116,6 +116,15 @@ class RemoteHydraulicsSettings(_Model):
     build_workers: int = Field(default=3, ge=1, le=8)     # scenarios whose products are built at the same time
     month_cap_gpuh: float = Field(default=90.0, gt=0)     # no submission once this month's use passes it
     keep_cycles: int = Field(default=16, ge=1)            # product folders kept on the remote machine
+    # CPU backup, only for when the GPU nodes are out of service: a GPU job still queued after
+    # cpu_backup_after_s because EVERY node of its partition is unavailable (drained, down, in
+    # maintenance) or the partition is down is cancelled and the scenario runs on one whole CPU node
+    # (cpu_script, charged to cpu_account). GPUs that are only busy never trigger it.
+    cpu_backup: bool = False
+    cpu_account: str = ""                                 # Slurm account for the CPU nodes
+    cpu_script: str = "scenario_cpu.sbatch"
+    cpu_backup_after_s: int = Field(default=900, ge=0)
+    month_cap_coreh: float = Field(default=30000.0, gt=0)  # no CPU submission once this month's use passes it
 
 
 class HydraulicsSettings(_Model):
