@@ -652,6 +652,8 @@ uniform float u_anim_time;      // for slowly-drifting cloud shadows
 uniform sampler2D u_hwm;        // per-cell high-water-mark (peak depth across sim)
 uniform float u_h_max;          // metres corresponding to velocity/hwm .b = 1.0
 uniform float u_show_hwm;       // 0..1 fade-in of the HWM stain + line
+uniform float u_zr_m;           // metres per unit of heightmap value (z_max - z_min)
+uniform float u_cell_m;         // grid cell size (m)
 varying vec2 v_uv;
 varying float v_height;
 varying vec3 v_world_pos;
@@ -707,6 +709,18 @@ void main() {
         base = texture2D(u_satellite, v_uv).rgb;
     } else {
         base = texture2D(u_hillshade, v_uv).rgb;
+    }
+    // Steep faces (carved river banks, quay walls, cuttings): the satellite
+    // photo is taken from above, so on a near-vertical face it paints what lies
+    // at its foot, e.g. the dark river, and the bank looks like water climbing
+    // it. Faces steeper than ~40 deg (real slope, in metres) get bank colours.
+    if (u_cell_m > 0.0) {
+        float sx = (hL - hR) * u_zr_m, sz = (hU - hD) * u_zr_m;     // metres over two cells
+        float slope = length(vec2(sx, sz)) / (2.0 * u_cell_m);
+        float steep = smoothstep(0.7, 1.4, slope);
+        float grain = fract(sin(dot(floor(v_uv / u_hm_texel), vec2(12.9898, 78.233))) * 43758.5453);
+        vec3 bank_col = mix(vec3(0.46, 0.41, 0.33), vec3(0.36, 0.33, 0.28), grain);   // earth / stone
+        base = mix(base, bank_col, steep);
     }
 
     // ── Dynamic directional lighting ──
@@ -901,13 +915,20 @@ varying float v_depth;
 varying vec3 v_world_pos;   // world-space position for view direction
 varying vec2 v_flow;         // flow velocity in m/s
 varying float v_speed;       // flow speed magnitude
+varying float v_keep;        // 1: drawn; 0: thin film away from real water (hidden)
+varying float v_flat;        // 1: vertex lifted to the level of the adjacent water
 
 void main() {
     v_uv = a_texcoord;
+    // Read each mesh vertex's OWN model cell: the vertex at column i sits on
+    // texel centre (i + 0.5) / W, not at i / (W - 1). Sampling between texels
+    // averaged a wet and a dry cell at every margin vertex (half the depth), so
+    // the water surface dipped in a saw-tooth along the banks.
+    vec2 tc = (a_texcoord / u_texel_size - a_texcoord + 0.5) * u_texel_size;
 
     // Sample water depth from B channel of velocity texture
-    vec4 v0 = texture2D(u_velocity, a_texcoord);
-    vec4 v1 = texture2D(u_velocity_next, a_texcoord);
+    vec4 v0 = texture2D(u_velocity, tc);
+    vec4 v1 = texture2D(u_velocity_next, tc);
     float d0 = v0.b * u_h_max;
     float d1 = v1.b * u_h_max;
     float wet0 = step(0.5, v0.a);
@@ -924,7 +945,7 @@ void main() {
     v_speed = length(v_flow);
 
     // Sample precise terrain height from heightmap (16-bit decode)
-    vec4 hm = texture2D(u_heightmap, a_texcoord);
+    vec4 hm = texture2D(u_heightmap, tc);
     float z_norm = hm.r + hm.g / 256.0;
     float valid = step(0.5, hm.b);
 
@@ -947,15 +968,30 @@ void main() {
     // water quad stays flat across the building boundary instead of
     // climbing the cliff. Costs 4 extra texture fetches per water
     // vertex; water pass isn't a bottleneck.
-    float wall_ws = -1.0e6;
-    if (depth < 1e-4) {
+    // Margins: a cell with less than FILM of water (the film the model
+    // leaves on a sloping bank as the tide drops) is drawn as if dry, so
+    // the river surface stays LEVEL out to the bank and the bank cuts the
+    // waterline, instead of thin water climbing the slope cell by cell.
+    const float FILM = 0.05;               // metres
+    // A cell that is wet in one hourly frame and dry in the other (the edge
+    // moving with the tide) must not blend its depth towards zero: its
+    // surface would sink between the level river cells beside it (saw-tooth
+    // at the margin). It takes the level of the steady water next to it.
+    bool edge_moving = abs(wet0 - wet1) > 0.5;
+    // Next to the river, water is never drawn higher than the river beside it:
+    // on a steep carved bank the model can hold a cell's water well above the
+    // channel next to it while the edge wets and dries, which reads as water
+    // climbing the bank. river_ws = lowest surface of the steady, deep (>= 0.5 m)
+    // neighbours; wall_ws = lowest surface of the steady (>= FILM) ones.
+    float wall_ws = 1.0e6, river_ws = 1.0e6;
+    {
         // Scan all 8 neighbours (N,S,E,W + diagonals). The diagonal case
         // matters: for a wet cell surrounded by dry building cells, the
         // diagonally-opposite mesh vertex has NO wet 4-neighbour but IS
         // a diagonal neighbour of the wet cell — without the diagonal
         // scan that vertex would stay at building-top elevation and the
         // mesh triangle wet→edge→diagonal would still climb the wall.
-        for (int i = 0; i < 8; i++) {
+        for (int i = 0; i < 8; i++) {   // 8 neighbours (diagonals matter at building corners)
             vec2 o = vec2(0.0);
             if (i == 0) o = vec2( u_texel_size.x,             0.0);
             if (i == 1) o = vec2(-u_texel_size.x,             0.0);
@@ -965,29 +1001,39 @@ void main() {
             if (i == 5) o = vec2( u_texel_size.x, -u_texel_size.y);
             if (i == 6) o = vec2(-u_texel_size.x,  u_texel_size.y);
             if (i == 7) o = vec2(-u_texel_size.x, -u_texel_size.y);
-            vec4 nv0 = texture2D(u_velocity,      a_texcoord + o);
-            vec4 nv1 = texture2D(u_velocity_next, a_texcoord + o);
-            float nw = mix(step(0.5, nv0.a), step(0.5, nv1.a), u_time_frac);
+            vec4 nv0 = texture2D(u_velocity,      tc + o);
+            vec4 nv1 = texture2D(u_velocity_next, tc + o);
+            float nw = step(0.5, nv0.a) * step(0.5, nv1.a);   // wet in both frames
             if (nw > 0.0) {
-                vec4 nhm = texture2D(u_heightmap, a_texcoord + o);
+                vec4 nhm = texture2D(u_heightmap, tc + o);
                 float n_znorm = nhm.r + nhm.g / 256.0;
                 float n_valid = step(0.5, nhm.b);
                 float nd = mix(nv0.b, nv1.b, u_time_frac) * u_h_max;
                 float n_ws = n_znorm * u_exaggeration * n_valid
                            + nd / u_z_range * u_exaggeration;
-                wall_ws = max(wall_ws, n_ws);
+                if (nd >= FILM) wall_ws = min(wall_ws, n_ws);
+                if (nd >= 0.5)  river_ws = min(river_ws, n_ws);
             }
         }
     }
 
     vec3 pos = a_position;
-    if (wall_ws > -1.0e5) {
-        // We're a dry vertex next to at least one wet neighbour — flatten
-        // the water surface to the wet neighbour's, plus a small bump so
-        // the water is visibly above the terrain rather than z-fighting.
-        pos.y = wall_ws + bump + min(0.002, 0.03 * m2w);
+    v_keep = 1.0;
+    v_flat = 0.0;
+    float own_ws = terrain_y + water_offset;
+    if ((depth < FILM || edge_moving) && wall_ws < 1.0e5) {
+        // A dry (or film, or moving-edge) vertex next to real water: carry that
+        // water's level across; where the bank rises above it, the terrain hides it.
+        pos.y = wall_ws + min(0.002, 0.03 * m2w);
+        v_depth = FILM;
+        v_flat = 1.0;
+    } else if (depth >= FILM && !edge_moving && river_ws < 1.0e5 && own_ws > river_ws + 0.10 * m2w) {
+        // Wet bank cell standing above the river beside it: draw it at the river level
+        pos.y = river_ws + bump;
+        v_flat = 1.0;
     } else {
         pos.y = terrain_y + water_offset + bump;
+        if (depth < FILM || edge_moving) v_keep = 0.0;   // film / moving edge away from steady water: not drawn
     }
     v_world_pos = pos;
 
@@ -1004,6 +1050,8 @@ varying float v_depth;
 varying vec3 v_world_pos;
 varying vec2 v_flow;
 varying float v_speed;
+varying float v_keep;
+varying float v_flat;
 
 uniform float u_h_max;
 uniform float u_anim_time;
@@ -1103,12 +1151,15 @@ vec3 getSkyColor(vec3 ray) {
 }
 
 void main() {
+    if (v_keep < 0.5) discard;
     if (v_depth < 0.001) discard;
     // The wet edge at the resolution of the model grid, not of the (coarser) mesh: a mesh triangle
-    // that spans wet and dry cells is drawn only over the cells that hold water.
+    // that spans wet and dry cells is drawn only over the cells that hold water (a dry spot
+    // either lies above the level sheet, so the bank hides it, or below it, where no water
+    // must be drawn).
     vec4 f0 = texture2D(u_velocity, v_uv);
     vec4 f1 = texture2D(u_velocity_next, v_uv);
-    float f_depth = mix(f0.b * step(0.5, f0.a), f1.b * step(0.5, f1.a), u_time_frac) * u_h_max;
+    float f_depth = max(f0.b * step(0.5, f0.a), f1.b * step(0.5, f1.a)) * u_h_max;
     if (f_depth < 0.001) discard;
 
     // ── 0. Kill sub-mm water fragments — cures the "vertical wedge"
@@ -3996,6 +4047,8 @@ class FloodViewer3D {
         gl.bindTexture(gl.TEXTURE_2D, this.hwmTex || this.heightmapTex);
         gl.uniform1i(gl.getUniformLocation(tp, 'u_hwm'), 5);
         gl.uniform1f(gl.getUniformLocation(tp, 'u_h_max'), m.h_max || 5.0);
+        gl.uniform1f(gl.getUniformLocation(tp, 'u_zr_m'), m.z_max - m.z_min);
+        gl.uniform1f(gl.getUniformLocation(tp, 'u_cell_m'), m.cellsize || 0.0);
         gl.uniform1f(gl.getUniformLocation(tp, 'u_show_hwm'),
             (this.showHwm !== undefined ? this.showHwm : 1.0)
             * (this.hwmTex ? 1.0 : 0.0));
