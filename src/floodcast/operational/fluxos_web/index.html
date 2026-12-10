@@ -3444,19 +3444,20 @@ class FloodViewer3D {
         const e = cam.getEye(), sv = this._groundSaved || {};
         cam.ground = null;
         cam.fov = sv.fov || 45 * Math.PI / 180;
-        if (sv.exag) {
+        if (sv.exag && Math.abs(sv.exag - this.exaggeration) > 1e-9) {
             this.exaggeration = sv.exag;
             const sl = document.getElementById('sl-exag'), vl = document.getElementById('v-exag');
             if (sl) sl.value = Math.round(this.exaggeration * 1000);
             if (vl) vl.textContent = this.exaggeration.toFixed(3) + 'x';
             this.rebuildTerrainMesh();
         }
+        // Straight back up over the same spot, looking the same way (set, not
+        // animated: a host page may cancel camera animations).
         const y = this.sampleTerrainAtWorld(e[0], e[2]);
+        cam._anim = null;
         cam.target = [e[0], (y === null ? 0 : y), e[2]];
-        cam.distance = 0.02;
-        cam.phi = 0.3;
-        cam.animateTo({ theta: cam.theta, phi: 0.55, distance: 0.35,
-                        target: [e[0], (y === null ? 0 : y), e[2]] }, 900);
+        cam.phi = 0.55;
+        cam.distance = 0.35;
         this._groundUI(false);
     }
 
@@ -4536,7 +4537,11 @@ Object.assign(FloodViewer3D.prototype, {
 
         // Project the label anchors; flooded streets win when labels collide
         const W = this.canvas.clientWidth, H = this.canvas.clientHeight;
-        const lift = 16 * this.exaggeration / (m.z_max - m.z_min);
+        // At eye level a label sits 3 m above its street (not 16 m) and is
+        // hidden when a building or the terrain stands between it and the eye.
+        const eyeLevel = !!this.camera.ground;
+        if (eyeLevel) this._labelSightlines();
+        const lift = (eyeLevel ? 3 : 16) * this.exaggeration / (m.z_max - m.z_min);
         const placed = [];
         const order = this._cityLabelled.slice().sort((a, b) =>
             (b._state ? 1 : 0) - (a._state ? 1 : 0) || (a.kind === 'stream') - (b.kind === 'stream'));
@@ -4545,7 +4550,7 @@ Object.assign(FloodViewer3D.prototype, {
             const p = this.cityWorld(st.anchor[0], st.anchor[1]);
             const x = p[0], y = p[1] + lift, z = p[2];
             const cw = mvp[3] * x + mvp[7] * y + mvp[11] * z + mvp[15];
-            let show = cw > 0.02;
+            let show = eyeLevel ? (cw > 0 && !st._blocked) : cw > 0.02;
             let sx = 0, sy = 0;
             if (show) {
                 sx = ((mvp[0] * x + mvp[4] * y + mvp[8] * z + mvp[12]) / cw * 0.5 + 0.5) * W;
@@ -4568,6 +4573,93 @@ Object.assign(FloodViewer3D.prototype, {
             }
             const vis = show ? '' : 'hidden';
             if (el.style.visibility !== vis) el.style.visibility = vis;
+        }
+    },
+});
+
+// Eye-level sight lines for the street labels. A label is blocked when a
+// building footprint crosses the line from the eye to the label higher than
+// the line at that point, or the terrain rises above it, or it is farther
+// than 2 km. Recomputed at most 4 times a second and only when the eye moved.
+Object.assign(FloodViewer3D.prototype, {
+    _labelSightlines() {
+        const g = this.camera.ground, city = this.city, m = this.meta;
+        if (!g || !city) return;
+        const now = performance.now();
+        const key = g.x.toFixed(6) + ',' + g.z.toFixed(6) + ',' + this._cityFrame;
+        if (this._sightKey === key || now - (this._sightT || 0) < 250) return;
+        this._sightKey = key; this._sightT = now;
+        const zr = m.z_max - m.z_min, mU = m.width * m.cellsize, mV = m.height * m.cellsize;
+        const asp = this.terrainAspect || 1;
+        const groundM = (u, v) => {           // terrain height in metres at (u, v)
+            const s = sampleHeight(this.heightData, m.width, m.height,
+                Math.max(0, Math.min(1, u)), Math.max(0, Math.min(1, v)));
+            return s.valid ? m.z_min + s.z * zr : m.z_min;
+        };
+        // Buildings once: footprint, bounding box and roof height (m), in a 50 m grid
+        if (!this._sightIdx) {
+            const cell = 50, nx = Math.ceil(mU / cell), idx = new Map();
+            const blds = city.buildings.filter(b => b.ring && b.ring.length >= 3).map(b => {
+                let u0 = 1, u1 = 0, v0 = 1, v1 = 0, base = Infinity;
+                for (const [u, v] of b.ring) {
+                    u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v);
+                    base = Math.min(base, groundM(u, v));
+                }
+                return { ring: b.ring, u0, u1, v0, v1, top: base + (b.height_m || city.default_height_m) };
+            });
+            blds.forEach((b, i) => {
+                for (let cx = Math.floor(b.u0 * mU / cell); cx <= Math.floor(b.u1 * mU / cell); cx++)
+                    for (let cy = Math.floor(b.v0 * mV / cell); cy <= Math.floor(b.v1 * mV / cell); cy++) {
+                        const k = cy * nx + cx;
+                        if (!idx.has(k)) idx.set(k, []);
+                        idx.get(k).push(i);
+                    }
+            });
+            this._sightIdx = { blds, idx, cell, nx };
+        }
+        const { blds, idx, cell, nx } = this._sightIdx;
+        const eu = g.x / asp + 0.5, ev = g.z + 0.5;
+        const e = this.camera.getEye();
+        const eyeM = m.z_min + e[1] / this.exaggeration * zr;   // eye height in metres
+        const cross = (a, b, c, d) => {        // segments ab and cd intersect: parameter t on ab, else -1
+            const r0 = b[0] - a[0], r1 = b[1] - a[1], s0 = d[0] - c[0], s1 = d[1] - c[1];
+            const den = r0 * s1 - r1 * s0;
+            if (Math.abs(den) < 1e-15) return -1;
+            const t = ((c[0] - a[0]) * s1 - (c[1] - a[1]) * s0) / den;
+            const w = ((c[0] - a[0]) * r1 - (c[1] - a[1]) * r0) / den;
+            return t > 0.001 && t < 0.999 && w >= 0 && w <= 1 ? t : -1;
+        };
+        for (const st of this._cityLabelled) {
+            const [lu, lv] = st.anchor;
+            const du = (lu - eu) * mU, dv = (lv - ev) * mV, dist = Math.hypot(du, dv);
+            if (dist > 2000) { st._blocked = true; continue; }
+            const labM = groundM(lu, lv) + 3;
+            const lineM = t => eyeM + (labM - eyeM) * t;
+            let blocked = false;
+            // terrain in the way
+            const n = Math.max(4, Math.min(60, Math.ceil(dist / 10)));
+            for (let i = 1; i < n && !blocked; i++) {
+                const t = i / n;
+                if (groundM(eu + (lu - eu) * t, ev + (lv - ev) * t) > lineM(t) + 0.3) blocked = true;
+            }
+            // buildings in the way: walk the 50 m cells along the line
+            const seen = new Set(), A = [eu, ev], B = [lu, lv];
+            const steps = Math.max(1, Math.ceil(dist / (cell / 2)));
+            for (let i = 0; i <= steps && !blocked; i++) {
+                const t = i / steps;
+                const k = Math.floor((ev + (lv - ev) * t) * mV / cell) * nx + Math.floor((eu + (lu - eu) * t) * mU / cell);
+                for (const bi of idx.get(k) || []) {
+                    if (seen.has(bi)) continue;
+                    seen.add(bi);
+                    const b = blds[bi], r = b.ring;
+                    for (let j = 0, q = r.length - 1; j < r.length; q = j++) {
+                        const tc = cross(A, B, r[q], r[j]);
+                        if (tc >= 0 && b.top > lineM(tc)) { blocked = true; break; }
+                    }
+                    if (blocked) break;
+                }
+            }
+            st._blocked = blocked;
         }
     },
 });
