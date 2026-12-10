@@ -2018,7 +2018,7 @@ class OrbitCamera {
         // Per-key pan state — updated by the global key handler in the
         // init IIFE; consumed by updateKeyPan() each frame.
         this._keyPan = { fwd:false, back:false, left:false, right:false,
-                         up:false, down:false, shift:false };
+                         arrowL:false, arrowR:false, up:false, down:false, shift:false };
         this._anim = null;
         // Eye-level ("street view") mode, set by viewer.enterGround(): the eye
         // stands on the ground and theta / phi only say where it looks.
@@ -2031,6 +2031,37 @@ class OrbitCamera {
         const ct = Math.cos(this.theta), st = Math.sin(this.theta);
         const cp = Math.cos(this.phi), sp = Math.sin(this.phi);
         return [-cp * st, -sp, -cp * ct];
+    }
+
+    // Eye-level mode: walk like a person (Street-View style). ↑/↓ or W/S walk
+    // 3 m/s (Shift 10 m/s), ←/→ turn 70°/s, A/D step sideways; a click on the
+    // ground glides there (see viewer.walkTo). Buildings stop you; the eye
+    // follows the terrain (getEye).
+    walk(dt) {
+        const g = this.ground, k = this._keyPan;
+        if (!g || !g.landed) return;
+        this.theta += ((k.arrowL ? 1 : 0) - (k.arrowR ? 1 : 0)) * 1.22 * dt;
+        const st = Math.sin(this.theta), ct = Math.cos(this.theta);
+        const f = (k.fwd ? 1 : 0) - (k.back ? 1 : 0);
+        const r = (k.right ? 1 : 0) - (k.left ? 1 : 0);
+        let dx = 0, dz = 0;
+        if (f || r) {
+            const v = (k.shift ? 10.0 : 3.0) * g.m2w * dt;
+            dx = (-st * f + ct * r) * v;
+            dz = (-ct * f - st * r) * v;
+            g.goal = null;                       // keys take over from a click-walk
+        } else if (g.goal) {
+            const ex = g.goal[0] - g.x, ez = g.goal[1] - g.z, d = Math.hypot(ex, ez);
+            const v = 12.0 * g.m2w * dt;         // glide at 12 m/s
+            if (d <= v) { dx = ex; dz = ez; g.goal = null; }
+            else { dx = ex / d * v; dz = ez / d * v; }
+        }
+        if (!dx && !dz) return;
+        // Do not walk into a building: try the step, then slide along each axis
+        if (!g.blocked(g.x + dx, g.z + dz)) { g.x += dx; g.z += dz; }
+        else if (!g.blocked(g.x + dx, g.z)) { g.x += dx; g.goal = null; }
+        else if (!g.blocked(g.x, g.z + dz)) { g.z += dz; g.goal = null; }
+        else g.goal = null;
     }
 
     // Eye-level mode: turn the head. Dragging grabs the scene, so dragging
@@ -2083,27 +2114,17 @@ class OrbitCamera {
     updateKeyPan(dt) {
         const k = this._keyPan;
         if (!k) return;
-        const anyKey = k.fwd || k.back || k.left || k.right || k.up || k.down;
+        if (this.ground) { this.walk(dt); return; }
+        const anyKey = k.fwd || k.back || k.left || k.right || k.arrowL || k.arrowR || k.up || k.down;
         if (!anyKey) return;
         const st = Math.sin(this.theta), ct = Math.cos(this.theta);
-        if (this.ground) {
-            // Walk: 1.4 m/s, Shift = 6 m/s (running / cycling); the eye
-            // follows the ground (see getEye).
-            const g = this.ground;
-            const v = (k.shift ? 6.0 : 1.4) * g.m2w * dt;
-            const f = (k.fwd ? 1 : 0) - (k.back ? 1 : 0);
-            const r = (k.right ? 1 : 0) - (k.left ? 1 : 0);
-            g.x += (-st * f + ct * r) * v;
-            g.z += (-ct * f - st * r) * v;
-            return;
-        }
         // Speed scales with distance so panning FEELS the same at any zoom.
         // The Shift key gives a 3× turbo. 0.6 world-units/s baseline.
         const speed = this.distance * (k.shift ? 1.8 : 0.6) * dt;
         // Forward (into the scene, XZ only) = −(sin θ, 0, cos θ)
         // Right (of view, XZ)                = (cos θ, 0, −sin θ)
         const fwd = (k.fwd ? 1 : 0) - (k.back ? 1 : 0);
-        const rgt = (k.right ? 1 : 0) - (k.left ? 1 : 0);
+        const rgt = (k.right || k.arrowR ? 1 : 0) - (k.left || k.arrowL ? 1 : 0);
         this.target[0] += (-st * fwd + ct * rgt) * speed;
         this.target[2] += (-ct * fwd - st * rgt) * speed;
         // Vertical (Q down / E up)
@@ -2114,8 +2135,15 @@ class OrbitCamera {
         if (this.ground) {
             const g = this.ground;
             const e = g.eyeAt(g.x, g.z);
-            const t = Math.min(1, (performance.now() - g.t0) / 1100);
-            if (t >= 1) return e;
+            const now = performance.now();
+            const t = Math.min(1, (now - g.t0) / 1100);
+            if (t >= 1) {
+                // follow the terrain smoothly (a step of a few metres takes ~0.2 s)
+                const dtE = Math.min(0.1, (now - (g.tE || now)) / 1000);
+                g.tE = now;
+                g.yS = g.yS === undefined ? e[1] : g.yS + (e[1] - g.yS) * Math.min(1, dtE * 10);
+                return [e[0], g.yS, e[2]];
+            }
             const s = t * t * (3 - 2 * t);            // smoothstep swoop down from the old view
             return [g.from[0] + (e[0] - g.from[0]) * s,
                     g.from[1] + (e[1] - g.from[1]) * s,
@@ -3410,6 +3438,14 @@ class FloodViewer3D {
     enterGround(wx, wz) {
         const m = this.meta, cam = this.camera;
         const spanM = m.height * m.cellsize;              // metres in one world unit (worldZ spans the grid)
+        // Dropped on a roof: stand on the nearest open ground instead (rings every 1 m, up to 40 m)
+        if (this.insideBuilding(wx, wz)) {
+            search: for (let r = 1; r <= 40; r++)
+                for (let a = 0; a < 24; a++) {
+                    const x = wx + Math.cos(a * Math.PI / 12) * r / spanM, z = wz + Math.sin(a * Math.PI / 12) * r / spanM;
+                    if (!this.insideBuilding(x, z)) { wx = x; wz = z; break search; }
+                }
+        }
         const from = cam.getEye();
         if (!cam.ground) {
             this._groundSaved = { exag: this.exaggeration, fov: cam.fov, theta: cam.theta };
@@ -3426,6 +3462,8 @@ class FloodViewer3D {
             x: wx, z: wz, m2w: 1 / spanM, eyeM: 1.7,
             near: 0.25 / spanM, far: 2.5,
             t0: performance.now(), from, fromPhi: cam.phi, toPhi: 0.02, landed: false,
+            goal: null,
+            blocked(x, z) { return viewer.insideBuilding(x, z) && !viewer.insideBuilding(this.x, this.z); },
             eyeAt(x, z) {
                 const g = viewer.sampleTerrainAtWorld(x, z);
                 const y = g === null ? 0 : g;
@@ -3461,6 +3499,34 @@ class FloodViewer3D {
         this._groundUI(false);
     }
 
+    // Is a world point inside a building footprint (city layer)?
+    insideBuilding(wx, wz) {
+        if (!this.city || !this.showCity) return false;
+        const ix = this._buildingIndex(); if (!ix) return false;
+        const m = this.meta, mU = m.width * m.cellsize, mV = m.height * m.cellsize;
+        const u = wx / (this.terrainAspect || 1) + 0.5, v = wz + 0.5;
+        const k = Math.floor(v * mV / ix.cell) * ix.nx + Math.floor(u * mU / ix.cell);
+        for (const bi of ix.idx.get(k) || []) {
+            const b = ix.blds[bi];
+            if (u < b.u0 || u > b.u1 || v < b.v0 || v > b.v1) continue;
+            const r = b.ring; let c = false;
+            for (let i = 0, j = r.length - 1; i < r.length; j = i++)
+                if ((r[i][1] > v) !== (r[j][1] > v)
+                    && u < (r[j][0] - r[i][0]) * (v - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) c = !c;
+            if (c) return true;
+        }
+        return false;
+    }
+
+    // Click on the ground at eye level: walk there (up to 300 m, stopping 1 m short).
+    walkTo(wx, wz) {
+        const g = this.camera.ground; if (!g) return;
+        const dx = wx - g.x, dz = wz - g.z, d = Math.hypot(dx, dz) / g.m2w;
+        if (d < 1.5) return;
+        const go = Math.min(d - 1, 300) / d;
+        g.goal = [g.x + dx * go, g.z + dz * go];
+    }
+
     // Highest water depth (m) of the frames loaded so far at a world point.
     maxDepthAtWorld(wx, wz) {
         if (!this.hwmData || !this.terrainMesh || !this.meta) return 0;
@@ -3482,14 +3548,38 @@ class FloodViewer3D {
                 + 'font:13px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;'
                 + 'border:1px solid rgba(60,90,140,0.45);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);'
                 + 'max-width:calc(100vw - 32px);';
-            bar.innerHTML = '<span>&#128694; <b>Eye level</b> (1.7 m) · drag to look around · '
-                + '<b>W A S D</b> to walk (Shift = faster) · scroll to zoom</span>'
+            bar.innerHTML = '<span>&#128694; <b>Eye level</b> (1.7 m) · click the ground to walk there · '
+                + '<b>&uarr; &darr;</b> walk · <b>&larr; &rarr;</b> turn · drag to look · Shift = faster</span>'
                 + '<button class="btn" id="ground-exit">&#11014; Back to the overview</button>';
             document.body.appendChild(bar);
             bar.querySelector('#ground-exit').addEventListener('click', () => this.leaveGround());
+            // On-screen pad (phones, or without a keyboard): hold to walk / turn
+            const pad = document.createElement('div');
+            pad.id = 'ground-pad';
+            pad.style.cssText = 'position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:22;'
+                + 'display:grid;grid-template-columns:repeat(3,52px);grid-template-rows:repeat(2,52px);gap:6px;'
+                + 'touch-action:none;user-select:none;-webkit-user-select:none;';
+            const keys = this.camera._keyPan;
+            [['&#9650;', 'fwd', '2', '1'], ['&#9664;', 'arrowL', '1', '2'], ['&#9660;', 'back', '2', '2'],
+             ['&#9654;', 'arrowR', '3', '2']].forEach(([txt, flag, col, row]) => {
+                const b = document.createElement('button');
+                b.className = 'btn'; b.innerHTML = txt;
+                b.title = { fwd: 'Walk forward', back: 'Walk back', arrowL: 'Turn left', arrowR: 'Turn right' }[flag];
+                b.style.cssText = 'grid-column:' + col + ';grid-row:' + row + ';font-size:20px;padding:0;'
+                    + 'background:rgba(5,8,20,0.78);border-radius:10px;';
+                const on = ev => { keys[flag] = true; ev.preventDefault(); try { b.setPointerCapture(ev.pointerId); } catch (x) {} };
+                const off = () => { keys[flag] = false; };
+                b.addEventListener('pointerdown', on);
+                ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(t => b.addEventListener(t, off));
+                pad.appendChild(b);
+            });
+            document.body.appendChild(pad);
         }
         bar.hidden = !on;
         bar.style.display = on ? 'flex' : 'none';
+        const pad = document.getElementById('ground-pad');
+        if (pad) pad.style.display = on ? 'grid' : 'none';
+        if (!on) { const k = this.camera._keyPan; k.fwd = k.back = k.arrowL = k.arrowR = false; }
     }
 
     // ─── Fly-path spline evaluator ─────────────────────────────────
@@ -4596,7 +4686,23 @@ Object.assign(FloodViewer3D.prototype, {
                 Math.max(0, Math.min(1, u)), Math.max(0, Math.min(1, v)));
             return s.valid ? m.z_min + s.z * zr : m.z_min;
         };
-        // Buildings once: footprint, bounding box and roof height (m), in a 50 m grid
+        const { blds, idx, cell, nx } = this._buildingIndex();
+        const eu = g.x / asp + 0.5, ev = g.z + 0.5;
+        const e = this.camera.getEye();
+        const eyeM = m.z_min + e[1] / this.exaggeration * zr;   // eye height in metres
+        this._sightlinesFor(blds, idx, cell, nx, eu, ev, eyeM, groundM, mU, mV);
+    },
+
+    // Buildings once: footprint, bounding box and roof height (m), in a 50 m grid
+    _buildingIndex() {
+        const city = this.city, m = this.meta;
+        if (!city) return null;
+        const zr = m.z_max - m.z_min, mU = m.width * m.cellsize, mV = m.height * m.cellsize;
+        const groundM = (u, v) => {
+            const s = sampleHeight(this.heightData, m.width, m.height,
+                Math.max(0, Math.min(1, u)), Math.max(0, Math.min(1, v)));
+            return s.valid ? m.z_min + s.z * zr : m.z_min;
+        };
         if (!this._sightIdx) {
             const cell = 50, nx = Math.ceil(mU / cell), idx = new Map();
             const blds = city.buildings.filter(b => b.ring && b.ring.length >= 3).map(b => {
@@ -4617,10 +4723,10 @@ Object.assign(FloodViewer3D.prototype, {
             });
             this._sightIdx = { blds, idx, cell, nx };
         }
-        const { blds, idx, cell, nx } = this._sightIdx;
-        const eu = g.x / asp + 0.5, ev = g.z + 0.5;
-        const e = this.camera.getEye();
-        const eyeM = m.z_min + e[1] / this.exaggeration * zr;   // eye height in metres
+        return this._sightIdx;
+    },
+
+    _sightlinesFor(blds, idx, cell, nx, eu, ev, eyeM, groundM, mU, mV) {
         const cross = (a, b, c, d) => {        // segments ab and cd intersect: parameter t on ab, else -1
             const r0 = b[0] - a[0], r1 = b[1] - a[1], s0 = d[0] - c[0], s1 = d[1] - c[1];
             const den = r0 * s1 - r1 * s0;
@@ -5139,6 +5245,15 @@ function showError(stage, detail) {
     // ─── Click-to-drop handler (fly-path uses the "+ Capture" button
     //     instead — so accidental clicks while composing a view don't
     //     drop stray waypoints).
+    // Eye level: a click (not a drag) on the ground walks there, like Street View.
+    let downXY = null;
+    canvas.addEventListener('pointerdown', e => { downXY = [e.clientX, e.clientY]; });
+    canvas.addEventListener('click', (e) => {
+        if (viewer._clickDropArmed || !viewer.camera.ground || !downXY) return;
+        if (Math.hypot(e.clientX - downXY[0], e.clientY - downXY[1]) > 5) return;
+        const hit = viewer.raycastTerrain(e.clientX, e.clientY);
+        if (hit) viewer.walkTo(hit[0], hit[2]);
+    });
     canvas.addEventListener('click', (e) => {
         if (!viewer._clickDropArmed) return;
         const hit = viewer.raycastTerrain(e.clientX, e.clientY);
@@ -5428,8 +5543,10 @@ function showError(stage, detail) {
         switch (code) {
             case 'KeyW': case 'ArrowUp':    k.fwd   = down; break;
             case 'KeyS': case 'ArrowDown':  k.back  = down; break;
-            case 'KeyA': case 'ArrowLeft':  k.left  = down; break;
-            case 'KeyD': case 'ArrowRight': k.right = down; break;
+            case 'KeyA':                    k.left  = down; break;
+            case 'KeyD':                    k.right = down; break;
+            case 'ArrowLeft':               k.arrowL = down; break;   // eye level: turn; overview: pan
+            case 'ArrowRight':              k.arrowR = down; break;
             case 'KeyE': case 'PageUp':     k.up    = down; break;
             case 'KeyQ': case 'PageDown':   k.down  = down; break;
             case 'ShiftLeft': case 'ShiftRight': k.shift = down; break;
