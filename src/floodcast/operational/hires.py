@@ -276,36 +276,44 @@ def run_jobs(rem: Remote, domain, cyc: str, prepared: dict[str, dict], jobs_file
                 b = book.get(s)
                 if b and str(b["job"]) in queue:
                     st, part, why = queue[str(b["job"])]
-                    if (rs.cpu_backup and rs.cpu_account and b.get("backend", "gpu") == "gpu" and st == "PENDING"
-                            and nodes_out(rem, part, why, sizes)):
-                        if "gpu_out_since" not in b:
-                            b["gpu_out_since"] = time.time()
-                            save()
-                            log.warning("%s %s: job %s waits because every node of %s is out of service; "
-                                        "moving it to the CPU nodes in %d min if they stay out", cyc, s, b["job"],
-                                        part, rs.cpu_backup_after_s // 60)
-                        if time.time() - b["gpu_out_since"] >= rs.cpu_backup_after_s:
-                            used = rem.coreh()
-                            if used >= rs.month_cap_coreh:
-                                if not cap_logged:
-                                    log.error("%s: CPU backup not used: %.0f core-h this month (cap %g); "
-                                              "waiting for the GPU nodes", cyc, used, rs.month_cap_coreh)
-                                    cap_logged = True
-                            else:
-                                rem.sh(f"scancel {b['job']}")
-                                old = b["job"]
-                                book[s] = {"job": submit(rem, domain, cyc, s, prepared[s], backend="cpu"),
-                                           "tries": b["tries"], "backend": "cpu",
-                                           "submitted_utc": datetime.now(UTC).strftime(Z)}
-                                save()
-                                log.warning("%s %s: GPU nodes still out of service: GPU job %s cancelled, "
-                                            "scenario moved to the CPU nodes as job %s (%.0f core-h used this month)",
-                                            cyc, s, old, book[s]["job"], used)
-                                waiting.append(f"{s} moved to CPU")
-                                continue
-                    elif b.pop("gpu_out_since", None) is not None:
+                    gpu_wait = rs.cpu_backup and rs.cpu_account and b.get("backend", "gpu") == "gpu" and st == "PENDING"
+                    out = gpu_wait and nodes_out(rem, part, why, sizes)
+                    if out and "gpu_out_since" not in b:
+                        b["gpu_out_since"] = time.time()
+                        save()
+                        log.warning("%s %s: job %s waits because every node of %s is out of service; "
+                                    "moving it to the CPU nodes in %d min if they stay out", cyc, s, b["job"],
+                                    part, rs.cpu_backup_after_s // 60)
+                    elif not out and b.pop("gpu_out_since", None) is not None:
                         save()
                         log.info("%s %s: GPU nodes back; job %s stays on the GPU", cyc, s, b["job"])
+                    queued_s = 0.0
+                    if gpu_wait and b.get("submitted_utc"):
+                        queued_s = time.time() - datetime.strptime(b["submitted_utc"], Z).replace(tzinfo=UTC).timestamp()
+                    why_cpu = None
+                    if out and time.time() - b["gpu_out_since"] >= rs.cpu_backup_after_s:
+                        why_cpu = "GPU nodes still out of service"
+                    elif gpu_wait and rs.cpu_backup_queued_s and queued_s >= rs.cpu_backup_queued_s:
+                        why_cpu = f"GPU job still queued after {queued_s / 60:.0f} min ({why})"
+                    if why_cpu:
+                        used = rem.coreh()
+                        if used >= rs.month_cap_coreh:
+                            if not cap_logged:
+                                log.error("%s: CPU backup not used: %.0f core-h this month (cap %g); "
+                                          "waiting for the GPU", cyc, used, rs.month_cap_coreh)
+                                cap_logged = True
+                        else:
+                            rem.sh(f"scancel {b['job']}")
+                            old = b["job"]
+                            book[s] = {"job": submit(rem, domain, cyc, s, prepared[s], backend="cpu"),
+                                       "tries": b["tries"], "backend": "cpu",
+                                       "submitted_utc": datetime.now(UTC).strftime(Z)}
+                            save()
+                            log.warning("%s %s: %s: GPU job %s cancelled, scenario moved to the CPU nodes "
+                                        "as job %s (%.0f core-h used this month)", cyc, s, why_cpu, old,
+                                        book[s]["job"], used)
+                            waiting.append(f"{s} moved to CPU")
+                            continue
                     where = " on CPU" if b.get("backend") == "cpu" else ""
                     waiting.append(f"{s} {st.lower()}{where}")
                     continue

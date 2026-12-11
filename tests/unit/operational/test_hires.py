@@ -170,3 +170,37 @@ def test_no_cpu_backup_when_switched_off(tmp_path, monkeypatch):
     rem = _Cluster(_settings(cpu_backup_after_s=0), looks)
     hires.run_jobs(rem, dom, "2026120700", _prepared(tmp_path, dom.root), tmp_path / "jobs.json")
     assert rem.cancels == [] and all(x.startswith("scenario.sbatch") for x in rem.scripts)
+
+
+def test_gpu_job_queued_over_an_hour_moves_to_cpu(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    import time as _t
+
+    t0, clock = _t.time(), [0.0]
+    monkeypatch.setattr(hires.time, "sleep", lambda s: clock.__setitem__(0, clock[0] + s))
+    monkeypatch.setattr(hires.time, "time", lambda: t0 + clock[0])
+    dom = SimpleNamespace(root=tmp_path / "dom", domain_id="d")
+    looks = [({}, [])]                                                       # 101-103 submitted on GPU
+    looks += [({"101": BUSY, "102": BUSY, "103": "RUNNING"}, [])] * 12      # 0..55 min: busy, keep waiting
+    looks += [({"101": BUSY, "102": BUSY, "103": "RUNNING"}, [])]           # 60 min: 101, 102 -> CPU
+    looks += [({"104": "RUNNING", "105": "RUNNING", "103": "RUNNING"}, []), ({}, ["p10", "p50", "p90"])]
+    rem = _Cluster(_settings(poll_s=300, cpu_backup=True, cpu_account="cacc"), looks)
+    book = tmp_path / "jobs.json"
+    assert hires.run_jobs(rem, dom, "2026121106", _prepared(tmp_path, dom.root), book) == ["p10", "p50", "p90"]
+    assert rem.cancels == ["scancel 101", "scancel 102"]                    # the running GPU job (103) stays
+    saved = json.loads(book.read_text())
+    assert saved["p10"]["backend"] == "cpu" and saved["p50"]["backend"] == "cpu" and saved["p90"]["backend"] == "gpu"
+
+
+def test_queue_rule_off_keeps_waiting(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    import time as _t
+
+    t0, clock = _t.time(), [0.0]
+    monkeypatch.setattr(hires.time, "sleep", lambda s: clock.__setitem__(0, clock[0] + s))
+    monkeypatch.setattr(hires.time, "time", lambda: t0 + clock[0])
+    dom = SimpleNamespace(root=tmp_path / "dom", domain_id="d")
+    looks = [({}, [])] + [({"101": BUSY, "102": BUSY, "103": BUSY}, [])] * 20 + [({}, ["p10", "p50", "p90"])]
+    rem = _Cluster(_settings(poll_s=300, cpu_backup=True, cpu_account="cacc", cpu_backup_queued_s=0), looks)
+    hires.run_jobs(rem, dom, "2026121106", _prepared(tmp_path, dom.root), tmp_path / "jobs.json")
+    assert rem.cancels == []
