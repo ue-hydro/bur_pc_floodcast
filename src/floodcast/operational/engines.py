@@ -160,7 +160,11 @@ class SummaMizuEngine:
         h = self.config.hydrology
         if not getattr(h, "reservoirs", False) or getattr(h, "dam_release_lps_km2", 0.0) <= 0:
             return {}
-        return dam_release_by_seg(self.domain.mizuroute_dir, h.dam_release_lps_km2)
+        # read once: the ensemble members call this from parallel threads, and netCDF/HDF5 reads from
+        # several threads at once corrupt each other (KeyError 'segId', or a silent crash of the loop)
+        if getattr(self, "_dam_release_cache", None) is None:
+            self._dam_release_cache = dam_release_by_seg(self.domain.mizuroute_dir, h.dam_release_lps_km2)
+        return self._dam_release_cache
 
     def read_outlet_discharge(self, summa_out: Path) -> tuple[np.ndarray, np.ndarray]:
         """Outlet ``Q_reach`` (m3/s): returns (interval-start times datetime64[s], values)."""
@@ -442,7 +446,7 @@ def dam_release_by_seg(mizuroute_dir: Path, lps_km2: float) -> dict[int, float]:
     import netCDF4 as nc
 
     lakes = json.loads((Path(mizuroute_dir) / "reservoirs.json").read_text())["lakes"]
-    with nc.Dataset(Path(mizuroute_dir) / "topology.nc") as ds:
+    with fz.NC_LOCK, nc.Dataset(Path(mizuroute_dir) / "topology.nc") as ds:
         down = dict(zip(np.asarray(ds.variables["segId"][:]).astype(int).tolist(),
                         np.asarray(ds.variables["downSegId"][:]).astype(int).tolist()))
     out: dict[int, float] = {}
