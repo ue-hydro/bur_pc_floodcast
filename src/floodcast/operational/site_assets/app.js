@@ -435,9 +435,23 @@
       var wrap = b.closest(".webglwrap"), d = document;
       var fsEl = d.fullscreenElement || d.webkitFullscreenElement;
       if (fsEl) { (d.exitFullscreen || d.webkitExitFullscreen).call(d); return; }
-      var req = wrap.requestFullscreen || wrap.webkitRequestFullscreen;
-      if (req) req.call(wrap);
+      if (wrap.classList.contains("wg-fs")) { wgFallback(wrap, false); return; }
+      var req = wrap.requestFullscreen || wrap.webkitRequestFullscreen, pr = null;
+      try { pr = req ? req.call(wrap) : null; } catch (e) { pr = null; req = null; }
+      if (!req) wgFallback(wrap, true);   // no element full screen (iPhone): fill the window instead
+      else if (pr && pr.catch) pr.catch(function () { wgFallback(wrap, true); });
     });
+  });
+
+  // full window instead of full screen (no element full screen, or the browser refused it); Esc leaves
+  function wgFallback(wrap, on) {
+    wrap.classList.toggle("wg-fs", on);
+    document.documentElement.classList.toggle("wg-fs-on", on);
+    document.dispatchEvent(new Event("fc-wgfs"));
+  }
+  document.addEventListener("keydown", function (ev) {
+    var w = document.querySelector(".webglwrap.wg-fs");
+    if (w && ev.key === "Escape") wgFallback(w, false);
   });
 
   // ---- vertical exaggeration slider on the 3-D viewer: 0 = none (real proportions), e = (1 + e) x real
@@ -466,6 +480,12 @@
     if (!d || d.type !== "fluxos-state" || !d.active) return;
     Array.prototype.forEach.call(document.querySelectorAll(".webglwrap iframe"), function (fr) {
       if (fr.contentWindow !== ev.source) return;
+      if ("ground" in d.active) {
+        var gw = fr.closest(".webglwrap"), was = gw.classList.contains("wg-ground");
+        gw.classList.toggle("wg-ground", !!d.active.ground);
+        var side = gw.querySelector(".fs-side");   // phones: fold the rain/flow panel when you drop in, the walking pad needs the room
+        if (d.active.ground && !was && side && window.innerWidth < 700 && !side.classList.contains("folded")) side.querySelector(".fs-fold").click();
+      }
       Array.prototype.forEach.call(fr.closest(".webglwrap").querySelectorAll(".vc-px"), function (b) {
         var id = b.getAttribute("data-id");
         if (id in d.active) b.setAttribute("aria-pressed", d.active[id] ? "true" : "false");
@@ -539,6 +559,167 @@
       });
     }
   }
+
+  // ---- 3-D view in full screen: a panel on the right with the forecast rain and flow (press and
+  // drag on either chart = move the shared clock), the Lower / Median / Upper switch and pause.
+  // The view is unlocked while in full screen (mouse and keys move the camera / walk at eye level).
+  (function () {
+    var rainSvg = document.querySelector("svg.rainstrip[data-cursor]");
+    var flowSvg = document.querySelector(".animhyd:not(.rainhead):not(.tidehead) svg.chart[data-cursor]");
+    if (!rainSvg && !flowSvg) return;
+    var TXT = {
+      pause: { pt: "Pausa", en: "Pause", es: "Pausa" }, play: { pt: "Continuar", en: "Play", es: "Continuar" },
+      hint: { pt: "Arraste nos gráficos para mudar a hora", en: "Drag on the charts to change the time", es: "Arrastre en los gráficos para cambiar la hora" },
+      hide: { pt: "Esconder painel", en: "Hide panel", es: "Ocultar panel" }, show: { pt: "Chuva e caudal", en: "Rain & flow", es: "Lluvia y caudal" }
+    };
+    function L(k) { var l = root.getAttribute("data-lang") || "pt"; return TXT[k][l] || TXT[k].pt; }
+    var SC = { central: "ce", lower: "lo", upper: "up" };
+    var COL = { lo: "#7fb2e5", ce: "#ffd54a", up: "#ff7a6b" };
+    var simWin = null;
+    try {
+      var fj = JSON.parse(document.querySelector("#anim-card .anim-forcing").textContent);
+      if (fj && fj.start && fj.inflow && fj.inflow.length) simWin = [Date.parse(fj.start), Date.parse(fj.start) + fj.inflow[fj.inflow.length - 1].t_s * 1000];
+    } catch (e) {}
+    function headOf(svg) {   // the strip's own title (keeps its language spans)
+      var h = svg && svg.closest(".animhyd") && svg.closest(".animhyd").querySelector(".animhyd-head strong");
+      return h ? h.innerHTML : "";
+    }
+    function inset(svg, kind) {
+      var d; try { d = JSON.parse(svg.getAttribute("data-cursor")); } catch (e) { return null; }
+      var box = document.createElement("div"); box.className = "fs-inset";
+      box.innerHTML = '<div class="fs-h"><b>' + headOf(svg) + '</b><span class="fs-v"></span></div><canvas></canvas>';
+      var cv = box.querySelector("canvas"), vEl = box.querySelector(".fs-v");
+      var t = d.t.map(function (s) { return s * 1000; }), n = t.length;
+      var step = n > 1 ? t[1] - t[0] : 3600e3;
+      var ta = kind === "rain" ? t[0] - step : t[0], tb = t[n - 1];   // rain values are hourly totals ending at t
+      var ser = {}; (d.s || []).forEach(function (sr) { ser[sr.c] = sr; });
+      var unit = (d.s && d.s[0] && d.s[0].u) || "", vmax = 0;
+      Object.keys(ser).forEach(function (k) { ser[k].v.forEach(function (v) { if (v != null && v > vmax) vmax = v; }); });
+      vmax = vmax > 0 ? vmax * 1.1 : 1;
+      var P = { l: 34, r: 8, t: 6, b: 18 };
+      function geom() {
+        var w = cv.clientWidth, h = cv.clientHeight, dpr = window.devicePixelRatio || 1;
+        if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+        return { w: w, h: h, dpr: dpr, x0: P.l, x1: w - P.r, y0: P.t, y1: h - P.b };
+      }
+      function X(g, e) { return g.x0 + (g.x1 - g.x0) * (e - ta) / ((tb - ta) || 1); }
+      function Y(g, v) { return g.y1 - (g.y1 - g.y0) * v / vmax; }
+      function fmt(v) { return v == null ? "–" : (unit === "mm/h" ? v.toFixed(1) : String(Math.round(v))) + " " + unit; }
+      function valAt(k, e) {
+        var s = ser[k]; if (!s) return null;
+        if (kind === "rain") { for (var i = 0; i < n; i++) if (e > t[i] - step && e <= t[i]) return s.v[i]; return 0; }
+        if (e <= t[0]) return s.v[0];
+        for (var j = 1; j < n; j++) if (e <= t[j]) { var f = (e - t[j - 1]) / ((t[j] - t[j - 1]) || 1); return s.v[j - 1] + f * (s.v[j] - s.v[j - 1]); }
+        return s.v[n - 1];
+      }
+      function draw(epoch) {
+        if (!box.isConnected || !box.offsetParent) return;
+        var g = geom(), c = cv.getContext("2d"), cur = SC[SCN.cur] || "ce", l = root.getAttribute("data-lang") || "pt";
+        c.setTransform(g.dpr, 0, 0, g.dpr, 0, 0); c.clearRect(0, 0, g.w, g.h);
+        c.font = "10px system-ui,sans-serif"; c.textBaseline = "middle";
+        if (kind === "flow" && simWin) {   // period simulated by FLUXOS (water moves only inside it)
+          c.fillStyle = "rgba(120,160,220,.13)";
+          var a = Math.max(g.x0, X(g, simWin[0])), b = Math.min(g.x1, X(g, simWin[1]));
+          if (b > a) c.fillRect(a, g.y0, b - a, g.y1 - g.y0);
+        }
+        // days: a line at each Lisbon midnight, weekday + day under the axis
+        c.strokeStyle = "rgba(255,255,255,.12)"; c.fillStyle = "#9fb0c8"; c.textAlign = "center";
+        for (var e = ta - (ta % 3600e3); e <= tb; e += 3600e3) {
+          var hh; try { hh = +new Date(e).toLocaleString("en-GB", { timeZone: "Europe/Lisbon", hour: "2-digit", hour12: false }); } catch (x) { hh = new Date(e).getUTCHours(); }
+          if (hh % 24 !== 0) continue;
+          var xm = X(g, e); c.beginPath(); c.moveTo(xm, g.y0); c.lineTo(xm, g.y1); c.stroke();
+          var lab; try { lab = new Date(e + 12 * 3600e3).toLocaleDateString(LOCALE[l] || "pt-PT", { timeZone: "Europe/Lisbon", weekday: "short", day: "numeric" }); } catch (x) { lab = ""; }
+          var xl = Math.min(g.x1 - 20, X(g, e + 12 * 3600e3)); if (xl > g.x0 + 10) c.fillText(lab, xl, g.h - 8);
+        }
+        c.textAlign = "right"; c.fillText(String(unit === "mm/h" ? +vmax.toFixed(1) : Math.round(vmax)), g.x0 - 4, g.y0 + 4); c.fillText("0", g.x0 - 4, g.y1);
+        c.strokeStyle = "rgba(255,255,255,.35)"; c.beginPath(); c.moveTo(g.x0, g.y1); c.lineTo(g.x1, g.y1); c.stroke();
+        if (kind === "rain") {   // bars of the chosen scenario; the other two as faint outlines
+          ["lo", "up", "ce"].filter(function (k) { return k !== cur; }).concat([cur]).forEach(function (k) {
+            var s = ser[k]; if (!s) return;
+            var on = k === cur;
+            for (var i = 0; i < n; i++) {
+              var v = s.v[i]; if (!v) continue;
+              var xa = X(g, t[i] - step) + 0.5, xb = X(g, t[i]) - 0.5, y = Y(g, v);
+              if (on) { c.fillStyle = "#5aa9ff"; c.fillRect(xa, y, Math.max(0.8, xb - xa), g.y1 - y); }
+              else { c.strokeStyle = "rgba(255,255,255,.22)"; c.strokeRect(xa, y, Math.max(0.8, xb - xa), g.y1 - y); }
+            }
+          });
+        } else {
+          ["lo", "up", "ce"].forEach(function (k) {
+            var s = ser[k]; if (!s || k === cur) return;
+            c.strokeStyle = "rgba(255,255,255,.28)"; c.lineWidth = 1; line(s);
+          });
+          if (ser[cur]) { c.strokeStyle = COL[cur]; c.lineWidth = 2.2; line(ser[cur]); c.lineWidth = 1; }
+        }
+        function line(s) { c.beginPath(); for (var i = 0; i < n; i++) { var x = X(g, t[i]), y = Y(g, s.v[i] || 0); if (i) c.lineTo(x, y); else c.moveTo(x, y); } c.stroke(); }
+        if (epoch >= ta && epoch <= tb) {   // the time line, with a handle to grab
+          var xc = X(g, epoch);
+          c.strokeStyle = "#fff"; c.lineWidth = 2; c.beginPath(); c.moveTo(xc, g.y0); c.lineTo(xc, g.y1); c.stroke(); c.lineWidth = 1;
+          c.fillStyle = "#fff"; c.beginPath(); c.arc(xc, g.y0 + 4, 4.5, 0, 6.3); c.fill();
+        }
+        vEl.textContent = fmt(valAt(cur, epoch));
+      }
+      var drag = false;
+      function seek(ev) {
+        var g = geom(), r = cv.getBoundingClientRect();
+        var f = Math.max(0, Math.min(1, (ev.clientX - r.left - g.x0) / ((g.x1 - g.x0) || 1)));
+        fcSeek(ta + f * (tb - ta));
+      }
+      cv.addEventListener("pointerdown", function (ev) { drag = true; fcHold(); try { cv.setPointerCapture(ev.pointerId); } catch (e) {} seek(ev); ev.preventDefault(); });
+      cv.addEventListener("pointermove", function (ev) { if (drag) seek(ev); });
+      ["pointerup", "pointercancel", "lostpointercapture"].forEach(function (k) { cv.addEventListener(k, function () { drag = false; }); });
+      FC_FS.push(draw);
+      box._draw = draw;
+      return box;
+    }
+    var built = null, wasLocked = null;
+    function build(wrap) {
+      var p = document.createElement("div"); p.className = "fs-side";
+      var bar = document.createElement("div"); bar.className = "fs-top";
+      var sw = document.querySelector(".scnsw");
+      if (sw) { sw = sw.cloneNode(true); sw.removeAttribute("id"); sw.classList.add("fs-scn"); bar.appendChild(sw); }
+      var play = document.createElement("button"); play.type = "button"; play.className = "fs-play";
+      function playLbl() { play.innerHTML = FC.paused ? '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M7 4.5v15l12.5-7.5z"/></svg>'
+                                                   : '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M6 4h4.5v16H6zM13.5 4H18v16h-4.5z"/></svg>'; play.title = FC.paused ? L("play") : L("pause"); play.setAttribute("aria-label", play.title); }
+      play.addEventListener("click", function () { FC.paused = !FC.paused; playLbl(); });
+      playLbl(); bar.appendChild(play);
+      var fold = document.createElement("button"); fold.type = "button"; fold.className = "fs-fold"; fold.innerHTML = "&#9660;";
+      fold.addEventListener("click", function () { p.classList.toggle("folded"); fold.innerHTML = p.classList.contains("folded") ? "&#9664; " + L("show") : "&#9660;"; fold.title = p.classList.contains("folded") ? "" : L("hide"); });
+      fold.title = L("hide");
+      bar.appendChild(fold);
+      if (window.innerWidth < 700) setTimeout(function () { fold.click(); }, 0);   // phones: start folded
+      p.appendChild(bar);
+      var body = document.createElement("div"); body.className = "fs-body";
+      [[rainSvg, "rain"], [flowSvg, "flow"]].forEach(function (a) { if (a[0]) { var b = inset(a[0], a[1]); if (b) body.appendChild(b); } });
+      var hint = document.createElement("div"); hint.className = "fs-hint"; body.appendChild(hint);
+      p.appendChild(body);
+      ["pointerdown", "wheel", "keydown"].forEach(function (k) { p.addEventListener(k, function (e) { e.stopPropagation(); }); });
+      wrap.appendChild(p);
+      scnSwitch(p, function () { if (FC.epoch != null) FC_FS.forEach(function (f) { f(FC.epoch); }); });
+      return { el: p, hint: hint, playLbl: playLbl, wrap: wrap };
+    }
+    function fsEl() { return document.fullscreenElement || document.webkitFullscreenElement || document.querySelector(".webglwrap.wg-fs"); }
+    function onChange() {
+      var el = fsEl();
+      if (el && el.classList && el.classList.contains("webglwrap")) {
+        if (!built || built.wrap !== el) built = build(el);
+        built.hint.textContent = L("hint"); built.playLbl();
+        wasLocked = el.classList.contains("locked");
+        if (wasLocked) { el.classList.remove("locked"); sendLock(el); var lb = el.querySelector(".viewlock"); if (lb) lb.setAttribute("aria-pressed", "false"); }
+        var fr = el.querySelector("iframe");
+        setTimeout(function () { try { fr.contentWindow.focus(); } catch (e) {} if (FC.epoch != null) FC_FS.forEach(function (f) { f(FC.epoch); }); }, 250);
+      } else if (built) {
+        FC.paused = false;
+        var w = built.wrap;
+        if (wasLocked) { w.classList.add("locked"); sendLock(w); var lb2 = w.querySelector(".viewlock"); if (lb2) lb2.setAttribute("aria-pressed", "true"); }
+        wasLocked = null;
+      }
+    }
+    document.addEventListener("fullscreenchange", onChange);
+    document.addEventListener("webkitfullscreenchange", onChange);
+    document.addEventListener("fc-wgfs", onChange);
+    window.addEventListener("resize", function () { if (built && FC.epoch != null) FC_FS.forEach(function (f) { f(FC.epoch); }); });
+  })();
 
   var mapEl = document.getElementById("map");
   var dataEl = document.getElementById("map-data");
@@ -752,7 +933,9 @@
     for (var i = 0; i < FC.subs.length; i++) { try { FC.subs[i].set(FC.epoch); } catch (e) {} }
     cursorAll(FC.epoch);
     clockBadges(FC.epoch);
+    for (var k = 0; k < FC_FS.length; k++) { try { FC_FS[k](FC.epoch); } catch (e) {} }
   }
+  var FC_FS = [];   // full-screen 3-D panel charts (drawn on every clock step while shown)
   // date + time of the shown moment on every map and on the 3-D view (Lisbon time)
   var CB_LAST = null;
   function clockBadges(epoch) {
@@ -775,7 +958,7 @@
   function fcTick(now) {
     var dt = FC.last ? Math.min(250, now - FC.last) : 0; FC.last = now;
     var span = FC.t1 - FC.t0;
-    if (span > 0 && !document.hidden && !FC.hold) {   // held = a time bar/chart is being dragged
+    if (span > 0 && !document.hidden && !FC.hold && !FC.paused) {   // held = a time bar/chart is being dragged; paused = full-screen pause button
       FC.epoch += dt * FC.speed / FC.LOOP_MS * span;
       if (FC.epoch > FC.t1) FC.epoch = FC.t0;
       fcApply();

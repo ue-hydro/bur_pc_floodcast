@@ -18,15 +18,20 @@
   // View lock (page button "Vista bloqueada"): while locked, mouse/touch/keys on the 3-D canvas do not
   // move the camera (the page scrolls instead), but the viewer's own controls panel keeps working.
   var LOCKED = false;   // unlocked by default; the page's lock button can lock the camera
+  // At eye level ("Drop") the lock does not apply: there you look around and walk with the mouse and keys.
+  function locked() {
+    try { if (viewer && (viewer.camera.ground || viewer._clickDropArmed)) return false; } catch (e) {}
+    return LOCKED;
+  }
   ["mousedown", "wheel", "touchstart", "touchmove", "dblclick", "contextmenu"].forEach(function (ev) {
     window.addEventListener(ev, function (e) {
-      if (LOCKED && e.target && e.target.tagName === "CANVAS") e.stopImmediatePropagation();
+      if (locked() && e.target && e.target.tagName === "CANVAS") e.stopImmediatePropagation();
     }, { capture: true, passive: true });
   });
   ["keydown", "keyup"].forEach(function (ev) {
     window.addEventListener(ev, function (e) {
       var tag = (e.target && e.target.tagName) || "";
-      if (LOCKED && tag !== "INPUT" && tag !== "SELECT" && tag !== "TEXTAREA") e.stopImmediatePropagation();
+      if (locked() && tag !== "INPUT" && tag !== "SELECT" && tag !== "TEXTAREA") e.stopImmediatePropagation();
     }, { capture: true });
   });
   window.addEventListener("message", function (ev) {
@@ -108,6 +113,7 @@
     if (!CTRL) return;
     var active = {};
     PROXY.forEach(function (id) { var b = document.getElementById(id); if (b) active[id] = b.classList.contains("active"); });
+    try { active.ground = !!viewer.camera.ground; } catch (e) {}   // the page hides its map-navigation hint at eye level
     try { CTRL.postMessage({ type: "fluxos-state", active: active }, "*"); } catch (e) {}
   }
   function proxyControls() {
@@ -247,6 +253,7 @@
     });
     function step(now) {
       var dt = last ? Math.min(100, now - last) : 0; last = now;
+      if (on && viewer.camera.ground) on = false;   // never turn the head of someone standing at eye level
       if (on && !LOCKED) { try { viewer.camera._anim = null; viewer.camera.theta += dt * 0.00006; } catch (e) {} }   // ~1 turn / 105 s
       requestAnimationFrame(step);
     }
@@ -396,6 +403,42 @@
     })();
   }
 
+  // Eye-level ("Drop") bar and walking pad in the page language.
+  function groundLocal() {
+    var orig = viewer._groundUI;
+    if (typeof orig !== "function") return;
+    function apply() {
+      var bar = document.getElementById("ground-bar");
+      if (bar) {
+        var sp = bar.querySelector("span"), ex = document.getElementById("ground-exit");
+        if (sp) sp.innerHTML = txt(
+          "&#128694; <b>Ao nível dos olhos</b> (1,7 m) · clique no chão para ir até lá, duplo clique para saltar · <b>&uarr; &darr;</b> andar · <b>&larr; &rarr;</b> rodar · arraste para olhar · Shift = correr",
+          "&#128694; <b>Eye level</b> (1.7 m) · click the ground to go there, double-click to jump · <b>&uarr; &darr;</b> walk · <b>&larr; &rarr;</b> turn · drag to look · Shift = run",
+          "&#128694; <b>A la altura de los ojos</b> (1,7 m) · pulse el suelo para ir allí, doble clic para saltar · <b>&uarr; &darr;</b> andar · <b>&larr; &rarr;</b> girar · arrastre para mirar · Shift = correr");
+        if (ex) ex.innerHTML = "&#11014; " + txt("Voltar à vista geral", "Back to the overview", "Volver a la vista general");
+      }
+      var pad = document.getElementById("ground-pad");
+      if (pad) {
+        var tt = [txt("Andar para a frente", "Walk forward", "Andar hacia delante"), txt("Rodar para a esquerda", "Turn left", "Girar a la izquierda"),
+                  txt("Andar para trás", "Walk back", "Andar hacia atrás"), txt("Rodar para a direita", "Turn right", "Girar a la derecha")];
+        Array.prototype.forEach.call(pad.querySelectorAll("button"), function (b, i) { if (tt[i]) b.title = tt[i]; });
+      }
+    }
+    // the bar sits at the bottom left: the top of the view belongs to the page's controls and panels
+    var gst = document.createElement("style");
+    gst.textContent = "#ground-bar{top:auto!important;bottom:14px!important;left:14px!important;transform:none!important;"
+      + "justify-content:flex-start!important;max-width:min(520px,calc(100vw - 260px))!important}"
+      + "@media (max-width:700px){#ground-bar{bottom:140px!important;left:10px!important;max-width:calc(100vw - 170px)!important;font-size:11px!important}}";
+    (document.head || document.documentElement).appendChild(gst);
+    viewer._groundUI = function (on) {
+      orig.call(this, on);
+      apply();
+      if (on) { try { window.focus(); } catch (e) {} }   // the arrow keys walk straight away
+      sendState();
+    };
+    relabel.push(apply);
+  }
+
   // The page sets #lang=… after the (lazy) iframe has loaded and on every language switch: follow it.
   var relabel = [];
   window.addEventListener("hashchange", function () {
@@ -421,6 +464,7 @@
     trimControls();
     realClock();
     if (typeof viewer.updateCityUI === "function") cityLocal();
+    groundLocal();
     if (CTRL) followPageClock();
     sunClock();
     rainToggle();

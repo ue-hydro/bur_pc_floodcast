@@ -2085,9 +2085,9 @@ class OrbitCamera {
     }
 
     // Eye-level mode: walk like a person (Street-View style). ↑/↓ or W/S walk
-    // 3 m/s (Shift 10 m/s), ←/→ turn 70°/s, A/D step sideways; a click on the
-    // ground glides there (see viewer.walkTo). Buildings stop you; the eye
-    // follows the terrain (getEye).
+    // 4 m/s (Shift runs 20 m/s), ←/→ turn 70°/s, A/D step sideways; a click on
+    // the ground glides there (see viewer.walkTo), fast over long distances and
+    // easing in at the end. Buildings stop you; the eye follows the terrain.
     walk(dt) {
         const g = this.ground, k = this._keyPan;
         if (!g || !g.landed) return;
@@ -2097,13 +2097,15 @@ class OrbitCamera {
         const r = (k.right ? 1 : 0) - (k.left ? 1 : 0);
         let dx = 0, dz = 0;
         if (f || r) {
-            const v = (k.shift ? 10.0 : 3.0) * g.m2w * dt;
+            const v = (k.shift ? 20.0 : 4.0) * g.m2w * dt;
             dx = (-st * f + ct * r) * v;
             dz = (-ct * f - st * r) * v;
             g.goal = null;                       // keys take over from a click-walk
         } else if (g.goal) {
             const ex = g.goal[0] - g.x, ez = g.goal[1] - g.z, d = Math.hypot(ex, ez);
-            const v = 12.0 * g.m2w * dt;         // glide at 12 m/s
+            // glide: covers what is left in ~0.8 s (at least 8 m/s), so a far
+            // click crosses town quickly and the last metres ease in
+            const v = Math.max(8.0 * g.m2w, d / 0.8) * dt;
             if (d <= v) { dx = ex; dz = ez; g.goal = null; }
             else { dx = ex / d * v; dz = ez / d * v; }
         }
@@ -3569,13 +3571,20 @@ class FloodViewer3D {
         return false;
     }
 
-    // Click on the ground at eye level: walk there (up to 300 m, stopping 1 m short).
+    // Click on the ground at eye level: walk there (up to 3 km, stopping 1 m short).
     walkTo(wx, wz) {
         const g = this.camera.ground; if (!g) return;
         const dx = wx - g.x, dz = wz - g.z, d = Math.hypot(dx, dz) / g.m2w;
         if (d < 1.5) return;
-        const go = Math.min(d - 1, 300) / d;
+        const go = Math.min(d - 1, 3000) / d;
         g.goal = [g.x + dx * go, g.z + dz * go];
+    }
+
+    // Double-click at eye level: jump straight to that point (still looking the same way).
+    jumpTo(wx, wz) {
+        const g = this.camera.ground; if (!g) return;
+        if (this.insideBuilding(wx, wz)) return;   // no landing on roofs
+        g.x = wx; g.z = wz; g.goal = null;
     }
 
     // Highest water depth (m) of the frames loaded so far at a world point.
@@ -3599,8 +3608,8 @@ class FloodViewer3D {
                 + 'font:13px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;'
                 + 'border:1px solid rgba(60,90,140,0.45);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);'
                 + 'max-width:calc(100vw - 32px);';
-            bar.innerHTML = '<span>&#128694; <b>Eye level</b> (1.7 m) · click the ground to walk there · '
-                + '<b>&uarr; &darr;</b> walk · <b>&larr; &rarr;</b> turn · drag to look · Shift = faster</span>'
+            bar.innerHTML = '<span>&#128694; <b>Eye level</b> (1.7 m) · click the ground to go there, '
+                + 'double-click to jump · <b>&uarr; &darr;</b> walk · <b>&larr; &rarr;</b> turn · drag to look · Shift = run</span>'
                 + '<button class="btn" id="ground-exit">&#11014; Back to the overview</button>';
             document.body.appendChild(bar);
             bar.querySelector('#ground-exit').addEventListener('click', () => this.leaveGround());
@@ -5306,6 +5315,12 @@ function showError(stage, detail) {
         if (Math.hypot(e.clientX - downXY[0], e.clientY - downXY[1]) > 5) return;
         const hit = viewer.raycastTerrain(e.clientX, e.clientY);
         if (hit) viewer.walkTo(hit[0], hit[2]);
+    });
+    canvas.addEventListener('dblclick', (e) => {
+        if (!viewer.camera.ground) return;
+        const hit = viewer.raycastTerrain(e.clientX, e.clientY);
+        if (hit) viewer.jumpTo(hit[0], hit[2]);
+        e.preventDefault();
     });
     canvas.addEventListener('click', (e) => {
         if (!viewer._clickDropArmed) return;
