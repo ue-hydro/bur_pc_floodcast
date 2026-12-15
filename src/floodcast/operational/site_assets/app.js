@@ -483,7 +483,7 @@
       if ("ground" in d.active) {
         var gw = fr.closest(".webglwrap"), was = gw.classList.contains("wg-ground");
         gw.classList.toggle("wg-ground", !!d.active.ground);
-        var side = gw.querySelector(".fs-side");   // phones: fold the rain/flow panel when you drop in, the walking pad needs the room
+        var side = gw.querySelector(".fs-side");   // phones: fold the rain/flow/tide panel when you drop in, the walking pad needs the room
         if (d.active.ground && !was && side && window.innerWidth < 700 && !side.classList.contains("folded")) side.querySelector(".fs-fold").click();
       }
       Array.prototype.forEach.call(fr.closest(".webglwrap").querySelectorAll(".vc-px"), function (b) {
@@ -560,21 +560,24 @@
     }
   }
 
-  // ---- 3-D view in full screen: a panel on the right with the forecast rain and flow (press and
-  // drag on either chart = move the shared clock), the Lower / Median / Upper switch and pause.
+  // ---- 3-D view in full screen: a panel on the right with the forecast rain, flow and sea level at
+  // the Sado mouth (press and drag on any chart = move the shared clock; the three share one time
+  // axis), the Lower / Median / Upper switch and pause.
   // The view is unlocked while in full screen (mouse and keys move the camera / walk at eye level).
   (function () {
     var rainSvg = document.querySelector("svg.rainstrip[data-cursor]");
     var flowSvg = document.querySelector(".animhyd:not(.rainhead):not(.tidehead) svg.chart[data-cursor]");
-    if (!rainSvg && !flowSvg) return;
+    var tideSvg = document.querySelector("svg.tidestrip[data-cursor]");   // sea level at the Sado mouth (tide + surge)
+    if (!rainSvg && !flowSvg && !tideSvg) return;
     var TXT = {
       pause: { pt: "Pausa", en: "Pause", es: "Pausa" }, play: { pt: "Continuar", en: "Play", es: "Continuar" },
       hint: { pt: "Arraste nos gráficos para mudar a hora", en: "Drag on the charts to change the time", es: "Arrastre en los gráficos para cambiar la hora" },
-      hide: { pt: "Esconder painel", en: "Hide panel", es: "Ocultar panel" }, show: { pt: "Chuva e caudal", en: "Rain & flow", es: "Lluvia y caudal" }
+      hide: { pt: "Esconder painel", en: "Hide panel", es: "Ocultar panel" }, show: { pt: "Chuva, caudal e maré", en: "Rain, flow & tide", es: "Lluvia, caudal y marea" }
     };
     function L(k) { var l = root.getAttribute("data-lang") || "pt"; return TXT[k][l] || TXT[k].pt; }
     var SC = { central: "ce", lower: "lo", upper: "up" };
-    var COL = { lo: "#7fb2e5", ce: "#ffd54a", up: "#ff7a6b" };
+    var COL = { lo: "#7fb2e5", ce: "#ffd54a", up: "#ff7a6b", tide: "#3fd0bd" };
+    var WIN = { a: Infinity, b: -Infinity };   // one time axis for all the charts (the time lines line up)
     var simWin = null;
     try {
       var fj = JSON.parse(document.querySelector("#anim-card .anim-forcing").textContent);
@@ -591,30 +594,48 @@
       var cv = box.querySelector("canvas"), vEl = box.querySelector(".fs-v");
       var t = d.t.map(function (s) { return s * 1000; }), n = t.length;
       var step = n > 1 ? t[1] - t[0] : 3600e3;
-      var ta = kind === "rain" ? t[0] - step : t[0], tb = t[n - 1];   // rain values are hourly totals ending at t
+      WIN.a = Math.min(WIN.a, kind === "rain" ? t[0] - step : t[0]);   // rain values are hourly totals ending at t
+      WIN.b = Math.max(WIN.b, t[n - 1]);
       var ser = {}; (d.s || []).forEach(function (sr) { ser[sr.c] = sr; });
-      var unit = (d.s && d.s[0] && d.s[0].u) || "", vmax = 0;
-      Object.keys(ser).forEach(function (k) { ser[k].v.forEach(function (v) { if (v != null && v > vmax) vmax = v; }); });
+      var unit = (d.s && d.s[0] && d.s[0].u) || "", vmax = 0, vmin = 0;
+      Object.keys(ser).forEach(function (k) { ser[k].v.forEach(function (v) { if (v != null && v > vmax) vmax = v; if (v != null && v < vmin) vmin = v; }); });
       vmax = vmax > 0 ? vmax * 1.1 : 1;
+      var hw = [];   // sea level: range as on the page strip (at least -1..+1 m) and the high tides it marks
+      if (kind === "tide") {
+        vmin = Math.min(vmin, -1); vmax = Math.max(vmax / 1.1, 1);
+        Array.prototype.forEach.call(svg.querySelectorAll("circle.hw"), function (cEl) {
+          var cx = +cEl.getAttribute("cx");
+          for (var i = 0; i < n; i++) if (Math.abs(d.x[i] - cx) < 0.15 && ser.tide && ser.tide.v[i] != null) { hw.push([t[i], ser.tide.v[i]]); break; }
+        });
+      }
       var P = { l: 34, r: 8, t: 6, b: 18 };
       function geom() {
         var w = cv.clientWidth, h = cv.clientHeight, dpr = window.devicePixelRatio || 1;
         if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
         return { w: w, h: h, dpr: dpr, x0: P.l, x1: w - P.r, y0: P.t, y1: h - P.b };
       }
-      function X(g, e) { return g.x0 + (g.x1 - g.x0) * (e - ta) / ((tb - ta) || 1); }
-      function Y(g, v) { return g.y1 - (g.y1 - g.y0) * v / vmax; }
-      function fmt(v) { return v == null ? "–" : (unit === "mm/h" ? v.toFixed(1) : String(Math.round(v))) + " " + unit; }
+      function X(g, e) { return g.x0 + (g.x1 - g.x0) * (e - WIN.a) / ((WIN.b - WIN.a) || 1); }
+      function Y(g, v) { return g.y1 - (g.y1 - g.y0) * (v - vmin) / ((vmax - vmin) || 1); }
+      function fmt(v) {
+        if (v == null) return "–";
+        if (kind === "tide") return (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(2) + " " + unit;
+        return (unit === "mm/h" ? v.toFixed(1) : String(Math.round(v))) + " " + unit;
+      }
       function valAt(k, e) {
         var s = ser[k]; if (!s) return null;
         if (kind === "rain") { for (var i = 0; i < n; i++) if (e > t[i] - step && e <= t[i]) return s.v[i]; return 0; }
+        if (kind === "tide" && (e < t[0] || e > t[n - 1])) return null;   // no sea level outside its own window
         if (e <= t[0]) return s.v[0];
-        for (var j = 1; j < n; j++) if (e <= t[j]) { var f = (e - t[j - 1]) / ((t[j] - t[j - 1]) || 1); return s.v[j - 1] + f * (s.v[j] - s.v[j - 1]); }
+        for (var j = 1; j < n; j++) if (e <= t[j]) {
+          if (s.v[j - 1] == null || s.v[j] == null) return s.v[e - t[j - 1] < t[j] - e ? j - 1 : j];
+          var f = (e - t[j - 1]) / ((t[j] - t[j - 1]) || 1); return s.v[j - 1] + f * (s.v[j] - s.v[j - 1]);
+        }
         return s.v[n - 1];
       }
       function draw(epoch) {
         if (!box.isConnected || !box.offsetParent) return;
-        var g = geom(), c = cv.getContext("2d"), cur = SC[SCN.cur] || "ce", l = root.getAttribute("data-lang") || "pt";
+        var g = geom(), c = cv.getContext("2d"), cur = kind === "tide" ? "tide" : (SC[SCN.cur] || "ce"), l = root.getAttribute("data-lang") || "pt";
+        var ta = WIN.a, tb = WIN.b;
         c.setTransform(g.dpr, 0, 0, g.dpr, 0, 0); c.clearRect(0, 0, g.w, g.h);
         c.font = "10px system-ui,sans-serif"; c.textBaseline = "middle";
         if (kind === "flow" && simWin) {   // period simulated by FLUXOS (water moves only inside it)
@@ -631,9 +652,22 @@
           var lab; try { lab = new Date(e + 12 * 3600e3).toLocaleDateString(LOCALE[l] || "pt-PT", { timeZone: "Europe/Lisbon", weekday: "short", day: "numeric" }); } catch (x) { lab = ""; }
           var xl = Math.min(g.x1 - 20, X(g, e + 12 * 3600e3)); if (xl > g.x0 + 10) c.fillText(lab, xl, g.h - 8);
         }
-        c.textAlign = "right"; c.fillText(String(unit === "mm/h" ? +vmax.toFixed(1) : Math.round(vmax)), g.x0 - 4, g.y0 + 4); c.fillText("0", g.x0 - 4, g.y1);
+        c.textAlign = "right";
+        if (kind === "tide") {   // top and bottom of the range, and the mean sea level (0) as a dashed line
+          var sg = function (v) { return (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(1); };
+          c.fillText(sg(vmax), g.x0 - 4, g.y0 + 4); c.fillText(sg(vmin), g.x0 - 4, g.y1 - 2); c.fillText("0", g.x0 - 4, Y(g, 0));
+          c.strokeStyle = "rgba(255,255,255,.3)"; c.setLineDash([3, 3]); c.beginPath(); c.moveTo(g.x0, Y(g, 0)); c.lineTo(g.x1, Y(g, 0)); c.stroke(); c.setLineDash([]);
+        } else { c.fillText(String(unit === "mm/h" ? +vmax.toFixed(1) : Math.round(vmax)), g.x0 - 4, g.y0 + 4); c.fillText("0", g.x0 - 4, g.y1); }
         c.strokeStyle = "rgba(255,255,255,.35)"; c.beginPath(); c.moveTo(g.x0, g.y1); c.lineTo(g.x1, g.y1); c.stroke();
-        if (kind === "rain") {   // bars of the chosen scenario; the other two as faint outlines
+        if (kind === "tide") {   // one series (not a scenario), high tides as dots
+          if (ser.tide) {
+            c.strokeStyle = COL.tide; c.lineWidth = 2; c.beginPath();
+            var pen = false;
+            for (var it = 0; it < n; it++) { var vt = ser.tide.v[it]; if (vt == null) { pen = false; continue; } var xt = X(g, t[it]), yt = Y(g, vt); if (pen) c.lineTo(xt, yt); else c.moveTo(xt, yt); pen = true; }
+            c.stroke(); c.lineWidth = 1;
+            c.fillStyle = COL.tide; hw.forEach(function (p) { c.beginPath(); c.arc(X(g, p[0]), Y(g, p[1]), 3, 0, 6.3); c.fill(); });
+          }
+        } else if (kind === "rain") {   // bars of the chosen scenario; the other two as faint outlines
           ["lo", "up", "ce"].filter(function (k) { return k !== cur; }).concat([cur]).forEach(function (k) {
             var s = ser[k]; if (!s) return;
             var on = k === cur;
@@ -663,7 +697,7 @@
       function seek(ev) {
         var g = geom(), r = cv.getBoundingClientRect();
         var f = Math.max(0, Math.min(1, (ev.clientX - r.left - g.x0) / ((g.x1 - g.x0) || 1)));
-        fcSeek(ta + f * (tb - ta));
+        fcSeek(WIN.a + f * (WIN.b - WIN.a));
       }
       cv.addEventListener("pointerdown", function (ev) { drag = true; fcHold(); try { cv.setPointerCapture(ev.pointerId); } catch (e) {} seek(ev); ev.preventDefault(); });
       cv.addEventListener("pointermove", function (ev) { if (drag) seek(ev); });
@@ -690,7 +724,7 @@
       if (window.innerWidth < 700) setTimeout(function () { fold.click(); }, 0);   // phones: start folded
       p.appendChild(bar);
       var body = document.createElement("div"); body.className = "fs-body";
-      [[rainSvg, "rain"], [flowSvg, "flow"]].forEach(function (a) { if (a[0]) { var b = inset(a[0], a[1]); if (b) body.appendChild(b); } });
+      [[rainSvg, "rain"], [flowSvg, "flow"], [tideSvg, "tide"]].forEach(function (a) { if (a[0]) { var b = inset(a[0], a[1]); if (b) body.appendChild(b); } });
       var hint = document.createElement("div"); hint.className = "fs-hint"; body.appendChild(hint);
       p.appendChild(body);
       ["pointerdown", "wheel", "keydown"].forEach(function (k) { p.addEventListener(k, function (e) { e.stopPropagation(); }); });
