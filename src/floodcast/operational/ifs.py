@@ -57,7 +57,7 @@ def lead_hours(max_lead_h: int, *, first: int = 0) -> list[int]:
 def _client(source: str, resolution: str, *, maximum_retries: int = 3):
     from ecmwf.opendata import Client
 
-    return Client(
+    client = Client(
         source=source,
         model="ifs",
         resol=resolution,
@@ -65,6 +65,26 @@ def _client(source: str, resolution: str, *, maximum_retries: int = 3):
         maximum_retries=maximum_retries,
         retry_after=5,
     )
+    _timed_session(client.session)
+    return client
+
+
+def _timed_session(session) -> None:
+    """ecmwf-opendata reads the .index files and checks for new cycles through its own requests
+    session without a timeout (multiurl's download timeout does not cover these): a connection
+    that stops answering (16 Dec 2026: data.ecmwf.int, 07:42 -> stuck all day) blocks the loop.
+    Give every request of the session the stall timeout unless the caller set one."""
+    if getattr(session, "_fc_timed", False):
+        return
+    orig = session.request
+
+    def request(method, url, **kwargs):
+        if kwargs.get("timeout") is None:
+            kwargs["timeout"] = STALL_TIMEOUT_S
+        return orig(method, url, **kwargs)
+
+    session.request = request
+    session._fc_timed = True
 
 
 def latest_cycle(*, source: str, resolution: str, max_lead_h: int, ensemble: bool) -> datetime:
