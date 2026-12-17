@@ -86,7 +86,7 @@ class Remote:
         rs = self.rs
         if not rs.cpu_account:
             return 0.0
-        out = self.sh(f"sacct -u $USER -A {rs.cpu_account} -X -n -P -S $(date +%Y-%m-01) -o JobName,ElapsedRaw,AllocTRES "
+        out = self.sh(f"sacct -u ${{USER:-$(id -un)}} -A {rs.cpu_account} -X -n -P -S $(date +%Y-%m-01) -o JobName,ElapsedRaw,AllocTRES "
                       f"| grep '^{rs.job_prefix}' ; true")
         total = 0.0
         for ln in out.strip().splitlines():
@@ -105,8 +105,8 @@ class Remote:
     def state(self) -> tuple[int, float]:
         """(jobs of ours queued or running, GPU-hours they used this month)."""
         rs = self.rs
-        out = self.sh(f"squeue -h -u $USER -A {rs.account} -o %j | grep -c '^{rs.job_prefix}' ; "
-                      f"sacct -u $USER -A {rs.account} -X -n -P -S $(date +%Y-%m-01) -o JobName,ElapsedRaw,AllocTRES "
+        out = self.sh(f"squeue -h -u ${{USER:-$(id -un)}} -A {rs.account} -o %j | grep -c '^{rs.job_prefix}' ; "
+                      f"sacct -u ${{USER:-$(id -un)}} -A {rs.account} -X -n -P -S $(date +%Y-%m-01) -o JobName,ElapsedRaw,AllocTRES "
                       f"| grep '^{rs.job_prefix}' ; true")
         lines = out.strip().splitlines()
         queued = int(lines[0]) if lines and lines[0].isdigit() else 0
@@ -173,7 +173,7 @@ def poll(rem: Remote, cyc: str, scenarios) -> tuple[dict[str, tuple[str, str, st
     or running jobs, scenarios with results). The queue is read BEFORE the result markers: a job
     writes its marker before it leaves the queue, so a job in neither list really ended without results."""
     rs = rem.rs
-    out = rem.sh(f"squeue -h -u $USER -A {rem.accounts} -o 'job|%i|%T|%P|%r'; echo ---; cd {rs.root}/cycles/{cyc} 2>/dev/null && "
+    out = rem.sh(f"squeue -h -u ${{USER:-$(id -un)}} -A {rem.accounts} -o 'job|%i|%T|%P|%r'; echo ---; cd {rs.root}/cycles/{cyc} 2>/dev/null && "
                  f"for s in {' '.join(scenarios)}; do [ -f $s/done ] && echo $s; done; true")
     head, _, tail = out.partition("---")
     jobs = {f[1]: (f[2], f[3], f[4]) for f in (ln.split("|", 4) for ln in head.splitlines()) if len(f) == 5 and f[0] == "job"}

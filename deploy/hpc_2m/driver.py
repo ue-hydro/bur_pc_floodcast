@@ -74,8 +74,8 @@ def delay(text, hours):
 
 
 def deuc_state():
-    out = run(DEUC + [f"squeue -h -u $USER -A {ACCOUNT} -o %j | grep -c '^fc2m_' ; "
-                      f"sacct -u $USER -A {ACCOUNT} -X -n -P -S $(date +%Y-%m-01) -o JobName,ElapsedRaw,AllocTRES | grep '^fc2m_' ; "
+    out = run(DEUC + [f"squeue -h -u ${{USER:-$(id -un)}} -A {ACCOUNT} -o %j | grep -c '^fc2m_' ; "
+                      f"sacct -u ${{USER:-$(id -un)}} -A {ACCOUNT} -X -n -P -S $(date +%Y-%m-01) -o JobName,ElapsedRaw,AllocTRES | grep '^fc2m_' ; "
                       f"echo @@; ls {ROOT}/cycles 2>/dev/null"])
     head, cycles = out.split("@@")
     lines = head.strip().splitlines()
