@@ -38,15 +38,16 @@ class _Cluster(hires.Remote):
     def __init__(self, rs, looks):
         super().__init__(rs)
         self.looks, self.n, self.submitted, self.cancelled = looks, 100, [], None
-        self.scripts, self.cancels = [], []
+        self.scripts, self.cancels, self.sbatch = [], [], []
 
     def sh(self, script, inp=None, timeout=180):
         if "sbatch" in script:
             self.n += 1
+            self.sbatch.append(script)
             self.submitted.append(script.split("-J fc2m_")[1].split()[0])
             self.scripts.append(script.split()[-1] + " " + script.split(" -A ")[1].split()[0])
             return f"{self.n}\n"
-        if script.startswith("squeue -h -u $USER -A ") and "'job|" in script:
+        if script.startswith("squeue -h -u ") and "'job|" in script:
             look = self.looks.pop(0)
             if isinstance(look, Exception):
                 raise look
@@ -184,7 +185,7 @@ def test_gpu_job_queued_over_an_hour_moves_to_cpu(tmp_path, monkeypatch):
     looks += [({"101": BUSY, "102": BUSY, "103": "RUNNING"}, [])] * 12      # 0..55 min: busy, keep waiting
     looks += [({"101": BUSY, "102": BUSY, "103": "RUNNING"}, [])]           # 60 min: 101, 102 -> CPU
     looks += [({"104": "RUNNING", "105": "RUNNING", "103": "RUNNING"}, []), ({}, ["p10", "p50", "p90"])]
-    rem = _Cluster(_settings(poll_s=300, cpu_backup=True, cpu_account="cacc"), looks)
+    rem = _Cluster(_settings(poll_s=300, cpu_backup=True, cpu_account="cacc", cpu_backup_queued_s=3600), looks)
     book = tmp_path / "jobs.json"
     assert hires.run_jobs(rem, dom, "2026121106", _prepared(tmp_path, dom.root), book) == ["p10", "p50", "p90"]
     assert rem.cancels == ["scancel 101", "scancel 102"]                    # the running GPU job (103) stays
@@ -204,3 +205,23 @@ def test_queue_rule_off_keeps_waiting(tmp_path, monkeypatch):
     rem = _Cluster(_settings(poll_s=300, cpu_backup=True, cpu_account="cacc", cpu_backup_queued_s=0), looks)
     hires.run_jobs(rem, dom, "2026121106", _prepared(tmp_path, dom.root), tmp_path / "jobs.json")
     assert rem.cancels == []
+
+
+def test_default_waits_two_hours_and_partitions_are_passed_to_sbatch(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    import time as _t
+
+    t0, clock = _t.time(), [0.0]
+    monkeypatch.setattr(hires.time, "sleep", lambda s: clock.__setitem__(0, clock[0] + s))
+    monkeypatch.setattr(hires.time, "time", lambda: t0 + clock[0])
+    dom = SimpleNamespace(root=tmp_path / "dom", domain_id="d")
+    looks = [({}, [])]                                                       # 101-103 submitted on GPU
+    looks += [({"101": BUSY, "102": "RUNNING", "103": "RUNNING"}, [])] * 24 # 0..115 min: keep waiting
+    looks += [({"101": BUSY, "102": "RUNNING", "103": "RUNNING"}, [])]      # 120 min: 101 -> CPU
+    looks += [({"104": "RUNNING"}, []), ({}, ["p10", "p50", "p90"])]
+    rs = _settings(poll_s=300, cpu_backup=True, cpu_account="cacc", partition="dev-a100-40", cpu_partition="dev-x86")
+    assert rs.cpu_backup_queued_s == 7200
+    rem = _Cluster(rs, looks)
+    hires.run_jobs(rem, dom, "2026121906", _prepared(tmp_path, dom.root), tmp_path / "jobs.json")
+    assert rem.cancels == ["scancel 101"]
+    assert all(" -p dev-a100-40 " in c for c in rem.sbatch[:3]) and " -p dev-x86 " in rem.sbatch[3]

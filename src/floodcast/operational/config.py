@@ -99,6 +99,9 @@ class RemoteHydraulicsSettings(_Model):
     ssh: tuple[str, ...] = ()            # full command prefix, e.g. ["ssh", "-i", key, "-o", "BatchMode=yes", "user@host"]
     root: str = ""                       # remote folder holding cycles/, grid/, scenario.sbatch, products.py
     account: str = ""                    # Slurm account charged
+    # Slurm partition for the GPU jobs, passed as sbatch -p (overrides scenario.sbatch); "" = the script's.
+    # The runs are short (40 min limit), so a dev- partition (4 h limit, short queue) fits.
+    partition: str = ""
     grid_dir: str = "fluxos_2m"          # domain folder with the remote grid (dem_info.json, modset.template.json)
     layer: str = "hires_2m"              # results go to cycles/<id>/<layer>/ ([publish] main_model reads them)
     job_prefix: str = "fc2m_"
@@ -123,10 +126,12 @@ class RemoteHydraulicsSettings(_Model):
     cpu_backup: bool = False
     cpu_account: str = ""                                 # Slurm account for the CPU nodes
     cpu_script: str = "scenario_cpu.sbatch"
+    cpu_partition: str = ""                               # sbatch -p for the CPU backup (e.g. dev-x86); "" = the script's
     cpu_backup_after_s: int = Field(default=900, ge=0)
     # Also move a GPU job to the CPU when it is still queued after this long for ANY reason
     # (GPUs busy with other users' jobs); 0 = only when the GPU nodes are out of service.
-    cpu_backup_queued_s: int = Field(default=3600, ge=0)
+    # 2 h: with 1 h the CPU took most runs and its core-h add up fast.
+    cpu_backup_queued_s: int = Field(default=7200, ge=0)
     month_cap_coreh: float = Field(default=30000.0, gt=0)  # no CPU submission once this month's use passes it
 
 

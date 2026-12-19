@@ -157,8 +157,9 @@ def submit(rem: Remote, domain, cyc: str, scen: str, prep: dict, backend: str = 
     rem.sh(f"mkdir -p {dst} && rm -f {dst}/done {dst}/failed")
     for name, body in (("inflow.fluxos", inflow), ("tide_level.csv", tide), ("modset.json", json.dumps(modset, indent=1))):
         rem.sh(f"cat > {dst}/{name}", inp=body)
-    acc, script = (rs.cpu_account, rs.cpu_script) if backend == "cpu" else (rs.account, "scenario.sbatch")
-    jid = rem.sh(f"cd {rs.root} && sbatch --parsable -A {acc} -J {rs.job_prefix}{scen} "
+    acc, script, part = ((rs.cpu_account, rs.cpu_script, rs.cpu_partition) if backend == "cpu"
+                         else (rs.account, "scenario.sbatch", rs.partition))
+    jid = rem.sh(f"cd {rs.root} && sbatch --parsable -A {acc} {f'-p {part} ' if part else ''}-J {rs.job_prefix}{scen} "
                  f"--export=ALL,CYCLE={cyc},SCEN={scen},WARMUP_S={warm_s} {script}").strip().split(";")[0]
     if not jid.isdigit():
         raise RuntimeError(f"{scen}: job not accepted by the cluster ({jid[:80]!r})")
