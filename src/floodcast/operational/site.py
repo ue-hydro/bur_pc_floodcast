@@ -56,6 +56,7 @@ T: dict[str, tuple[str, str]] = {
     "j_anim": ("Animação 3D", "3-D animation"),
     "j_official": ("Fontes oficiais", "Official sources"),
     "j_data": ("Dados", "Data"),
+    "j_models": ("Modelos", "Models"),
     "kpi_rain": ("Chuva máxima em 72 h (média da bacia)", "Max 72-h rainfall (basin mean)"),
     "kpi_flow": ("Caudal de pico previsto (mediana)", "Forecast peak flow (median)"),
     "kpi_prob": ("Probabilidade de exceder o nível de aviso", "Chance of exceeding the warning flow"),
@@ -625,6 +626,7 @@ def _esc(value) -> str:
     return html.escape("" if value is None else str(value), quote=True)
 
 
+from . import site_models  # noqa: E402
 from .site_es import ES, MESSAGES_ES  # noqa: E402
 
 LANGS = ("pt", "es", "en")  # display order of the language toggle
@@ -2138,7 +2140,7 @@ def _speed_block(i18n: _I18n) -> str:
             f'<strong>{i18n.raw("speed_l")}</strong>{sp}</div><p>{i18n.raw("speed_p")}</p></div>')
 
 
-def _jumpbar(i18n: _I18n, data: dict) -> str:
+def _jumpbar(i18n: _I18n, data: dict, prefix: str = "") -> str:
     links = [("summary", "j_summary"), ("precip", "j_rain")]
     if data.get("hydrology"):
         links.append(("hydrology", "j_flow"))
@@ -2151,6 +2153,7 @@ def _jumpbar(i18n: _I18n, data: dict) -> str:
             links.append(("impacts", "j_imp"))
     links += [("official", "j_official"), ("opendata", "j_data")]
     items = "".join(f'<a href="#{a}" data-target="{a}">{i18n.raw(k)}</a>' for a, k in links)
+    items += f'<a class="j-page" href="{prefix}models.html">{i18n.raw("j_models")}</a>'   # its own page
     return f'<nav class="jumpbar" aria-label="{_esc(i18n.plain("jump"))}"><div class="wrap">{items}</div></nav>'
 
 
@@ -2281,7 +2284,7 @@ def _cycle_content(i18n: _I18n, latest, data: dict, prefix: str, data_rel: str, 
     health = data.get("health") or {}
     if health.get("state") == "processing" and health.get("cycle") == status.get("cycle"):
         status = {**status, "_running_since": health.get("time")}
-    out = [_jumpbar(i18n, data), '<div class="wrap">']
+    out = [_jumpbar(i18n, data, prefix), '<div class="wrap">']
     c0 = _parse_ts(status.get("cycle"))
     if c0 is not None:  # one common animation window for every chart, map and the 3-D viewer
         from datetime import timedelta as _td
@@ -2360,6 +2363,7 @@ def _nav(i18n: _I18n, prefix: str, current: str) -> str:
     items = (
         ("index", "index.html", "nav_forecast"),
         ("history", "history.html", "nav_history"),
+        ("models", "models.html", "j_models"),
         ("about", "about.html", "nav_about"),
     )
     return "".join(
@@ -2406,6 +2410,7 @@ def _footer(i18n: _I18n, prefix: str = "") -> str:
         f'<div><p class="f-h">{i18n.raw("foot_links")}</p><ul class="f-links">'
         f'<li><a href="{prefix}index.html">{i18n.raw("nav_forecast")}</a></li>'
         f'<li><a href="{prefix}history.html">{i18n.raw("nav_history")}</a></li>'
+        f'<li><a href="{prefix}models.html">{i18n.raw("j_models")}</a></li>'
         f'<li><a href="{prefix}about.html">{i18n.raw("nav_about")}</a></li>'
         f'<li><a href="{prefix}api/latest.json">{i18n.raw("api")}</a></li>'
         f'<li><a href="https://github.com/ue-hydro/bur_pc_floodcast">{_GH} bur_pc_floodcast</a></li></ul></div>'
@@ -2827,6 +2832,12 @@ def build_site(
             description=description_default, prefix="", current="about",
             content=_about_content(i18n, _load_cycle(op, latest_rel).get("precip_ens") if latest_rel else None, main_model),
             base_url=base_url, rel_path="about.html",
+        )
+        pages["models.html"] = _page(
+            template, i18n, site_title=site_title,
+            title=f"{site_title} – {site_models.TITLE[i18n.langs[0]]}",
+            description=description_default, prefix="", current="models",
+            content=site_models.models_content(i18n), base_url=base_url, rel_path="models.html",
         )
         if chat_endpoint:
             pages = {k: v.replace("<body ", f'<body data-chat="{_esc(chat_endpoint)}" ', 1) for k, v in pages.items()}

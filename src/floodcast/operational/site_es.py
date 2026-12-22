@@ -16,6 +16,7 @@ ES = {
     "j_anim": "Animación 3D",
     "j_official": "Fuentes oficiales",
     "j_data": "Datos",
+    "j_models": "Modelos",
     "kpi_rain": "Lluvia máxima en 72 h (media de la cuenca)",
     "kpi_flow": "Caudal punta previsto (mediana)",
     "kpi_prob": "Probabilidad de superar el nivel de aviso",
