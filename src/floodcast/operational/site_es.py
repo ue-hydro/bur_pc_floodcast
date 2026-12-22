@@ -137,9 +137,10 @@ ES = {
     "flowmap_h": "Caudal previsto en los tramos del río (mediana del conjunto)",
     "flowmap_unit": "m³/s",
     "play": "Reproducir / pausar",
-    "anim_h": "Animación de la simulación hidrodinámica",
-    "anim_p": "Simulación hidrodinámica 2D forzada por el hidrograma previsto a la entrada de Alcácer do Sal. Desbloquee la vista "
-              "para girar (arrastrar) y acercar (rueda del ratón).",
+    "anim_h": "Vista 3D interactiva de la dinámica de la inundación en las calles",
+    "anim_p": "Simulación hidrodinámica 2D forzada por el hidrograma previsto a la entrada de Alcácer do Sal. El agua (profundidad y "
+              "extensión) es la de la previsión; casas, fachadas, tejados y árboles están dibujados para ayudar a reconocer el lugar, "
+              "no medidos. Desbloquee la vista para girar (arrastrar) y acercar (rueda del ratón).",
     "lock_on": "Vista bloqueada — haga clic para explorar",
     "lock_off": "Bloquear vista",
     "wg_hint": "🖱 Arrastre para girar · rueda del ratón para acercar · Mayús + arrastrar para desplazar · clic para detener la rotación",
@@ -176,7 +177,7 @@ ES = {
     "cav_notide": "No se representan edificios, diques, presas ni el efecto de la marea.",
     "cav_tide": "No se representan edificios, diques ni presas; la marea entra como el nivel del mar previsto en la desembocadura del Sado, aplicado en el límite del estuario sin calibración.",
     "cav_exp": "Resultado experimental de investigación; no es un mapa oficial de inundación.",
-    "map_h": "Mapa de profundidad máxima de inundación",
+    "map_h": "Mapa de profundidad de la inundación",
     "map_scn": "Escenario",
     "map_none": "La simulación hidráulica no fue necesaria en este ciclo, por lo que no hay mapa de inundación.",
     "map_info": "Profundidad máxima {d} m, área inundada {a} km², caudal de entrada máximo {q} m³/s, {h} h simuladas.",

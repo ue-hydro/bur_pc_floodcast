@@ -6,6 +6,7 @@ calibration must be repeated here (and in SETUP_DATE). Sources of every number:
 * hydrology   domains/alcacer_do_sal/summa, mizuroute; scripts/calibration/README.md
 * flood model domains/alcacer_do_sal/fluxos_2m, fluxos; FLUXOS_cpp src/fluxos/solver_core.h
 * tide        domains/alcacer_do_sal/domain.toml [fluxos.tide_transfer]
+* 3-D view    tools/build_realistic.py (scene meta.json: building/tree counts, heights), fluxos_web/realistic.js
 * limits      server configuration ([operational.screening], thresholds_m3s), impacts.py, hydraulics.py
 
 Equations: tools/build_models_eq.py (LaTeX) -> site_models_eq.py (MathML, drawn by the browser).
@@ -543,6 +544,65 @@ def _fluxos(b: _B) -> None:
     b.close()
 
 
+def _view(b: _B) -> None:
+    rjs = REPO + "/blob/operational-alcacer/src/floodcast/operational/fluxos_web/realistic.js"
+    rpy = REPO + "/blob/operational-alcacer/tools/build_realistic.py"
+    osm = _a("https://www.openstreetmap.org/copyright", "OpenStreetMap")
+    esri = _a("https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f6a7f08febac2a9", "Esri World Imagery")
+    b.open("m-view", ("Terreno e vista 3D", "Terrain and 3D view", "Terreno y vista 3D"),
+           ("Terreno, edifícios e a vista 3D", "Terrain, buildings and the 3D view", "Terreno, edificios y la vista 3D"))
+    b.p("Esta secção separa o que é calculado do que é desenhado. A água (profundidade, extensão e velocidade) vem do FLUXOS; o terreno vem do LiDAR; casas, fachadas, telhados e árvores da vista 3D são desenhados para ajudar a reconhecer o local.",
+        "This section separates what is computed from what is drawn. The water (depth, extent and speed) comes from FLUXOS; the terrain comes from LiDAR; the houses, fronts, roofs and trees of the 3D view are drawn to help you recognise the place.",
+        "Esta sección separa lo que se calcula de lo que se dibuja. El agua (profundidad, extensión y velocidad) viene de FLUXOS; el terreno viene del LiDAR; las casas, fachadas, tejados y árboles de la vista 3D se dibujan para ayudar a reconocer el lugar.")
+    b.h("O terreno do modelo de 2 m", "The terrain of the 2 m model", "El terreno del modelo de 2 m")
+    b.ul(("Modelo digital do terreno (MDT) LiDAR da DGT, 0.5 m, levantamento de maio de 2024: só o chão, sem edifícios nem vegetação. Média de 4 × 4 pontos para cada célula de 2 m; as poucas falhas nas bordas (cerca de 1.5 % das células) tomam o valor da célula LiDAR mais próxima.",
+          "DGT LiDAR digital terrain model (DTM), 0.5 m, survey of May 2024: bare ground only, without buildings or vegetation. Each 2 m cell is the mean of 4 × 4 points; the few gaps at the edges (about 1.5 % of the cells) take the value of the nearest LiDAR cell.",
+          "Modelo digital del terreno (MDT) LiDAR de la DGT, 0.5 m, levantamiento de mayo de 2024: solo el suelo, sin edificios ni vegetación. Cada celda de 2 m es la media de 4 × 4 puntos; los pocos huecos en los bordes (cerca del 1.5 % de las celdas) toman el valor de la celda LiDAR más cercana."),
+         ("O LiDAR não mede debaixo de água: o leito do Sado é posto a −3 m, plano, porque não existe levantamento do fundo.",
+          "LiDAR does not measure under water: the Sado bed is set flat at −3 m, because no survey of the bed exists.",
+          "El LiDAR no mide bajo el agua: el lecho del Sado se pone a −3 m, plano, porque no existe levantamiento del fondo."),
+         ("As cotas entram no modelo somadas de 10 m (o FLUXOS precisa de cotas positivas); os mapas e a vista mostram-nas já corrigidas.",
+          "Elevations enter the model raised by 10 m (FLUXOS needs positive elevations); the maps and the view show them corrected.",
+          "Las cotas entran en el modelo sumadas 10 m (FLUXOS necesita cotas positivas); los mapas y la vista las muestran ya corregidas."),
+         ("<strong>Os edifícios não são obstáculos no modelo:</strong> a água pode passar onde há casas. Na vista 3D a parte das paredes abaixo da água fica escondida pela superfície da água calculada.",
+          "<strong>Buildings are not obstacles in the model:</strong> water can pass where there are houses. In the 3D view the part of a wall below the water is hidden by the computed water surface.",
+          "<strong>Los edificios no son obstáculos en el modelo:</strong> el agua puede pasar donde hay casas. En la vista 3D la parte de las paredes bajo el agua queda oculta por la superficie del agua calculada."))
+    b.h("Como a água é mostrada", "How the water is shown", "Cómo se muestra el agua")
+    b.ul(("A vista lê o resultado do FLUXOS de hora a hora (73 imagens para 72 h no modelo de 2 m): profundidade e velocidade em cada célula de 2 m. Entre duas horas a água é interpolada no tempo.",
+          "The view reads the FLUXOS result every hour (73 frames for 72 h with the 2 m model): depth and speed in each 2 m cell. Between two hours the water is interpolated in time.",
+          "La vista lee el resultado de FLUXOS cada hora (73 imágenes para 72 h con el modelo de 2 m): profundidad y velocidad en cada celda de 2 m. Entre dos horas el agua se interpola en el tiempo."),
+         ("A profundidade é guardada em 256 níveis entre 0 e a profundidade máxima do cenário (com 4.7 m, um nível vale cerca de 2 cm).",
+          "Depth is stored in 256 levels between 0 and the scenario’s maximum depth (with 4.7 m, one level is about 2 cm).",
+          "La profundidad se guarda en 256 niveles entre 0 y la profundidad máxima del escenario (con 4.7 m, un nivel vale unos 2 cm)."),
+         ("A superfície da água = terreno + profundidade, desenhada na malha do modelo mostrado (2 m, 6 m nos telemóveis; 20 m quando o site mostra o modelo de reserva, por exemplo durante a manutenção do Deucalion). Uma película com menos de 5 cm junto a água estável é desenhada seca e o nível da água vizinha é prolongado até à margem, para a água não parecer subir as margens ou as paredes.",
+          "The water surface = terrain + depth, drawn on the mesh of the model shown (2 m, 6 m on phones; 20 m when the site shows the backup model, for example during Deucalion maintenance). A film of less than 5 cm next to steady water is drawn dry and the neighbouring water level is carried out to the bank, so the water does not seem to climb banks or walls.",
+          "La superficie del agua = terreno + profundidad, dibujada en la malla del modelo mostrado (2 m, 6 m en los móviles; 20 m cuando el sitio muestra el modelo de reserva, por ejemplo durante el mantenimiento de Deucalion). Una película de menos de 5 cm junto a agua estable se dibuja seca y el nivel del agua vecina se prolonga hasta la orilla, para que el agua no parezca subir por las orillas o las paredes."),
+         ("A ondulação da superfície anda na direção e à velocidade calculadas pelo FLUXOS. As gotas e os anéis de chuva só aparecem quando a previsão tem chuva sobre Alcácer do Sal.",
+          "The ripples on the surface move in the direction and at the speed computed by FLUXOS. Raindrops and rain rings only appear when the forecast has rain over Alcácer do Sal.",
+          "Las ondulaciones de la superficie se mueven en la dirección y a la velocidad calculadas por FLUXOS. Las gotas y los anillos de lluvia solo aparecen cuando la previsión tiene lluvia sobre Alcácer do Sal."),
+         ("As paredes escurecem até ao nível da água calculado nesse ponto, como uma marca de molhado.",
+          "Walls darken up to the water level computed at that point, like a wet mark.",
+          "Las paredes se oscurecen hasta el nivel del agua calculado en ese punto, como una marca de mojado."))
+    b.h("O que é desenhado", "What is drawn", "Qué se dibuja")
+    b.table([("Elemento", "Element", "Elemento"), ("Fonte", "Source", "Fuente"), ("Medido ou desenhado", "Measured or drawn", "Medido o dibujado")], [
+        [("Contorno dos edifícios", "Building outlines", "Contorno de los edificios"), (f"{osm}, 2\u202f544 edifícios", f"{osm}, 2,544 buildings", f"{osm}, 2\u202f544 edificios"), ("medido (mapeado)", "measured (mapped)", "medido (cartografiado)")],
+        [("Altura dos edifícios", "Building heights", "Altura de los edificios"), ("11 com altura no OpenStreetMap; os outros estimados entre 4.2 e 10 m, mais altos nos edifícios grandes", "11 with a height in OpenStreetMap; the others estimated between 4.2 and 10 m, taller for large buildings", "11 con altura en OpenStreetMap; los demás estimados entre 4.2 y 10 m, más altos en los edificios grandes"), ("estimado", "estimated", "estimado")],
+        [("Telhados", "Roofs", "Tejados"), ("telhado de quatro águas em telha (inclinação 0.40, beiral de 0.38 m); edifícios com mais de 900 m² com cobertura plana; cor tirada dos píxeis de telha da imagem de satélite", "hipped tiled roof (slope 0.40, 0.38 m eaves); buildings over 900 m² with a flat roof; colour taken from the tile-coloured pixels of the satellite picture", "tejado a cuatro aguas de teja (pendiente 0.40, alero de 0.38 m); edificios de más de 900 m² con cubierta plana; color tomado de los píxeles de teja de la imagen de satélite"), ("desenhado", "drawn", "dibujado")],
+        [("Fachadas", "House fronts", "Fachadas"), ("vãos a cada ~2.9 m, pisos de 3.05 m; janelas, portas, portadas, rodapés pintados e cores de reboco escolhidos ao acaso", "a bay every ~2.9 m, 3.05 m floors; windows, doors, shutters, painted bases and plaster colours chosen at random", "vanos cada ~2.9 m, pisos de 3.05 m; ventanas, puertas, contraventanas, zócalos pintados y colores de revoco elegidos al azar"), ("desenhado", "drawn", "dibujado")],
+        [("Árvores", "Trees", "Árboles"), (f"posição e tamanho da copa a partir das manchas verde-escuras da imagem de satélite ({esri}, píxeis de 0.67 m), fora dos edifícios e do leito do rio; cerca de 66\u202f000", f"position and crown size from the dark-green patches of the satellite picture ({esri}, 0.67 m pixels), outside buildings and the river bed; about 66,000", f"posición y tamaño de la copa a partir de las manchas verde oscuro de la imagen de satélite ({esri}, píxeles de 0.67 m), fuera de los edificios y del lecho del río; unos 66\u202f000"), ("posição medida, forma desenhada", "position measured, shape drawn", "posición medida, forma dibujada")],
+        [("Chão", "Ground", "Suelo"), (f"imagem de satélite ({esri}) sobre o relevo LiDAR, tons ajustados a um dia encoberto", f"satellite picture ({esri}) over the LiDAR relief, tones adjusted to an overcast day", f"imagen de satélite ({esri}) sobre el relieve LiDAR, tonos ajustados a un día nublado"), ("medido", "measured", "medido")],
+        [("Céu, luz e reflexos", "Sky, light and reflections", "Cielo, luz y reflejos"), ("céu encoberto e neblina; a água reflete a cidade num espelho ao nível da água mais próxima do observador; a luz segue a hora da simulação", "overcast sky and haze; the water mirrors the town at the level of the water nearest the viewer; the light follows the time of the simulation", "cielo nublado y neblina; el agua refleja la ciudad en un espejo al nivel del agua más cercana al observador; la luz sigue la hora de la simulación"), ("desenhado", "drawn", "dibujado")],
+    ])
+    b.p("Por isso, <strong>não use a vista 3D para ler a altura da água numa porta</strong>: use o mapa de profundidade. Um aviso no canto da vista lembra isto o tempo todo.",
+        "So <strong>do not use the 3D view to read the water height at a door</strong>: use the depth map. A note in the corner of the view says this the whole time.",
+        "Por eso, <strong>no use la vista 3D para leer la altura del agua en una puerta</strong>: use el mapa de profundidad. Un aviso en la esquina de la vista lo recuerda todo el tiempo.")
+    b.h("Desempenho", "Performance", "Rendimiento")
+    b.p(f"A cena desenhada (edifícios em blocos de 200 m e posições das árvores) é preparada uma vez para cada malha (2 m e 20 m), não em cada previsão ({_a(rpy, 'build_realistic.py')}), e são cerca de 5 MB descarregados uma só vez. O desenho corre no navegador, em WebGL ({_a(rjs, 'realistic.js')}): as árvores têm quatro níveis de detalhe consoante a distância. Nos telemóveis não há espelho e desenham-se menos árvores e edifícios. Se o aparelho ficar lento demais, a vista volta à forma simples, sem edifícios desenhados.",
+        f"The drawn scene (buildings in 200 m blocks and tree positions) is prepared once for each grid (2 m and 20 m), not for each forecast ({_a(rpy, 'build_realistic.py')}), and is about 5 MB downloaded once. Drawing runs in the browser, in WebGL ({_a(rjs, 'realistic.js')}): trees have four levels of detail by distance. Phones get no mirror and fewer trees and buildings. If the device becomes too slow, the view returns to the plain form, without drawn buildings.",
+        f"La escena dibujada (edificios en bloques de 200 m y posiciones de los árboles) se prepara una vez para cada malla (2 m y 20 m), no en cada previsión ({_a(rpy, 'build_realistic.py')}), y son unos 5 MB descargados una sola vez. El dibujo se ejecuta en el navegador, en WebGL ({_a(rjs, 'realistic.js')}): los árboles tienen cuatro niveles de detalle según la distancia. En los móviles no hay espejo y se dibujan menos árboles y edificios. Si el dispositivo se vuelve demasiado lento, la vista vuelve a la forma simple, sin edificios dibujados.")
+    b.close()
+
+
 def _impact(b: _B) -> None:
     b.open("m-impact", ("Níveis", "Levels", "Niveles"), ("Níveis de alerta, perigosidade e impactos", "Alert levels, hazard and impacts", "Niveles de alerta, peligrosidad e impactos"))
     b.p("O nível publicado é o do cenário central: a ponta do caudal em Alcácer do Sal comparada com três limites. A chuva é comparada à parte, como primeiro sinal.",
@@ -624,6 +684,7 @@ def models_content(i18n, prefix: str = "") -> str:
     _calib(b, prefix)
     _tide(b, prefix)
     _fluxos(b)
+    _view(b)
     _impact(b)
     _hpc(b)
     _funding(b, prefix)

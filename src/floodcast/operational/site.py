@@ -445,9 +445,9 @@ T: dict[str, tuple[str, str]] = {
     "flowmap_scn_h": ("Caudal previsto nos troços do rio, por cenário", "Forecast flow along the river reaches, by scenario"),
     "flowmap_unit": ("m³/s", "m³/s"),
     "play": ("Reproduzir / pausar", "Play / pause"),
-    "anim_h": ("Animação da simulação hidrodinâmica", "Hydrodynamic simulation animation"),
-    "anim_p": ("Simulação hidrodinâmica 2D forçada pelo hidrograma previsto à entrada de Alcácer do Sal. Desbloqueie a vista para rodar (arrastar) e aproximar (roda do rato).",
-               "2-D hydrodynamic simulation driven by the forecast hydrograph entering Alcácer do Sal. Unlock the view to rotate (drag) and zoom (scroll)."),
+    "anim_h": ("Vista 3D interativa da dinâmica da inundação nas ruas", "Interactive 3D street flood dynamics view"),
+    "anim_p": ("Simulação hidrodinâmica 2D forçada pelo hidrograma previsto à entrada de Alcácer do Sal. A água (profundidade e extensão) é a da previsão; casas, fachadas, telhados e árvores são desenhados para ajudar a reconhecer o local, não são medidos. Desbloqueie a vista para rodar (arrastar) e aproximar (roda do rato).",
+               "2-D hydrodynamic simulation driven by the forecast hydrograph entering Alcácer do Sal. The water (depth and extent) is the forecast's; houses, fronts, roofs and trees are drawn to help you recognise the place, not measured. Unlock the view to rotate (drag) and zoom (scroll)."),
     "anim_hyd": ("Caudal de entrada no modelo FLUXOS e chuva prevista sobre Alcácer do Sal", "FLUXOS inflow discharge and forecast rain over Alcácer do Sal"),
     "anim_hyd2": ("Caudal previsto à entrada de Alcácer do Sal", "Forecast flow entering Alcácer do Sal"),
     "anim_rain": ("Chuva prevista na bacia (cenário selecionado)", "Forecast basin rain (selected scenario)"),
@@ -491,7 +491,7 @@ T: dict[str, tuple[str, str]] = {
     "cav_tide": ("Edifícios, diques e barragens não estão representados; a maré entra como o nível do mar previsto na foz do Sado, aplicado no limite do estuário sem calibração.",
                  "No buildings, levees or dams are represented; the tide enters as the forecast sea level at the Sado mouth, applied at the estuary edge without calibration."),
     "cav_exp": ("Resultado experimental de investigação; não é um mapa oficial de inundação.", "Experimental research output; not an official flood map."),
-    "map_h": ("Mapa de profundidade máxima de inundação", "Maximum flood depth map"),
+    "map_h": ("Mapa de profundidade da inundação", "Flood depth map"),
     "map_scn": ("Cenário", "Scenario"),
     "map_none": (
         "Não foi necessária a simulação hidráulica neste ciclo, por isso não há mapa de inundação.",
@@ -2852,6 +2852,8 @@ def build_site(
             (tmp / "api" / "chat_context.json").write_text(
                 json.dumps(_chat_context(latest, _load_cycle(op, latest_rel), entries), ensure_ascii=False, indent=1),
                 encoding="utf-8")
+        if (op / "realistic").is_dir():  # drawn buildings and trees of the 3-D view (tools/build_realistic.py)
+            shutil.copytree(op / "realistic", tmp / "realistic", dirs_exist_ok=True)
         if (op / "geometry").is_dir():  # light basin geometry for the animated maps
             shutil.copytree(op / "geometry", tmp / "geometry", dirs_exist_ok=True)
         # Image/overlay paths used by pages point to <prefix><cycles/<id>>/hydraulics/..., so expose

@@ -1,6 +1,7 @@
 /* Floodcast "Realistic view" for the FLUXOS WebGL viewer (floodcast-owned).
  *
- * Off by default. When switched on it draws the scene itself (index.html's render() calls
+ * Loads by itself (since 22 Dec 2026 it is the 3-D view; the plain viewer only remains as the fallback for
+ * browsers without the WebGL extensions it needs and for devices too slow for it). It draws the scene itself (index.html's render() calls
  * viewer.realisticHook once the camera is known): overcast sky and haze, the terrain picture graded for a
  * grey day, OpenStreetMap buildings with drawn house fronts and tiled roofs, trees where the satellite
  * picture shows them, the forecast water with a mirror of the town, mud colour and rain rings, and
@@ -37,7 +38,8 @@
     " float k=smoothstep(.015,.13,y);c*=mix(1.,.30+1.35*mix(n,m,.45),k*(.55+.45*uStorm));",
     " c+=vec3(.10,.105,.10)*pow(max(dot(normalize(vec3(d.x,.0,d.z)),normalize(vec3(-.8,0.,.35))),0.),3.)*(1.-smoothstep(0.,.5,y));",
     " return c*(1.15-.15*uStorm);}",
-    "vec3 haze(vec3 c,vec3 w){vec3 v=w-uEye;float d=length(v);v/=max(d,1e-3);float f=1.-exp(-pow(d*(.00028+.00030*uStorm),1.35))*.97;",
+    "vec3 haze(vec3 c,vec3 w){vec3 v=w-uEye;float d=length(v);v/=max(d,1e-3);float f=(1.-exp(-pow(d*(.00028+.00030*uStorm),1.35)))*.97;",
+    " f*=mix(1.,.12,smoothstep(.04,.45,-v.y));",   // looking down from above: through less air
     " vec3 s=sky(normalize(vec3(v.x,max(v.y,.015),v.z)));return mix(c,s,f);}",
     "vec3 amb(vec3 n){return mix(vec3(.30,.29,.27),vec3(1.02,1.07,1.13),n.y*.5+.5)*(1.+.16*dot(n,normalize(vec3(-.8,.2,.35))));}",
     "vec3 outc(vec3 c){c*=.62*mix(.10,1.,uDay);c=c*(2.51*c+.03)/(c*(2.43*c+.59)+.14);float l=dot(c,vec3(.3,.59,.11));",
@@ -215,6 +217,14 @@
     return new Float32Array(out);
   }
 
+  // the scene is drawn in metres from the grid centre: only usable on the grid it was built for
+  function sameGrid(g, m) {
+    if (!g || !m) return false;
+    if (g.width !== m.width || g.height !== m.height || Math.abs(g.cellsize - m.cellsize) > 1e-6) return false;
+    var a = g.bbox || {}, b = m.bbox || {};
+    return ["sw_lat", "sw_lon", "ne_lat", "ne_lon"].every(function (k) { return Math.abs((a[k] || 0) - (b[k] || 0)) < 1e-5; });
+  }
+
   // ------------------------------------------------------------------ the layer
   function Realistic(viewer) {
     this.v = viewer; this.on = false; this.ready = false; this.loading = false;
@@ -261,9 +271,10 @@
     this.inst = gl.getExtension("ANGLE_instanced_arrays");
     this.deriv = gl.getExtension("OES_standard_derivatives");
     if (!this.inst || !this.deriv) throw new Error("WebGL extensions missing");
-    var meta = await (await fetch(BASE + "meta.json", { cache: "no-cache" })).json();
+    var meta = await (await fetch(this.base + "meta.json", { cache: "no-cache" })).json();
+    if (!sameGrid(meta.grid, this.v.meta)) throw new Error("scene built for another grid");
     var ver = "?v=" + encodeURIComponent(meta.built || "");   // a rebuilt scene is fetched again
-    var both = await Promise.all([fetchGz(BASE + "buildings.bin.gz" + ver), fetchGz(BASE + "trees.bin.gz" + ver)]);
+    var both = await Promise.all([fetchGz(this.base + "buildings.bin.gz" + ver), fetchGz(this.base + "trees.bin.gz" + ver)]);
     this.meta = meta;
     var B = both[0], T = both[1];
     this.nB = B.length / 12; this.tiles = meta.tiles || [[0, 0, 0, this.nB]];
@@ -467,7 +478,6 @@
   Realistic.prototype.render = function (S) {
     if (!this.on || !this.ready) return false;
     var v = this.v, gl = S.gl, m = v.meta, ext = this.inst, now = performance.now();
-    if (!v.camera._anim) this.trueScale();
     var spanM = m.height * m.cellsize, m2w = 1 / spanM, ky = v.exaggeration / (m.z_max - m.z_min), zmin = m.z_min;
     var eyeW = S.eye, eyeM = [eyeW[0] / m2w, eyeW[1] / ky + zmin, eyeW[2] / m2w];
     var vm = v.camera.getViewMatrix(), fw = [-vm[2], -vm[6], -vm[10]], fl = Math.hypot(fw[0], fw[2]) || 1;
@@ -551,7 +561,7 @@
     this._strikes = ms > 85 ? (this._strikes || 0) + 1 : 0;
     if (this._strikes >= 2) {
       this._strikes = 0; this.setOn(false);
-      this.toast(txt("Vista realista desligada: este aparelho é lento demais para ela.", "Realistic view switched off: this device is too slow for it.", "Vista realista desactivada: este dispositivo es demasiado lento."));
+      this.toast(txt("Vista realista desligada: este aparelho é lento demais. A mostrar a vista simples.", "Realistic view switched off: this device is too slow. Showing the plain view.", "Vista realista desactivada: este dispositivo es demasiado lento. Se muestra la vista simple."));
     }
   };
 
@@ -566,9 +576,9 @@
   Realistic.prototype.label = function () {
     var h = (this.meta && this.meta.heights) || {}, lidar = (h.lidar || 0) > (h.estimated || 0);
     return txt(
-      "Vista ilustrativa (teste): edifícios" + (lidar ? "" : " (alturas estimadas)") + ", fachadas e árvores são desenhados, não medidos. A profundidade e a extensão da água vêm da previsão.",
-      "Illustrative view (test): buildings" + (lidar ? "" : " (estimated heights)") + ", house fronts and trees are drawn, not measured. Water depth and extent come from the forecast.",
-      "Vista ilustrativa (prueba): edificios" + (lidar ? "" : " (alturas estimadas)") + ", fachadas y árboles están dibujados, no medidos. La profundidad y la extensión del agua vienen de la previsión.");
+      "Vista ilustrativa: edifícios" + (lidar ? "" : " (alturas estimadas)") + ", fachadas e árvores são desenhados, não medidos. A profundidade e a extensão da água vêm da previsão.",
+      "Illustrative view: buildings" + (lidar ? "" : " (estimated heights)") + ", house fronts and trees are drawn, not measured. Water depth and extent come from the forecast.",
+      "Vista ilustrativa: edificios" + (lidar ? "" : " (alturas estimadas)") + ", fachadas y árboles están dibujados, no medidos. La profundidad y la extensión del agua vienen de la previsión.");
   };
   Realistic.prototype.ui = function () {
     var b = this.btn, l = this.lab;
@@ -595,19 +605,23 @@
     l.style.cssText = "position:fixed;left:12px;top:12px;z-index:21;max-width:min(520px,calc(100vw - 200px));text-align:left;" +
       "background:rgba(5,8,20,.80);color:#f1e3b8;padding:6px 12px;border-radius:8px;pointer-events:none;" +
       "font:12px/1.35 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;border:1px solid rgba(201,138,0,.55)";
-    document.body.appendChild(b); document.body.appendChild(l);
-    this.btn = b; this.lab = l; this.ui();
+    document.body.appendChild(l);              // no switch: the realistic view is the 3-D view
+    this.lab = l; this.ui();
     window.addEventListener("hashchange", function () { lang = (location.hash.match(/lang=(pt|en|es)/) || [0, lang])[1]; self.ui(); });
   };
 
   function start() {
     if (typeof viewer === "undefined" || !viewer || !viewer.meta || !viewer.gl) { setTimeout(start, 400); return; }
-    fetch(BASE + "meta.json", { method: "HEAD", cache: "no-cache" }).then(function (r) {
-      if (!r.ok) return;                           // no scene files for this site: no switch
+    // realistic/index.json lists one scene per model grid (2 m, 20 m); take the one built for this viewer's grid
+    fetch(BASE + "index.json", { cache: "no-cache" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (ix) {
+      var sc = ((ix && ix.scenes) || []).filter(function (s) { return sameGrid(s.grid, viewer.meta); })[0];
+      if (!sc) return;                             // no scene for this site or this grid: plain view
       var R = new Realistic(viewer);
+      R.base = BASE + sc.dir + "/";
       viewer.realistic = R;
       viewer.realisticHook = function (S) { try { return R.render(S); } catch (e) { console.error(e); R.setOn(false); return false; } };
       R.mount();
+      R.toggle();                                  // the 3-D view is the realistic one; the plain view only as fallback
     }).catch(function () {});
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();

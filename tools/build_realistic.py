@@ -4,8 +4,11 @@
 
 DOMAIN_DIR       domain folder with fluxos_2m/dem_channel.asc (the grid of the viewer's heightmap)
 VIEWER_DATA_DIR  any exported viewer's data/ folder: city.json (OpenStreetMap buildings) and satellite.jpg
-OUT_DIR          written: buildings.bin.gz, trees.bin.gz, meta.json. On the server: <operational>/realistic/;
+OUT_DIR          written: buildings.bin.gz, trees.bin.gz, meta.json; and OUT_DIR/../index.json lists every scene
+                 folder next to it (e.g. realistic/2m, realistic/20m). On the server: <operational>/realistic/;
                  the site copies it to <site>/realistic/ and the viewer loads it when the switch is turned on.
+--grid, --dem    the viewer's grid folder and DEM (default fluxos_2m/dem_channel.asc; 20 m backup: fluxos/dem_banks.asc)
+--sat-grid, --sat-data  take trees and roof colours from another grid's sharper satellite picture (e.g. fluxos_2m)
 --dsm            optional LiDAR surface model (MDS) on the same 2 m grid as dem_channel.asc (ESRI ASCII or a
                  GeoTIFF read with rasterio). Building height = median(surface - terrain) inside the footprint.
                  Without it the heights are estimated (OpenStreetMap height where recorded, else 4-10 m).
@@ -58,12 +61,16 @@ def main() -> None:
     ap.add_argument("viewer_data", type=Path)
     ap.add_argument("out", type=Path)
     ap.add_argument("--dsm", type=Path)
+    ap.add_argument("--grid", default="fluxos_2m", help="grid folder of the viewer (fluxos_2m, or fluxos for the 20 m backup)")
+    ap.add_argument("--dem", default="dem_channel.asc", help="DEM of that grid used by the viewer (dem_banks.asc for 20 m)")
+    ap.add_argument("--sat-grid", help="take tree positions and roof colours from another grid's sharper satellite picture")
+    ap.add_argument("--sat-data", type=Path, help="viewer data/ folder of --sat-grid (satellite.jpg)")
     a = ap.parse_args()
     t00 = time.time()
     rng = np.random.default_rng(7)
-    dem = read_grid(a.domain / "fluxos_2m" / "dem_channel.asc")
+    dem = read_grid(a.domain / a.grid / a.dem)
     n_rows, n_cols = dem.shape
-    info = json.loads((a.domain / "fluxos_2m" / "dem_info.json").read_text())
+    info = json.loads((a.domain / a.grid / "dem_info.json").read_text())
     cs = float(info["cellsize"])
     SX, SZ = n_cols * cs, n_rows * cs          # metres spanned by u and v (0..1)
     dsm = read_grid(a.dsm) if a.dsm else None
@@ -81,13 +88,21 @@ def main() -> None:
         return map_coordinates(dem, [i, j], order=1, mode="nearest")
 
     city = json.loads((a.viewer_data / "city.json").read_text())
-    sat = Image.open(a.viewer_data / "satellite.jpg").convert("RGB")
+    # satellite picture for roof colours and trees: this grid's, or a sharper one of another grid (both UTM)
+    sgrid = a.sat_grid or a.grid
+    sinfo = json.loads((a.domain / sgrid / "dem_info.json").read_text())
+    sat = Image.open((a.sat_data if a.sat_grid else a.viewer_data) / "satellite.jpg").convert("RGB")
     SAT = np.asarray(sat).astype(np.float32) / 255
-    sres = SX / SAT.shape[1]                    # metres per satellite pixel
+    SXs, SZs = sinfo["ncols"] * float(sinfo["cellsize"]), sinfo["nrows"] * float(sinfo["cellsize"])
+    sres = SXs / SAT.shape[1]                   # metres per satellite pixel
+    # target frame = satellite frame + (dx, dz)   (x east, z south, from each grid's centre)
+    dx = (sinfo["xllcorner"] + SXs / 2) - (info["xllcorner"] + SX / 2)
+    dz = (info["yllcorner"] + SZ / 2) - (sinfo["yllcorner"] + SZs / 2)
 
     def colour(x, z):
-        r = np.clip(((np.asarray(z) / SZ + .5) * SAT.shape[0]).astype(int), 0, SAT.shape[0] - 1)
-        c = np.clip(((np.asarray(x) / SX + .5) * SAT.shape[1]).astype(int), 0, SAT.shape[1] - 1)
+        xs, zs = np.asarray(x) - dx, np.asarray(z) - dz
+        r = np.clip(((zs / SZs + .5) * SAT.shape[0]).astype(int), 0, SAT.shape[0] - 1)
+        c = np.clip(((xs / SXs + .5) * SAT.shape[1]).astype(int), 0, SAT.shape[1] - 1)
         return SAT[r, c]
 
     # ---- footprints
@@ -246,17 +261,22 @@ def main() -> None:
     d = distance_transform_edt(m) * sres
     pk = (d == maximum_filter(d, int(2.2 / sres) * 2 + 1)) & (d > 1.4)
     i, j = np.nonzero(pk)
-    x, z = -SX / 2 + (j + .5) * sres, -SZ / 2 + (i + .5) * sres
+    x, z = -SXs / 2 + (j + .5) * sres, -SZs / 2 + (i + .5) * sres     # satellite frame
     rad = np.minimum(d[i, j] * 1.25, 5.2)
+    # not in the river: the channel mask (dilated 3 cells) of the satellite's grid
+    cm = a.domain / sgrid / "channel_mask.asc"
+    if cm.is_file():
+        chm = read_grid(cm)
+        ch = maximum_filter(chm > 0, 7)
+        ii = (z / SZs + .5) * chm.shape[0] - .5
+        jj = (x / SXs + .5) * chm.shape[1] - .5
+        keep = ~ch[np.clip(np.round(ii).astype(int), 0, chm.shape[0] - 1), np.clip(np.round(jj).astype(int), 0, chm.shape[1] - 1)]
+        x, z, rad = x[keep], z[keep], rad[keep]
+    x, z = x + dx, z + dz                                               # into this grid's frame
+    keep = (np.abs(x) < SX / 2 - 1) & (np.abs(z) < SZ / 2 - 1)
+    x, z, rad = x[keep], z[keep], rad[keep]
     inb = fp[np.clip((z + SZ / 2).astype(int), 0, Hh - 1), np.clip((x + SX / 2).astype(int), 0, W - 1)]
     x, z, rad = x[~inb], z[~inb], rad[~inb]
-    # not in the river: the channel mask (dilated 3 cells) and wet-looking (blue-grey, dark) pixels
-    cm = a.domain / "fluxos_2m" / "channel_mask.asc"
-    if cm.is_file():
-        ch = maximum_filter(read_grid(cm) > 0, 7)
-        ii, jj = grid_ij(x, z)
-        keep = ~ch[np.clip(np.round(ii).astype(int), 0, n_rows - 1), np.clip(np.round(jj).astype(int), 0, n_cols - 1)]
-        x, z, rad = x[keep], z[keep], rad[keep]
     cx = colour(x, z)
     keep = ~((cx[:, 2] >= cx[:, 1] * .97) & (cx.mean(1) < .30))
     x, z, rad = x[keep], z[keep], rad[keep]
@@ -272,8 +292,18 @@ def main() -> None:
         "sources": {"terrain": info.get("source", ""), "buildings": city.get("source", "OpenStreetMap"),
                     "trees": "positions from the satellite picture; shapes drawn"},
         "built": time.strftime("%Y-%m-%d %H:%M"),
+        # the viewer loads the scene only on this grid (the 20 m backup viewer covers another area)
+        "grid": {k: json.loads((a.viewer_data / "metadata.json").read_text()).get(k) for k in ("width", "height", "cellsize", "bbox")}
+        if (a.viewer_data / "metadata.json").is_file() else None,
     }
     (a.out / "meta.json").write_text(json.dumps(meta, indent=1))
+    # index of all scenes next to this one (realistic/index.json): the viewer picks the one on its grid
+    scenes = []
+    for d in sorted(a.out.parent.iterdir()):
+        mf = d / "meta.json"
+        if d.is_dir() and mf.is_file():
+            scenes.append({"dir": d.name, "grid": json.loads(mf.read_text()).get("grid")})
+    (a.out.parent / "index.json").write_text(json.dumps({"scenes": scenes}, indent=1))
     print(json.dumps({k: v for k, v in meta.items() if k != "tiles"}, indent=1), len(tiles), "tiles")
 
 
