@@ -202,22 +202,28 @@ def likelihood_map(hyd_dir: Path, cellsize: float) -> dict | None:
 
 
 ADAPTER_JS = Path(__file__).with_name("fluxos_web") / "operational.js"
+# "Realistic view" switch: shows only where the site has the scene files (<site>/realistic/meta.json)
+REALISTIC_JS = Path(__file__).with_name("fluxos_web") / "realistic.js"
 
 
 def inject_operational_adapter(webgl_dir: Path) -> None:
-    """Add the floodcast operational adapter (basic controls, synced rain/sun/time) to a viewer."""
+    """Add the floodcast operational adapter (basic controls, synced rain/sun/time) and the realistic-view
+    switch to a viewer."""
     import hashlib
     import re
 
-    shutil.copyfile(ADAPTER_JS, webgl_dir / "operational.js")
     page = webgl_dir / "index.html"
     html = page.read_text()
-    ver = hashlib.sha1(ADAPTER_JS.read_bytes()).hexdigest()[:10]   # browsers fetch a new adapter when it changes
-    tag = f'<script src="operational.js?v={ver}"></script>'
-    if tag not in html:
-        html = re.sub(r'<script src="operational\.js(\?v=[0-9a-f]*)?"></script>\n?', "", html)
-        html = html.replace("</body>", tag + "\n</body>", 1) if "</body>" in html else html + tag
-        page.write_text(html)
+    for js in (ADAPTER_JS, REALISTIC_JS):
+        if not js.is_file():
+            continue
+        shutil.copyfile(js, webgl_dir / js.name)
+        ver = hashlib.sha1(js.read_bytes()).hexdigest()[:10]   # browsers fetch a new script when it changes
+        tag = f'<script src="{js.name}?v={ver}"></script>'
+        if tag not in html:
+            html = re.sub(r'<script src="' + re.escape(js.name) + r'(\?v=[0-9a-f]*)?"></script>\n?', "", html)
+            html = html.replace("</body>", tag + "\n</body>", 1) if "</body>" in html else html + tag
+    page.write_text(html)
 
 
 class FluxosEngine:

@@ -3989,6 +3989,14 @@ class FloodViewer3D {
         const invVP = Mat4.create();
         Mat4.invert(invVP, mvp);
 
+        // "Realistic view" (realistic.js, injected by the floodcast site): when it is on it draws the
+        // whole scene itself and this frame ends here.
+        if (this.realisticHook && this.realisticHook({ gl, mvp, invVP, eye, sunDir, velTex, velTexNext, cw, ch })) {
+            if (this.recorder) this.recorder.captureIfRecording();
+            requestAnimationFrame(() => this.render());
+            return;
+        }
+
         // ============================================================
         // Bind scene FBO — all scene passes render here
         // ============================================================

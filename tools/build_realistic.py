@@ -1,0 +1,281 @@
+"""Scene files for the 3-D viewer's "Realistic view" (drawn buildings and trees), built once per domain.
+
+    python tools/build_realistic.py DOMAIN_DIR VIEWER_DATA_DIR OUT_DIR [--dsm DSM.tif]
+
+DOMAIN_DIR       domain folder with fluxos_2m/dem_channel.asc (the grid of the viewer's heightmap)
+VIEWER_DATA_DIR  any exported viewer's data/ folder: city.json (OpenStreetMap buildings) and satellite.jpg
+OUT_DIR          written: buildings.bin.gz, trees.bin.gz, meta.json. On the server: <operational>/realistic/;
+                 the site copies it to <site>/realistic/ and the viewer loads it when the switch is turned on.
+--dsm            optional LiDAR surface model (MDS) on the same 2 m grid as dem_channel.asc (ESRI ASCII or a
+                 GeoTIFF read with rasterio). Building height = median(surface - terrain) inside the footprint.
+                 Without it the heights are estimated (OpenStreetMap height where recorded, else 4-10 m).
+
+Frame: metres from the centre of the grid, X east, Z south, Y = the heightmap's elevation (datum of the DEM,
+the same numbers the viewer decodes). Adapted from the ue-hydro website's flood-card scene (build.py).
+
+buildings.bin: float32 x 12 per vertex = position(3) normal(3) uv(2) material(1) tint(3)
+  material 0 wall: uv = (0..1 along the wall, metres above the building's ground), tint = (bays [+0.5 flat roof],
+             random 0..1, height_dm * 1000 + wall length m)
+  material 1 tiled roof / 1.5 flat roof: uv = (metres along the nearest edge, metres in from it), tint = colour
+  material 2 eave board: tint = colour
+trees.bin: float32 x 4 per tree = x, ground y, z, crown radius (m)
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import time
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageDraw
+from scipy.ndimage import distance_transform_edt, gaussian_filter, map_coordinates, maximum_filter
+from scipy.spatial import Delaunay
+from shapely import contains_xy, distance, points
+from shapely.geometry import Point, Polygon
+from shapely.strtree import STRtree
+
+Image.MAX_IMAGE_PIXELS = None
+
+
+def write_gz(path: Path, data: bytes) -> None:
+    """gzip-compressed (the viewer unpacks it with DecompressionStream): ~8x smaller to download."""
+    import gzip
+    path.write_bytes(gzip.compress(data, compresslevel=9, mtime=0))
+
+
+def read_grid(path: Path) -> np.ndarray:
+    if path.suffix.lower() in (".asc", ".txt"):
+        return np.loadtxt(path, skiprows=6).astype(np.float32)
+    import rasterio
+    with rasterio.open(path) as r:
+        return r.read(1).astype(np.float32)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("domain", type=Path)
+    ap.add_argument("viewer_data", type=Path)
+    ap.add_argument("out", type=Path)
+    ap.add_argument("--dsm", type=Path)
+    a = ap.parse_args()
+    t00 = time.time()
+    rng = np.random.default_rng(7)
+    dem = read_grid(a.domain / "fluxos_2m" / "dem_channel.asc")
+    n_rows, n_cols = dem.shape
+    info = json.loads((a.domain / "fluxos_2m" / "dem_info.json").read_text())
+    cs = float(info["cellsize"])
+    SX, SZ = n_cols * cs, n_rows * cs          # metres spanned by u and v (0..1)
+    dsm = read_grid(a.dsm) if a.dsm else None
+    if dsm is not None and dsm.shape != dem.shape:
+        raise SystemExit(f"surface model {dsm.shape} is not on the terrain grid {dem.shape}")
+
+    def L(u, v):
+        return (u - .5) * SX, (v - .5) * SZ
+
+    def grid_ij(x, z):
+        return (np.asarray(z) / SZ + .5) * n_rows - .5, (np.asarray(x) / SX + .5) * n_cols - .5
+
+    def ground(x, z):
+        i, j = grid_ij(x, z)
+        return map_coordinates(dem, [i, j], order=1, mode="nearest")
+
+    city = json.loads((a.viewer_data / "city.json").read_text())
+    sat = Image.open(a.viewer_data / "satellite.jpg").convert("RGB")
+    SAT = np.asarray(sat).astype(np.float32) / 255
+    sres = SX / SAT.shape[1]                    # metres per satellite pixel
+
+    def colour(x, z):
+        r = np.clip(((np.asarray(z) / SZ + .5) * SAT.shape[0]).astype(int), 0, SAT.shape[0] - 1)
+        c = np.clip(((np.asarray(x) / SX + .5) * SAT.shape[1]).astype(int), 0, SAT.shape[1] - 1)
+        return SAT[r, c]
+
+    # ---- footprints
+    B, rec = [], {}
+    for b in city["buildings"]:
+        r = np.array(b.get("ring") or [])
+        if len(r) < 3:
+            continue
+        p = Polygon([L(*q) for q in r]).buffer(0)
+        if p.geom_type == "MultiPolygon":
+            p = max(p.geoms, key=lambda g: g.area)
+        if p.is_empty or p.area < 14 or p.area > 6000:
+            continue
+        B.append(p.simplify(.25))
+        if b.get("height_m"):
+            rec[len(B) - 1] = float(b["height_m"])
+    tree = STRtree(B)
+    V: list[np.ndarray] = []
+
+    def tri(P, n, uv, mat, tint):
+        P = np.asarray(P, np.float32)
+        V.append(np.column_stack([P, np.broadcast_to(n, (len(P), 3)), uv, np.full(len(P), mat),
+                                  np.broadcast_to(tint, (len(P), 3))]).astype(np.float32))
+
+    n_dsm = n_rec = n_est = 0
+    for bi, p in enumerate(B):
+        e = np.array(p.exterior.coords)[:-1]
+        if not Polygon(e).exterior.is_ccw:
+            e = e[::-1]
+        g = float(ground(e[:, 0], e[:, 1]).min())
+        gt = float(np.median(ground(e[:, 0], e[:, 1])))
+        H = None
+        if dsm is not None:                     # LiDAR: surface minus terrain inside the footprint
+            x0, z0, x1, z1 = p.bounds
+            X, Z = np.meshgrid(np.arange(x0 + 1, x1, 1.0), np.arange(z0 + 1, z1, 1.0))
+            X, Z = X.ravel(), Z.ravel()
+            ok = contains_xy(p.buffer(-.8), X, Z)
+            if ok.sum() >= 4:
+                i, j = grid_ij(X[ok], Z[ok])
+                d = map_coordinates(dsm, [i, j], order=0, mode="nearest") - map_coordinates(dem, [i, j], order=1, mode="nearest")
+                d = d[np.isfinite(d) & (d > 1.5) & (d < 60)]
+                if len(d) >= 4:
+                    H = float(np.percentile(d, 75)); n_dsm += 1
+        if H is None and bi in rec:
+            H = rec[bi]; n_rec += 1
+        if H is None:
+            H = [4.2, 6.6, 6.9, 9.4][min(3, int(rng.random() * 3.4 + (p.area > 220) * .8))] + rng.random() * .7
+            n_est += 1
+        flat = p.area > 900                     # large footprints: flat roofs (sheds, schools, halls)
+        top = gt + H
+        hs = rng.random()
+        for q in range(len(e)):                 # walls
+            a0, b0 = e[q], e[(q + 1) % len(e)]
+            ln = float(np.hypot(*(b0 - a0)))
+            if ln < .15:
+                continue
+            n = np.array([(b0 - a0)[1], -(b0 - a0)[0]]) / ln
+            mid = (a0 + b0) / 2 + n * .7
+            party = any(i != bi and B[i].contains(Point(*mid)) for i in tree.query(Point(*mid)))
+            nb = 0 if (ln < 2.3 or party) else max(1, round(ln / 2.9))
+            P = [[a0[0], g - 1, a0[1]], [b0[0], g - 1, b0[1]], [b0[0], top, b0[1]],
+                 [a0[0], g - 1, a0[1]], [b0[0], top, b0[1]], [a0[0], top, a0[1]]]
+            uv = np.array([[0, g - 1 - gt], [1, g - 1 - gt], [1, H], [0, g - 1 - gt], [1, H], [0, H]])
+            tri(P, [n[0], 0, n[1]], uv, 0, [nb + (.5 if flat else 0), hs, int(H * 10) * 1000 + min(ln, 900)])
+        pr = p.buffer(0.0 if flat else .38, join_style=2)   # roof (eaves overhang 0.38 m)
+        if pr.geom_type != "Polygon":
+            pr = max(pr.geoms, key=lambda g: g.area)
+        ex = np.array(pr.exterior.coords)[:-1]
+        sp = 2.0
+        bd = []
+        for q in range(len(ex)):
+            a0, b0 = ex[q], ex[(q + 1) % len(ex)]
+            m = max(1, int(np.hypot(*(b0 - a0)) / (sp * 1.4)))
+            bd += [a0 + (b0 - a0) * i / m for i in range(m)]
+        x0, z0, x1, z1 = pr.bounds
+        X, Z = np.meshgrid(np.arange(x0 + sp / 2, x1, sp), np.arange(z0 + sp / 2, z1, sp))
+        X, Z = X.ravel(), Z.ravel()
+        ok = contains_xy(pr, X, Z)
+        X, Z = X[ok], Z[ok]
+        if len(X):
+            o = distance(points(X, Z), pr.exterior) > sp * .35
+            X, Z = X[o], Z[o]
+        pts = np.vstack([np.array(bd), np.column_stack([X, Z])]) if len(X) else np.array(bd)
+        if len(pts) < 3:
+            continue
+        try:
+            tr = Delaunay(pts).simplices
+        except Exception:  # noqa: BLE001 - degenerate footprint: walls only
+            continue
+        cc = pts[tr].mean(1)
+        tr = tr[contains_xy(pr, cc[:, 0], cc[:, 1])]
+        if not len(tr):
+            continue
+        dst = distance(points(pts[:, 0], pts[:, 1]), pr.exterior)
+        sl = 0 if flat else .40
+        hm = 0 if flat else min(3.2, dst.max() * sl)
+        y = top - (0 if flat else .12) + np.minimum(dst * sl, hm)
+        cc = pts[tr].mean(1)
+        E1 = np.roll(ex, -1, 0) - ex
+        el = np.maximum(np.hypot(E1[:, 0], E1[:, 1]), 1e-6)
+        D = []
+        for q in range(len(ex)):
+            s = np.clip(((cc - ex[q]) @ E1[q]) / el[q] ** 2, 0, 1)
+            D.append(np.hypot(*(cc - ex[q] - s[:, None] * E1[q]).T))
+        ed = np.argmin(D, 0)
+        dirn = E1[ed] / el[ed][:, None]
+        inn = np.column_stack([-dirn[:, 1], dirn[:, 0]])
+        tp = ex[ed] + E1[ed] / 2 + inn * .05
+        inn[~contains_xy(pr, tp[:, 0], tp[:, 1])] *= -1
+        nn = np.column_stack([-inn[:, 0] * sl, np.ones(len(cc)), -inn[:, 1] * sl])
+        nn /= np.linalg.norm(nn, axis=1)[:, None]
+        cx = colour(*(np.column_stack([X, Z]).T if len(X) else (np.array([p.centroid.x]), np.array([p.centroid.y]))))
+        o = (cx[:, 0] > cx[:, 2] * 1.25) & (cx[:, 0] > .35)   # roof colour: the terracotta pixels inside
+        tint = np.median(cx[o], 0) if o.sum() > max(3, .15 * len(cx)) else (np.median(cx, 0) if flat else np.array([.62, .40, .29]))
+        if not flat:
+            tint = tint * .6 + np.array([.60, .36, .25]) * .4
+        P = np.column_stack([pts[:, 0], y, pts[:, 1]])[tr].reshape(-1, 3)
+        al = np.einsum("ij,ij->i", (pts[tr].reshape(-1, 2) - np.repeat(ex[ed], 3, 0)), np.repeat(dirn, 3, 0))
+        tri(P, np.repeat(nn, 3, 0), np.column_stack([al, dst[tr].reshape(-1)]), 1.5 if flat else 1, tint)
+        if not flat:                            # eave board
+            for q in range(len(ex)):
+                a0, b0 = ex[q], ex[(q + 1) % len(ex)]
+                n = np.array([(b0 - a0)[1], -(b0 - a0)[0]]) / max(1e-6, np.hypot(*(b0 - a0)))
+                yb, yt = top - .42, top - .12
+                tri([[a0[0], yb, a0[1]], [b0[0], yb, b0[1]], [b0[0], yt, b0[1]],
+                     [a0[0], yb, a0[1]], [b0[0], yt, b0[1]], [a0[0], yt, a0[1]]], [n[0], 0, n[1]], np.zeros((6, 2)), 2,
+                    [.80, .77, .72])
+    a.out.mkdir(parents=True, exist_ok=True)
+    mesh = np.vstack(V) if V else np.zeros((0, 12), np.float32)
+    # triangles sorted into 200 m tiles, so a phone can draw only the tiles near the camera
+    TILE = 200.0
+    c3 = mesh[:, [0, 2]].reshape(-1, 3, 2).mean(1)
+    tk = np.floor(c3 / TILE).astype(int)
+    order = np.lexsort((tk[:, 0], tk[:, 1]))
+    mesh = mesh.reshape(-1, 3, 12)[order].reshape(-1, 12)
+    tk = tk[order]
+    tiles = []
+    if len(tk):
+        cut = np.flatnonzero(np.any(np.diff(tk, axis=0) != 0, axis=1)) + 1
+        for s0, s1 in zip(np.r_[0, cut], np.r_[cut, len(tk)]):
+            tiles.append([float((tk[s0, 0] + .5) * TILE), float((tk[s0, 1] + .5) * TILE), int(s0 * 3), int((s1 - s0) * 3)])
+    write_gz(a.out / "buildings.bin.gz", mesh.astype(np.float32).tobytes())
+    print(f"buildings {len(B)} (heights: LiDAR {n_dsm}, OpenStreetMap {n_rec}, estimated {n_est}), "
+          f"vertices {len(mesh)}, {time.time() - t00:.1f} s")
+
+    # ---- trees: dark green blobs of the picture, not inside a building
+    W, Hh = int(SX), int(SZ)
+    fp = Image.new("L", (W, Hh), 0)
+    dr = ImageDraw.Draw(fp)
+    for p in B:
+        dr.polygon([(x + SX / 2, z + SZ / 2) for x, z in p.exterior.coords], fill=1)
+    fp = np.asarray(fp) > 0
+    r, g_, b = [gaussian_filter(SAT[..., c], .5 / sres) for c in range(3)]
+    m = (g_ > r * 1.03) & (g_ > b * 1.02) & ((r + g_ + b) / 3 < .36)
+    m = gaussian_filter(m.astype(np.float32), .6 / sres) > .5
+    d = distance_transform_edt(m) * sres
+    pk = (d == maximum_filter(d, int(2.2 / sres) * 2 + 1)) & (d > 1.4)
+    i, j = np.nonzero(pk)
+    x, z = -SX / 2 + (j + .5) * sres, -SZ / 2 + (i + .5) * sres
+    rad = np.minimum(d[i, j] * 1.25, 5.2)
+    inb = fp[np.clip((z + SZ / 2).astype(int), 0, Hh - 1), np.clip((x + SX / 2).astype(int), 0, W - 1)]
+    x, z, rad = x[~inb], z[~inb], rad[~inb]
+    # not in the river: the channel mask (dilated 3 cells) and wet-looking (blue-grey, dark) pixels
+    cm = a.domain / "fluxos_2m" / "channel_mask.asc"
+    if cm.is_file():
+        ch = maximum_filter(read_grid(cm) > 0, 7)
+        ii, jj = grid_ij(x, z)
+        keep = ~ch[np.clip(np.round(ii).astype(int), 0, n_rows - 1), np.clip(np.round(jj).astype(int), 0, n_cols - 1)]
+        x, z, rad = x[keep], z[keep], rad[keep]
+    cx = colour(x, z)
+    keep = ~((cx[:, 2] >= cx[:, 1] * .97) & (cx.mean(1) < .30))
+    x, z, rad = x[keep], z[keep], rad[keep]
+    T = np.column_stack([x, ground(x, z), z, rad]).astype(np.float32)
+    write_gz(a.out / "trees.bin.gz", T.tobytes())
+    print(f"trees {len(T)}, {time.time() - t00:.1f} s")
+
+    meta = {
+        "frame": "metres from the grid centre: X east, Z south; Y = heightmap elevation (DEM datum)",
+        "tile_m": TILE, "tiles": tiles,   # [centre x, centre z, first vertex, vertex count]
+        "span_m": [SX, SZ], "n_buildings": len(B), "n_vertices": int(len(mesh)), "n_trees": int(len(T)),
+        "heights": {"lidar": n_dsm, "openstreetmap": n_rec, "estimated": n_est},
+        "sources": {"terrain": info.get("source", ""), "buildings": city.get("source", "OpenStreetMap"),
+                    "trees": "positions from the satellite picture; shapes drawn"},
+        "built": time.strftime("%Y-%m-%d %H:%M"),
+    }
+    (a.out / "meta.json").write_text(json.dumps(meta, indent=1))
+    print(json.dumps({k: v for k, v in meta.items() if k != "tiles"}, indent=1), len(tiles), "tiles")
+
+
+if __name__ == "__main__":
+    main()
