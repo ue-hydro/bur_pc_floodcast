@@ -21,12 +21,16 @@ class Mesher:
 
     def __init__(self, tri):
         self.tri = tri
+        self.mat = 2                              # 2 plain paint, 2.7 masonry
 
-    def quad(self, P, col):
+    def quad(self, P, col, out=None):
+        """quad P0..P3; with `out` (a point inside the solid) the normal is turned to face away from it"""
         P = np.asarray(P, float)
         n = np.cross(P[1] - P[0], P[2] - P[0])
         n = n / (np.linalg.norm(n) or 1)
-        self.tri(P[[0, 1, 2, 0, 2, 3]], n, np.zeros((6, 2)), 2, col)
+        if out is not None and np.dot(n, P.mean(0) - np.asarray(out, float)) < 0:
+            n = -n
+        self.tri(P[[0, 1, 2, 0, 2, 3]], n, np.zeros((6, 2)), self.mat, col)
 
     def beam(self, p0, p1, hw, hh, col, up=(0, 1, 0), ends=True):
         """box from p0 to p1, half-width hw across, half-height hh towards `up` (squared to the beam)"""
@@ -65,10 +69,10 @@ class Mesher:
             e1 = a * np.cos(an[k + 1]) + b * np.sin(an[k + 1])
             n = (e0 + e1) / np.linalg.norm(e0 + e1)
             P = np.array([p0 + e0 * r, p0 + e1 * r, p1 + e1 * r, p1 + e0 * r])
-            self.tri(P[[0, 1, 2, 0, 2, 3]], n, np.zeros((6, 2)), 2, col)
+            self.tri(P[[0, 1, 2, 0, 2, 3]], n, np.zeros((6, 2)), self.mat, col)
             if cap:
-                self.tri([p1, p1 + e0 * r, p1 + e1 * r], d, np.zeros((3, 2)), 2, col)
-                self.tri([p0, p0 + e1 * r, p0 + e0 * r], -d, np.zeros((3, 2)), 2, col)
+                self.tri([p1, p1 + e0 * r, p1 + e1 * r], d, np.zeros((3, 2)), self.mat, col)
+                self.tri([p0, p0 + e1 * r, p0 + e0 * r], -d, np.zeros((3, 2)), self.mat, col)
 
     def column(self, x, z, y0, y1, r, col, sides=10):
         self.cyl([x, y0, z], [x, y1, z], r, col, sides)

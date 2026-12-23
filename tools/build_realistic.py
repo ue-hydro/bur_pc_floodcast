@@ -39,6 +39,8 @@ from shapely.geometry import LineString, Point, Polygon
 from shapely.strtree import STRtree
 
 import realistic_bridges as RB  # noqa: E402  (tools/, next to this script)
+import realistic_landmarks as RL  # noqa: E402
+import realistic_roads as RR  # noqa: E402
 
 Image.MAX_IMAGE_PIXELS = None
 
@@ -117,6 +119,7 @@ def main() -> None:
     bctx = RB.Ctx(utm2, ground, off)
     bspec = json.loads((a.domain / "bridges.json").read_text())["bridges"] if (a.domain / "bridges.json").is_file() else []
     bridge_lines = [LineString(RB.axis_points(bctx, bs)) for bs in bspec]
+    lspec, opolys, otags, owalls = RL.load(a.domain, utm2)   # landmarks: churches, clock tower, castle walls
 
     # ---- footprints
     B, rec = [], {}
@@ -142,8 +145,17 @@ def main() -> None:
         V.append(np.column_stack([P, np.broadcast_to(n, (len(P), 3)), uv, np.full(len(P), mat),
                                   np.broadcast_to(tint, (len(P), 3))]).astype(np.float32))
 
+    M = RB.Mesher(tri)
+    BT = RL.match(B, opolys, otags)             # OpenStreetMap tags under each footprint
+    rng2 = np.random.default_rng(11)            # chimneys (kept apart from the heights' random stream)
+    churches, clock_towers, n_chim = [], [], 0
     n_dsm = n_rec = n_est = 0
     for bi, p in enumerate(B):
+        tws = RL.tower_spec(lspec, BT[bi])
+        if tws:                                 # the clock tower is drawn whole by realistic_landmarks
+            clock_towers.append((p, tws))
+            continue
+        chs = RL.church_spec(lspec, BT[bi])
         e = np.array(p.exterior.coords)[:-1]
         if not Polygon(e).exterior.is_ccw:
             e = e[::-1]
@@ -167,8 +179,12 @@ def main() -> None:
             H = [4.2, 6.6, 6.9, 9.4][min(3, int(rng.random() * 3.4 + (p.area > 220) * .8))] + rng.random() * .7
             n_est += 1
         flat = p.area > 900                     # large footprints: flat roofs (sheds, schools, halls)
-        top = gt + H
         hs = rng.random()
+        if chs:                                 # church: white nave of its own height, gabled roof, few windows
+            H, flat, hs = chs["nave_m"], False, .04
+        top = gt + H
+        if chs:
+            churches.append((p, top, chs))
         for q in range(len(e)):                 # walls
             a0, b0 = e[q], e[(q + 1) % len(e)]
             ln = float(np.hypot(*(b0 - a0)))
@@ -177,7 +193,7 @@ def main() -> None:
             n = np.array([(b0 - a0)[1], -(b0 - a0)[0]]) / ln
             mid = (a0 + b0) / 2 + n * .7
             party = any(i != bi and B[i].contains(Point(*mid)) for i in tree.query(Point(*mid)))
-            nb = 0 if (ln < 2.3 or party) else max(1, round(ln / 2.9))
+            nb = 0 if (ln < 2.3 or party or chs) else max(1, round(ln / 2.9))   # churches: openings drawn by realistic_landmarks
             P = [[a0[0], g - 1, a0[1]], [b0[0], g - 1, b0[1]], [b0[0], top, b0[1]],
                  [a0[0], g - 1, a0[1]], [b0[0], top, b0[1]], [a0[0], top, a0[1]]]
             uv = np.array([[0, g - 1 - gt], [1, g - 1 - gt], [1, H], [0, g - 1 - gt], [1, H], [0, H]])
@@ -232,11 +248,22 @@ def main() -> None:
         cx = colour(*(np.column_stack([X, Z]).T if len(X) else (np.array([p.centroid.x]), np.array([p.centroid.y]))))
         o = (cx[:, 0] > cx[:, 2] * 1.25) & (cx[:, 0] > .35)   # roof colour: the terracotta pixels inside
         tint = np.median(cx[o], 0) if o.sum() > max(3, .15 * len(cx)) else (np.median(cx, 0) if flat else np.array([.62, .40, .29]))
-        if not flat:
-            tint = tint * .6 + np.array([.60, .36, .25]) * .4
+        if not flat:                            # the bright orange of the photographs (new and old tiles)
+            tint = tint * .45 + np.array([.74, .38, .21]) * .55 * (.9 + .2 * rng2.random())
         P = np.column_stack([pts[:, 0], y, pts[:, 1]])[tr].reshape(-1, 3)
         al = np.einsum("ij,ij->i", (pts[tr].reshape(-1, 2) - np.repeat(ex[ed], 3, 0)), np.repeat(dirn, 3, 0))
         tri(P, np.repeat(nn, 3, 0), np.column_stack([al, dst[tr].reshape(-1)]), 1.5 if flat else 1, tint)
+        if not flat and not chs and p.area > 30 and rng2.random() < .6:   # white Alentejo chimney near the ridge
+            k = int(np.argmax(dst - .25 * rng2.random() * dst.max()))
+            cyy = top - .12 + min(dst[k] * sl, hm)
+            big = rng2.random() < .25
+            cw, cd, chh = (.95, .6, 1.9) if big else (.65, .5, 1.25)
+            RL.box(M, pts[k], (1, 0), (0, 1), cw / 2, cd / 2, cyy - .6, cyy + chh, RL.WHITE)
+            RL.box(M, pts[k], (1, 0), (0, 1), cw / 2 + .1, cd / 2 + .1, cyy + chh, cyy + chh + .12, RL.STONE)
+            if big:                             # pierced top of the tall chimneys
+                for sx in (-1, 1):
+                    RL.arch_opening(M, [pts[k][0] + sx * cw / 2, cyy + chh - .75, pts[k][1]], [sx, 0, 0], .28, .5, RL.DARK)
+            n_chim += 1
         if not flat:                            # eave board
             for q in range(len(ex)):
                 a0, b0 = ex[q], ex[(q + 1) % len(ex)]
@@ -245,8 +272,22 @@ def main() -> None:
                 tri([[a0[0], yb, a0[1]], [b0[0], yb, b0[1]], [b0[0], yt, b0[1]],
                      [a0[0], yb, a0[1]], [b0[0], yt, b0[1]], [a0[0], yt, a0[1]]], [n[0], 0, n[1]], np.zeros((6, 2)), 2,
                     [.80, .77, .72])
+    # ---- landmarks: church towers and dressings, the clock tower, the castle walls (landmarks.json)
+    for p, top, chs in churches:
+        RL.church(M, p, ground, top, chs)
+    for p, tws in clock_towers:
+        RL.clock_tower(M, p, ground, tws)
+    n_wt = RL.city_walls(M, owalls, ground, lspec["city_walls"]) if owalls and "city_walls" in lspec else 0
+    print(f"landmarks: {len(churches)} churches, {len(clock_towers)} clock tower, {len(owalls)} wall lines with {n_wt} towers, {n_chim} chimneys")
+    # ---- streets: surfaces by OpenStreetMap class/surface, kerbs and pavements in town (realistic_roads.py)
+    if (a.domain / "osm_detail.json").is_file():
+        st = lspec.get("streets", {})
+        oxy = utm2([st["old_town_utm"]])[0] if "old_town_utm" in st else None
+        n_st, m_st = RR.build(tri, json.loads((a.domain / "osm_detail.json").read_text())["ways"], utm2, ground,
+                              (SX / 2, SZ / 2), tree, B, oxy, st.get("old_town_m", 0))
+        print(f"streets: {n_st} ways, {m_st / 1000:.1f} km")
     # ---- bridges (the LiDAR terrain has them taken out): drawn from photographs, see bridges.json
-    bridges_drawn = RB.build_all(RB.Mesher(tri), bctx, bspec, (SX / 2, SZ / 2))
+    bridges_drawn = RB.build_all(M, bctx, bspec, (SX / 2, SZ / 2))
     n_bridge = len(bridges_drawn)
     print("bridges:", ", ".join(bridges_drawn))
     a.out.mkdir(parents=True, exist_ok=True)

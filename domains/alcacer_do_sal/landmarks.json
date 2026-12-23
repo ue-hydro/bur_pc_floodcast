@@ -1,0 +1,92 @@
+{
+  "about": "Landmarks drawn with their own shapes in the 3-D view's realistic scene (tools/realistic_landmarks.py), matched to OpenStreetMap footprints by name (osm_detail.json). Shapes and colours from Wikimedia Commons photographs; sizes estimated from the photos and the footprints.",
+  "churches": {
+    "default": {
+      "nave_m": 10.5,
+      "towers": 1,
+      "cap": "pyramid",
+      "facade": "W",
+      "tower_side": "right"
+    },
+    "Igreja de Santiago": {
+      "nave_m": 13.0,
+      "towers": 2,
+      "cap": "bell",
+      "facade": "S",
+      "tower_m": 21.0,
+      "source": "Wikimedia Commons, Category:Igreja de Santiago (Alcácer do Sal): white Baroque front to the river, twin towers with bell-shaped caps and finials, grey stone pilasters and cornices"
+    },
+    "Igreja de Santa Maria do Castelo": {
+      "nave_m": 10.0,
+      "towers": 1,
+      "cap": "pyramid",
+      "facade": "W",
+      "tower_side": "left",
+      "tower_m": 17.0,
+      "source": "Wikimedia Commons, Category:Igreja matriz de Alcácer do Sal: white walls with granite quoins, one bell tower with arched openings, white pyramid spire with corner finials"
+    },
+    "Igreja da Misericordia": {
+      "nave_m": 9.5,
+      "towers": 0,
+      "facade": "S"
+    },
+    "Igreja do Espírito Santo": {
+      "nave_m": 9.0,
+      "towers": 0,
+      "facade": "W"
+    },
+    "Igreja de Santo António": {
+      "nave_m": 9.0,
+      "towers": 1,
+      "cap": "pyramid",
+      "facade": "W"
+    },
+    "Igreja Nossa Senhora da Graça": {
+      "nave_m": 9.0,
+      "towers": 1,
+      "cap": "pyramid",
+      "facade": "W"
+    },
+    "Santuário do Senhor dos Mártires": {
+      "nave_m": 11.0,
+      "towers": 1,
+      "cap": "pyramid",
+      "facade": "W",
+      "tower_m": 17.0
+    }
+  },
+  "towers": {
+    "Torre do Relógio": {
+      "height_m": 15.0,
+      "belfry_m": 4.2,
+      "cap": "pyramid",
+      "stone": [
+        0.74,
+        0.66,
+        0.52
+      ],
+      "source": "Wikimedia Commons, Category:Castelo de Alcácer do Sal (photos of the riverfront): tall tan stone tower on the castle hill with a white belfry and spire"
+    }
+  },
+  "city_walls": {
+    "height_m": 6.8,
+    "thickness_m": 2.4,
+    "tower_every_m": 38.0,
+    "tower_m": 11.0,
+    "tower_side_m": 6.5,
+    "colour": [
+      0.64,
+      0.55,
+      0.41
+    ],
+    "source": "Wikimedia Commons, Category:Castelo de Alcácer do Sal: rammed-earth (taipa) walls in tan, square towers with merlons; wall lines from OpenStreetMap barrier=city_wall"
+  },
+  "streets": {
+    "old_town_utm": [
+      542715.5,
+      4247148.2
+    ],
+    "old_town_m": 430.0,
+    "source": "surfaces: OpenStreetMap surface tags where mapped; otherwise by class: granite setts in the old town (town webcam: riverfront square), white limestone calcada on pedestrian streets and pavements, asphalt elsewhere"
+  }
+}

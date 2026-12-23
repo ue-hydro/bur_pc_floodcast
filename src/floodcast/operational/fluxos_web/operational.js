@@ -219,6 +219,9 @@
   function tick(now) {
     var t = viewer._simSeconds ? viewer._simSeconds() : 0;
     try { viewer.forecastWeather = weatherAt(pageT != null ? pageT : t); } catch (e) {}
+    // near clipping plane that follows the camera: the template's fixed 0.01 world units is ~40 m on the 2 m grid,
+    // which cut away the nearest streets when zoomed in
+    try { var cm = viewer.camera; if (!cm.ground) cm.near = Math.max(2e-5, Math.min(.01, cm.distance * .04)); } catch (e) {}
     if (rainOn) {
       var mm = rainAt(pageT != null ? pageT : t);   // the page's time, so rain shows even after the flood run ends
       // any measurable rain is visible; 8 mm/h ~ heavy downpour

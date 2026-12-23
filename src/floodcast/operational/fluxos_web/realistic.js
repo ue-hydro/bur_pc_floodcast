@@ -83,21 +83,29 @@
     "float lev(vec3 p){vec2 t=vec2(p.x/uSpan.x+.5,p.z/uSpan.y+.5);vec4 a=texture2D(uVel,t),b=texture2D(uVel2,t);" +
     " float dp=mix(a.b*step(.5,a.a),b.b*step(.5,b.a),uFrac)*uHmax;if(dp<.02)return -1e4;vec4 h=texture2D(uHm,t);return uZmin+(h.r+h.g/256.)*uZr+dp;}" +
     "void main(){if(w.y<uClip)discard;vec3 n=normalize(N),v=normalize(uEye-w);vec3 c;float glass=0.,ao=1.,wet=.06;" +
-    " if(mt<.5){" +   // plastered wall
+    " if(mt<.5){" +   // plastered wall (Alcacer photos: mostly bright white; trims painted; iron balconies)
     "  float nb=floor(tf.x+.01),fl=fract(tf.x+.01)>.25?1.:0.,hs=tf.y,H=floor(tf.z/1000.+.0001)/10.,L=mod(tf.z,1000.),x=q.x*L,y=q.y;vec2 fw=vec2(fwidth(x),fwidth(y))*.6+.004;" +
-    "  c=hs<.70?vec3(.74,.73,.70):hs<.80?vec3(.74,.66,.50):hs<.87?vec3(.72,.57,.33):hs<.93?vec3(.66,.46,.38):vec3(.55,.55,.53);if(fl>.5)c=vec3(.72,.72,.71);" +
-    "  float a=fbm(vec2(x*.7+hs*90.,y*.45)),st=fbm(vec2(x*2.6+hs*40.,y*.16));c*=.80+.26*a;c*=1.-.30*smoothstep(.48,.78,st)*smoothstep(0.,H,y)*(.4+.6*uStorm);c*=1.-.28*exp(-max(y,0.)*1.3);" +
-    "  float bh=fract(hs*17.3);if(fl<.5&&bh<.62){vec3 bc=bh<.24?vec3(.10,.19,.36):bh<.42?vec3(.52,.33,.09):vec3(.30,.30,.30);c=mix(c,bc*(.8+.3*a),1.-smoothstep(.85-fw.y,.85+fw.y,y));}" +
-    "  if(nb>.5&&L/nb>1.7){float bay=floor(q.x*nb),cx=(fract(q.x*nb)-.5)*L/nb,f=floor(y/3.05),fy=y-f*3.05;float ok=step(f*3.05+2.55,H)*step(0.,y);" +
+    "  c=hs<.62?vec3(.80,.79,.76):hs<.70?vec3(.80,.72,.52):hs<.76?vec3(.80,.62,.30):hs<.81?vec3(.78,.60,.57):hs<.84?vec3(.66,.62,.72):hs<.88?vec3(.66,.74,.63):hs<.94?vec3(.70,.70,.69):vec3(.60,.68,.76);if(fl>.5)c=vec3(.74,.74,.73);" +
+    "  float a=fbm(vec2(x*.7+hs*90.,y*.45)),st=fbm(vec2(x*2.6+hs*40.,y*.16));c*=.84+.22*a;c*=1.-.30*smoothstep(.48,.78,st)*smoothstep(0.,H,y)*(.4+.6*uStorm);c*=1.-.28*exp(-max(y,0.)*1.3);" +
+    "  float bh=fract(hs*17.3),r3=fract(hs*53.1),rq=fract(hs*31.7);bool hb=fl<.5&&bh<.62;vec3 bc=bh<.26?vec3(.14,.26,.50):bh<.46?vec3(.74,.52,.14):bh<.58?vec3(.42,.42,.40):vec3(.42,.14,.10);" +
+    "  vec3 tc2=hb?bc:(r3<.7?vec3(.86,.85,.82):vec3(.66,.64,.60));" +   // trims: the base-band colour, or white / stone mouldings
+    "  vec3 jc=r3<.35?vec3(.12,.26,.17):r3<.62?vec3(.86,.86,.84):r3<.88?vec3(.28,.16,.09):vec3(.14,.22,.40);" +   // window joinery
+    "  if(hb)c=mix(c,bc*(.8+.3*a),1.-smoothstep(.85-fw.y,.85+fw.y,y));" +
+    "  if(fl<.5&&rq<.55){float qd=min(x,L-x);c=mix(c,tc2*(.9+.15*a),1.-smoothstep(.32-fw.x,.32+fw.x,qd));}" +   // corner quoins
+    "  if(fl<.5){float cy=H-y;c=mix(c,tc2*1.02,1.-smoothstep(.40-fw.y,.40+fw.y,cy));c*=1.-.30*smoothstep(.40,.50,cy)*(1.-smoothstep(.50,.70,cy));}" +   // cornice + shadow
+    "  if(nb>.5&&L/nb>1.7){float bay=floor(q.x*nb),cx=(fract(q.x*nb)-.5)*L/nb,f=floor(y/3.05),fy=y-f*3.05;float ok=step(f*3.05+2.75,H)*step(0.,y);" +
     "   float r=h1(vec2(bay+hs*771.,f+hs*133.)),r2=h1(vec2(bay*3.+hs*51.,f*7.+hs*313.));" +
-    "   float hw=fl>.5?min(1.,L/nb*.36):.50;vec2 A=vec2(-hw,.95),B=vec2(hw,2.28);bool door=f<.5&&r>.55&&fl<.5;if(door)A.y=-1.;if(f>.5&&r2>.72)A.y=.1;" +
-    "   if(ok>.5&&!(r<.07)){float fr=bx(vec2(cx,fy),A-vec2(.13,door?0.:.13),B+.13,fw),in_=bx(vec2(cx,fy),A,B,fw);" +
-    "    vec3 fc=bh<.62&&fl<.5?(bh<.24?vec3(.14,.24,.42):bh<.42?vec3(.56,.38,.13):vec3(.42,.42,.41)):vec3(.60,.58,.54);" +
-    "    c=mix(c,fc,fr*.9);float mull=(1.-smoothstep(.02,.02+fw.x*1.5,abs(cx)-.015))+(1.-smoothstep(.02,.02+fw.y*1.5,abs(fy-1.75)-.01));vec3 gc=vec3(.030,.034,.038);" +
+    "   float hw=fl>.5?min(1.,L/nb*.36):min(.46,L/nb*.26);vec2 A=vec2(-hw,.90),B=vec2(hw,2.45);bool door=f<.5&&r>.55&&fl<.5;if(door)A.y=-1.;bool bal=f>.5&&r2>.66&&fl<.5;if(bal)A.y=.05;" +
+    "   if(ok>.5&&!(r<.07)){float fr=bx(vec2(cx,fy),A-vec2(.14,door?0.:.14),B+.14,fw),in_=bx(vec2(cx,fy),A,B,fw);" +
+    "    vec3 fc=fl>.5?vec3(.60,.58,.54):tc2;" +
+    "    c=mix(c,fc,fr*.92);float mull=(1.-smoothstep(.03,.03+fw.x*1.5,abs(cx)-.02))+(1.-smoothstep(.03,.03+fw.y*1.5,abs(fy-(B.y-.55))-.015));vec3 gc=vec3(.030,.034,.038);" +
     "    if(door){gc=r2<.4?vec3(.13,.065,.035):r2<.7?vec3(.05,.11,.075):vec3(.26,.25,.24);glass=0.;}" +
-    "    else if(r2<.30){gc=vec3(.42,.42,.40)*(.86+.14*step(.5,fract(fy*11.)));}" +
-    "    else{glass=in_*.9;gc=mix(gc,vec3(.55),clamp(mull,0.,1.)*.75);if(r>.90||(r>.55&&uDay<.5))gc+=vec3(.75,.44,.17)*.85*smoothstep(-.4,.9,fy-1.1)*(1.+2.5*(1.-uDay));}" +
-    "    c=mix(c,gc,in_);c*=1.-.45*in_*smoothstep(B.y-.28,B.y,fy);}}" +
+    "    else if(r2<.28){gc=jc*(.80+.20*step(.5,fract(fy*9.)));}" +   // closed shutters
+    "    else{glass=in_*.9;gc=mix(gc,jc,clamp(mull,0.,1.)*.85);if(r>.90||(r>.55&&uDay<.5))gc+=vec3(.75,.44,.17)*.85*smoothstep(-.4,.9,fy-1.1)*(1.+2.5*(1.-uDay));}" +
+    "    c=mix(c,gc,in_);c*=1.-.45*in_*smoothstep(B.y-.28,B.y,fy);" +
+    "    if(bal){float rb=bx(vec2(cx,fy),vec2(-hw-.18,0.),vec2(hw+.18,1.02),fw);float bars=1.-smoothstep(.012,.012+fw.x,abs(fract(cx/.11)-.5)*.11);" +   // iron balcony
+    "     float rail=1.-smoothstep(.03,.03+fw.y,abs(fy-1.)),low=1.-smoothstep(.03,.03+fw.y,abs(fy-.12));float iron=rb*clamp(bars*step(.12,fy)+rail+low,0.,1.);" +
+    "     c=mix(c,vec3(.05,.05,.055),iron*.95);glass*=1.-iron;c=mix(c,vec3(.72,.71,.68),bx(vec2(cx,fy),vec2(-hw-.26,-.07),vec2(hw+.26,.07),fw));}}}" +
     "  ao=.72+.28*smoothstep(0.,2.4,H-y);ao*=.80+.20*smoothstep(0.,4.,y);" +
     "  float lv=lev(w-vec3(n.x,0.,n.z)*1.2);c*=1.-.42*(1.-smoothstep(lv+.05,lv+.55+.3*a,w.y));" +   // wet line at the forecast water level
     " }else if(mt<1.25){" +   // clay tiles
@@ -106,10 +114,24 @@
     "  float rd=.5+.5*cos(q.x/.24*2.*PI);c*=mix(1.,.55+.62*rd,kf);c*=mix(1.,.78+.30*fract(q.y/.40),1.-smoothstep(.06,.30,fu));c*=.86;wet=.30*uStorm;" +
     "  n=normalize(n+vec3(vn(w.xz*5.)-.5,0.,vn(w.zx*5.)-.5)*.10);" +
     " }else if(mt<1.75){c=lin(tc)*.8;c*=.75+.5*fbm(w.xz*.6);wet=.5*uStorm;float pd=smoothstep(.5,.62,fbm(w.xz*.35+3.))*uStorm;wet+=.4*pd;c*=1.-.35*pd;" +
-    " }else if(mt<2.5){c=tc*(.7+.3*n.y);ao=.75;wet=.1;" +
-    " }else{" +   // leaves
+    " }else if(mt<2.5){c=tc*(.84+.16*n.y);ao=.92;wet=.1;" +
+    " }else if(mt<2.9){float yy=w.y,hz=dot(w.xz,vec2(.71,.71))+dot(w.xz,vec2(.71,-.71))*.6,cr=fract(yy/.85);" +   // masonry: rammed-earth courses, weathering
+    "  c=tc*(.80+.30*fbm(vec2(hz*.8,yy*1.6)));c*=1.-.20*(1.-smoothstep(0.,.07,cr));c*=1.-.16*smoothstep(.55,.8,fbm(vec2(hz*2.2,yy*.25)));ao=.85;wet=.08;" +
+    " }else if(mt<3.5){" +   // leaves
     "  vec2 u=q-.5;float an=atan(u.y,u.x),rr=length(u);float k=.34+.09*sin(an*4.+tc.x*90.)+.09*sin(an*11.+tc.y*160.);if(rr>k||vn(q*9.+tc.xy*190.)<.36)discard;" +
-    "  c=tc*tc*2.6*(.72+.55*vn(q*9.+tc.yz*70.));c=mix(c,vec3(dot(c,vec3(.33))),.12);ao=1.;wet=.10;n=normalize(n);}" +
+    "  c=tc*tc*2.6*(.72+.55*vn(q*9.+tc.yz*70.));c=mix(c,vec3(dot(c,vec3(.33))),.12);ao=1.;wet=.10;n=normalize(n);" +
+    " }else{float sf=floor(tc.x+.01),hw=tc.y,al=q.x,ac=q.y;float fa=fwidth(al)+fwidth(ac)+1e-4;ao=1.;" +   // street surfaces (realistic_roads.py)
+    "  if(sf<.5){c=vec3(.15,.15,.16)*(.82+.30*fbm(w.xz*1.1))*(.9+.2*vn(w.xz*11.));c*=1.+.18*smoothstep(.62,.82,fbm(w.xz*.12+4.));wet=.22+.55*uStorm;" +   // asphalt
+    "   if(tc.z>.5){float k=(1.-smoothstep(.03,.03+fa*.7,abs(ac)-.06))*step(.45,fract(al/7.));float e=1.-smoothstep(.03,.03+fa*.7,abs(abs(ac)-(hw-.4))-.06);c=mix(c,vec3(.78,.78,.74),clamp(k+e,0.,1.)*.85);}" +
+    "  }else if(sf<1.5||(sf>3.5&&sf<4.5)){vec2 sz=sf<1.5?vec2(.11,.11):vec2(.20,.10);vec2 g=vec2(al,ac)/sz;g.x+=.5*step(.5,fract(g.y*.5));vec2 id=floor(g),f=fract(g);" +   // granite setts / paving blocks
+    "   float j=min(min(f.x,1.-f.x),min(f.y,1.-f.y));float kf=1.-smoothstep(.15,.6,fa/sz.y);" +
+    "   c=(sf<1.5?vec3(.47,.44,.40):vec3(.56,.55,.53))*(.74+.40*h1(id+7.));c*=mix(1.,.40+.60*smoothstep(.03,.14,j),kf);c*=.85+.25*fbm(w.xz*.5);wet=.30+.55*uStorm;" +
+    "  }else if(sf<2.5){vec2 jt=vec2(vn(w.xz*4.3),vn(w.zx*4.7))*1.3+vec2(vn(w.xz*13.),vn(w.zx*11.))*.35;vec2 g=w.xz/.065+jt;vec2 id=floor(g),f=fract(g);float j=min(min(f.x,1.-f.x),min(f.y,1.-f.y));float kf=1.-smoothstep(.10,.4,fa/.075);" +   // white limestone calcada
+    "   c=vec3(.72,.70,.65)*(.82+.26*h1(id));c*=mix(1.,.55+.45*smoothstep(.05,.18,j),kf);c*=.82+.25*fbm(w.xz*.4);" +
+    "   float bd=step(hw-.32,abs(ac))*step(abs(ac),hw-.12)*step(.9,hw);c=mix(c,vec3(.12,.12,.12),bd*.85*kf);wet=.25+.5*uStorm;" +   // dark basalt border
+    "  }else if(sf<3.5){c=vec3(.45,.38,.28)*(.72+.42*fbm(w.xz*.7));c*=.9+.15*vn(w.xz*6.);wet=.04+.35*uStorm;" +   // earth / gravel
+    "  }else if(sf<5.5){float pl=fract(al/.18);c=vec3(.38,.28,.18)*(.8+.3*h1(vec2(floor(al/.18),0.)))*(1.-.5*(1.-smoothstep(0.,.08,min(pl,1.-pl))));wet=.15;" +   // timber
+    "  }else{c=vec3(.70,.69,.66)*(.85+.2*fbm(w.xz*2.));wet=.2;}}" +   // kerb stone
     " c*=amb(n)*ao;vec3 r=reflect(-v,n);float f=.03+.97*pow(1.-max(dot(n,v),0.),5.);vec3 sr=sky(vec3(r.x,abs(r.y),r.z));" +
     " c=mix(c,sr,clamp(f*wet*1.6,0.,.55));if(glass>0.)c=mix(c,sr*.85,glass*clamp(.16+f,0.,.9));" +
     " gl_FragColor=vec4(outc(haze(c,w)),1.);}";
@@ -585,9 +607,9 @@
   Realistic.prototype.label = function () {
     var h = (this.meta && this.meta.heights) || {}, lidar = (h.lidar || 0) > (h.estimated || 0);
     return txt(
-      "Vista ilustrativa: edifícios" + (lidar ? "" : " (alturas estimadas)") + ", fachadas e árvores são desenhados, não medidos. A profundidade e a extensão da água vêm da previsão.",
-      "Illustrative view: buildings" + (lidar ? "" : " (estimated heights)") + ", house fronts and trees are drawn, not measured. Water depth and extent come from the forecast.",
-      "Vista ilustrativa: edificios" + (lidar ? "" : " (alturas estimadas)") + ", fachadas y árboles están dibujados, no medidos. La profundidad y la extensión del agua vienen de la previsión.");
+      "Vista ilustrativa: edifícios" + (lidar ? "" : " (alturas estimadas)") + ", fachadas, ruas, monumentos, pontes e árvores são desenhados a partir de fotografias e do OpenStreetMap, não medidos. A profundidade e a extensão da água vêm da previsão.",
+      "Illustrative view: buildings" + (lidar ? "" : " (estimated heights)") + ", house fronts, streets, monuments, bridges and trees are drawn from photographs and OpenStreetMap, not measured. Water depth and extent come from the forecast.",
+      "Vista ilustrativa: edificios" + (lidar ? "" : " (alturas estimadas)") + ", fachadas, calles, monumentos, puentes y árboles están dibujados a partir de fotografías y OpenStreetMap, no medidos. La profundidad y la extensión del agua vienen de la previsión.");
   };
   Realistic.prototype.ui = function () {
     var b = this.btn, l = this.lab;
