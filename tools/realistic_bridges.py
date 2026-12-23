@@ -16,6 +16,9 @@ from __future__ import annotations
 import numpy as np
 
 
+DETAIL = {"on": False}                          # set while drawing small details (build_realistic keeps them apart)
+
+
 class Mesher:
     """Boxes, tubes and quads into the scene's vertex list (tri(P, n, uv, material, tint))."""
 
@@ -101,13 +104,15 @@ def frame(ctx, bs):
 
 
 def railing(M, pa, pb, side, col, h=1.05, every=1.6, hw=.03):
-    """posts + top and middle rails between deck points pa, pb (3-D), offset `side` (3-D vector)"""
+    """posts + top and middle rails between deck points pa, pb (3-D), offset `side` (3-D vector); a detail"""
+    DETAIL["on"] = True
     M.beam(pa + side + [0, h, 0], pb + side + [0, h, 0], hw * 1.3, hw * 1.3, col)
     M.beam(pa + side + [0, h * .5, 0], pb + side + [0, h * .5, 0], hw, hw, col)
     n = max(1, int(np.linalg.norm(pb - pa) / every))
     for k in range(n):
         p = pa + (pb - pa) * k / n + side
         M.beam(p, p + [0, h, 0], hw, hw, col)
+    DETAIL["on"] = False
 
 
 # ------------------------------------------------------------------ cable-stayed footbridge (2001)
@@ -150,11 +155,13 @@ def footbridge(M, ctx, bs):
         for o in (-W2, W2):                      # side girders and railings with balusters
             M.quad([L3(a3, o, -gd), L3(b3, o, -gd), L3(b3, o, .12), L3(a3, o, .12)], K["girder"])
             oi = o - np.sign(o) * .06
+            DETAIL["on"] = True
             for hgt in (1.1, .55, .12):
                 M.beam(L3(a3, oi, hgt), L3(b3, oi, hgt), .035, .035 if hgt != 1.1 else .05, K["railing"])
             for f in np.arange(0, 1, .34):
                 p = a3 + (b3 - a3) * f
                 M.beam(L3(p, oi, .12), L3(p, oi, 1.1), .02, .02, K["railing"])
+            DETAIL["on"] = False
     for sm in bs["masts_m"]:                    # paired piles, cross-beam, mast with drum cap, four stays
         p2 = c0 + ax * sm
         yd = float(deck_y(sm))

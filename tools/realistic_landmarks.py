@@ -14,6 +14,8 @@ import numpy as np
 from shapely.geometry import LineString, Point, Polygon
 from shapely.strtree import STRtree
 
+from realistic_bridges import DETAIL
+
 WHITE = np.array([.88, .88, .86])
 STONE = np.array([.66, .63, .57])     # granite / limestone dressings
 DARK = np.array([.06, .06, .065])
@@ -254,6 +256,7 @@ def city_walls(M, walls, ground, s):
                         [Bq[0], yb, Bq[1]], [A[0], ya, A[1]]], col, out=mid)
             A0, A1, B0, B1 = a - nn * t / 2, a + nn * t / 2, b - nn * t / 2, b + nn * t / 2
             M.quad([[A0[0], ya, A0[1]], [A1[0], ya, A1[1]], [B1[0], yb, B1[1]], [B0[0], yb, B0[1]]], col * .95, out=mid)
+            DETAIL["on"] = True
             for sg in (-1, 1):                    # parapet with merlons, both edges
                 A, Bq = a + nn * sg * (t / 2 - .25), b + nn * sg * (t / 2 - .25)
                 M.beam([A[0], ya + .45, A[1]], [Bq[0], yb + .45, Bq[1]], .25, .45, col, ends=False)
@@ -261,6 +264,7 @@ def city_walls(M, walls, ground, s):
                     m = A + (Bq - A) * f
                     ym = ya + (yb - ya) * f
                     M.beam([m[0] - d[0] * .45, ym + 1.25, m[1] - d[1] * .45], [m[0] + d[0] * .45, ym + 1.25, m[1] + d[1] * .45], .26, .4, col)
+            DETAIL["on"] = False
         # towers at sharp turns and every tower_every_m
         acc = 0.0
         for k in range(1, n):
@@ -282,11 +286,13 @@ def city_walls(M, walls, ground, s):
         v = np.array([-d[1], d[0]])
         top = g + s["tower_m"]
         box(M, p, d, v, ts, ts, g - 1.5, top, col)
+        DETAIL["on"] = True
         for su in (-1, 1):                        # merlons round the top
             for f in (-.66, 0, .66):
                 for (uu, vv) in ((d, v), (v, d)):
                     m = p + uu * su * (ts - .25) + vv * f * ts
                     M.beam([m[0] - vv[0] * .4, top + .55, m[1] - vv[1] * .4], [m[0] + vv[0] * .4, top + .55, m[1] + vv[1] * .4], .25, .55, col)
+        DETAIL["on"] = False
         U3 = np.array([d[0], 0, d[1]])
         arch_opening(M, np.array([p[0], top - 4.5, p[1]]) + U3 * ts, U3, .7, 1.4, DARK)
     M.mat = mat0

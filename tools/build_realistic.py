@@ -139,10 +139,12 @@ def main() -> None:
             rec[len(B) - 1] = float(b["height_m"])
     tree = STRtree(B)
     V: list[np.ndarray] = []
+    VD: list[np.ndarray] = []                   # small details (chimneys, eaves, streets, merlons, railings): drawn near only
+    DET = RB.DETAIL
 
     def tri(P, n, uv, mat, tint):
         P = np.asarray(P, np.float32)
-        V.append(np.column_stack([P, np.broadcast_to(n, (len(P), 3)), uv, np.full(len(P), mat),
+        (VD if DET["on"] else V).append(np.column_stack([P, np.broadcast_to(n, (len(P), 3)), uv, np.full(len(P), mat),
                                   np.broadcast_to(tint, (len(P), 3))]).astype(np.float32))
 
     M = RB.Mesher(tri)
@@ -202,7 +204,7 @@ def main() -> None:
         if pr.geom_type != "Polygon":
             pr = max(pr.geoms, key=lambda g: g.area)
         ex = np.array(pr.exterior.coords)[:-1]
-        sp = 2.0
+        sp = 2.8                                # roof points: every 2.8 m inside, ~3.9 m along the eaves
         bd = []
         for q in range(len(ex)):
             a0, b0 = ex[q], ex[(q + 1) % len(ex)]
@@ -253,6 +255,7 @@ def main() -> None:
         P = np.column_stack([pts[:, 0], y, pts[:, 1]])[tr].reshape(-1, 3)
         al = np.einsum("ij,ij->i", (pts[tr].reshape(-1, 2) - np.repeat(ex[ed], 3, 0)), np.repeat(dirn, 3, 0))
         tri(P, np.repeat(nn, 3, 0), np.column_stack([al, dst[tr].reshape(-1)]), 1.5 if flat else 1, tint)
+        DET["on"] = True
         if not flat and not chs and p.area > 30 and rng2.random() < .6:   # white Alentejo chimney near the ridge
             k = int(np.argmax(dst - .25 * rng2.random() * dst.max()))
             cyy = top - .12 + min(dst[k] * sl, hm)
@@ -272,6 +275,7 @@ def main() -> None:
                 tri([[a0[0], yb, a0[1]], [b0[0], yb, b0[1]], [b0[0], yt, b0[1]],
                      [a0[0], yb, a0[1]], [b0[0], yt, b0[1]], [a0[0], yt, a0[1]]], [n[0], 0, n[1]], np.zeros((6, 2)), 2,
                     [.80, .77, .72])
+        DET["on"] = False
     # ---- landmarks: church towers and dressings, the clock tower, the castle walls (landmarks.json)
     for p, top, chs in churches:
         RL.church(M, p, ground, top, chs)
@@ -283,27 +287,38 @@ def main() -> None:
     if (a.domain / "osm_detail.json").is_file():
         st = lspec.get("streets", {})
         oxy = utm2([st["old_town_utm"]])[0] if "old_town_utm" in st else None
+        DET["on"] = True
         n_st, m_st = RR.build(tri, json.loads((a.domain / "osm_detail.json").read_text())["ways"], utm2, ground,
                               (SX / 2, SZ / 2), tree, B, oxy, st.get("old_town_m", 0))
+        DET["on"] = False
         print(f"streets: {n_st} ways, {m_st / 1000:.1f} km")
     # ---- bridges (the LiDAR terrain has them taken out): drawn from photographs, see bridges.json
     bridges_drawn = RB.build_all(M, bctx, bspec, (SX / 2, SZ / 2))
     n_bridge = len(bridges_drawn)
     print("bridges:", ", ".join(bridges_drawn))
     a.out.mkdir(parents=True, exist_ok=True)
-    mesh = np.vstack(V) if V else np.zeros((0, 12), np.float32)
-    # triangles sorted into 200 m tiles, so a phone can draw only the tiles near the camera
+    # triangles sorted into 200 m tiles, so a phone can draw only the tiles near the camera; the small details
+    # come after the main geometry in tiles of their own, drawn over a shorter distance
     TILE = 200.0
-    c3 = mesh[:, [0, 2]].reshape(-1, 3, 2).mean(1)
-    tk = np.floor(c3 / TILE).astype(int)
-    order = np.lexsort((tk[:, 0], tk[:, 1]))
-    mesh = mesh.reshape(-1, 3, 12)[order].reshape(-1, 12)
-    tk = tk[order]
-    tiles = []
-    if len(tk):
+
+    def tiled(parts, first0):
+        mm = np.vstack(parts) if parts else np.zeros((0, 12), np.float32)
+        if not len(mm):
+            return mm, []
+        c3 = mm[:, [0, 2]].reshape(-1, 3, 2).mean(1)
+        tk = np.floor(c3 / TILE).astype(int)
+        order = np.lexsort((tk[:, 0], tk[:, 1]))
+        mm = mm.reshape(-1, 3, 12)[order].reshape(-1, 12)
+        tk = tk[order]
+        tl = []
         cut = np.flatnonzero(np.any(np.diff(tk, axis=0) != 0, axis=1)) + 1
         for s0, s1 in zip(np.r_[0, cut], np.r_[cut, len(tk)]):
-            tiles.append([float((tk[s0, 0] + .5) * TILE), float((tk[s0, 1] + .5) * TILE), int(s0 * 3), int((s1 - s0) * 3)])
+            tl.append([float((tk[s0, 0] + .5) * TILE), float((tk[s0, 1] + .5) * TILE), first0 + int(s0 * 3), int((s1 - s0) * 3)])
+        return mm, tl
+
+    mesh_b, tiles = tiled(V, 0)
+    mesh_d, dtiles = tiled(VD, len(mesh_b))
+    mesh = np.vstack([mesh_b, mesh_d])
     write_gz(a.out / "buildings.bin.gz", mesh.astype(np.float32).tobytes())
     print(f"buildings {len(B)} (heights: LiDAR {n_dsm}, OpenStreetMap {n_rec}, estimated {n_est}), "
           f"vertices {len(mesh)}, {time.time() - t00:.1f} s")
@@ -347,6 +362,7 @@ def main() -> None:
     meta = {
         "frame": "metres from the grid centre: X east, Z south; Y = heightmap elevation (DEM datum)",
         "tile_m": TILE, "tiles": tiles,   # [centre x, centre z, first vertex, vertex count]
+        "detail_tiles": dtiles, "n_detail_vertices": int(len(mesh_d)),
         "span_m": [SX, SZ], "n_buildings": len(B), "n_vertices": int(len(mesh)), "n_trees": int(len(T)), "n_bridges": n_bridge, "bridges": bridges_drawn,
         "heights": {"lidar": n_dsm, "openstreetmap": n_rec, "estimated": n_est},
         "sources": {"terrain": info.get("source", ""), "buildings": city.get("source", "OpenStreetMap"),

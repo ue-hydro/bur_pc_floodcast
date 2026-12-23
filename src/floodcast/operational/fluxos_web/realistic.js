@@ -303,7 +303,7 @@
     var both = await Promise.all([fetchGz(this.base + "buildings.bin.gz" + ver), fetchGz(this.base + "trees.bin.gz" + ver)]);
     this.meta = meta;
     var B = both[0], T = both[1];
-    this.nB = B.length / 12; this.tiles = meta.tiles || [[0, 0, 0, this.nB]];
+    this.nB = B.length / 12; this.tiles = meta.tiles || [[0, 0, 0, this.nB]]; this.dtiles = meta.detail_tiles || [];
     this.bBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, this.bBuf); gl.bufferData(gl.ARRAY_BUFFER, B, gl.STATIC_DRAW);
     this.trees = T; this.nT = T.length / 4;
     this.lods = (MOBILE ? [[260, .36, 30], [90, .62, 110], [24, 1.2, 380], [8, 2.2, 900]]
@@ -396,13 +396,18 @@
       gl.bindBuffer(gl.ARRAY_BUFFER, l.ibuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(lists[k]), gl.DYNAMIC_DRAW);
       l.count = lists[k].length / 4;
     });
-    var R = this.quality === 0 ? 700 : 3000, tl = [];
-    this.tiles.forEach(function (t) {
-      var dx = t[0] - ex, dz = t[1] - ez, d = Math.hypot(dx, dz);
-      if (d > R + 150) return;
-      if (d > 300 && dx * fw[0] + dz * fw[2] < -(d * .5 + 150)) return;
-      tl.push(t);
-    });
+    // main geometry (walls, roofs, landmarks, bridges) far; small details (chimneys, eaves, streets, merlons,
+    // railings) only near: phones 700 / 200 m, a slow computer 3000 / 600 m, otherwise 3000 / 1200 m
+    var R = this.quality === 0 ? 700 : 3000, Rd = this.quality === 0 ? 200 : this.quality === 1 ? 600 : 1200, tl = [];
+    function pick(list, r) {
+      list.forEach(function (t) {
+        var dx = t[0] - ex, dz = t[1] - ez, d = Math.hypot(dx, dz);
+        if (d > r + 150) return;
+        if (d > 300 && dx * fw[0] + dz * fw[2] < -(d * .5 + 150)) return;
+        tl.push(t);
+      });
+    }
+    pick(this.tiles, R); pick(this.dtiles, Rd);
     this.drawTiles = tl;
   };
 
