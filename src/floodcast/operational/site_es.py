@@ -207,31 +207,16 @@ ES = {
                   "y sus socios, que prueba un sistema operativo de previsión de inundaciones del río Sado en Alcácer do Sal. "
                   "<strong>No es un servicio oficial de avisos</strong> y no sustituye a Protección Civil, al IPMA ni a la APA.",
     "about_how_h": "Cómo funciona",
-    "about_how": "El sistema consulta continuamente las previsiones meteorológicas del ECMWF. (1) Cribado: la lluvia prevista en "
-                 "la cuenca se compara con umbrales. (2) Si se superan, se ejecuta un conjunto de simulaciones hidrológicas "
-                 "(SUMMA para los procesos de la cuenca y mizuRoute para el tránsito en el río) que da el caudal previsto en "
-                 "Alcácer do Sal. (3) Si el caudal previsto supera los umbrales, se ejecuta el modelo hidrodinámico FLUXOS para "
-                 "estimar la extensión y la profundidad de la inundación junto a la localidad. Los niveles de Vigilancia, Aviso "
-                 "y Alerta se derivan de estos umbrales. (4) La animación 3D muestra el agua simulada sobre el terreno y el mapa "
-                 "de satélite, con los edificios, los nombres de las calles y, para cada calle, cuándo llega el agua, su profundidad y su pico, en "
-                 "hora de Lisboa (capa «ciudad real» del visor FLUXOS, con calles de OpenStreetMap).",
+    "about_how": 'Cuatro veces al día, la cadena de modelos se ejecuta para tres escenarios de lluvia (inferior, central y superior): (1) se recogen todas las previsiones de lluvia gratuitas para la cuenca del Sado; (2) los modelos SUMMA y mizuRoute transforman esa lluvia en el caudal del río en Alcácer do Sal; (3) el modelo FLUXOS calcula dónde y cuánto sube el agua en la villa, con la marea del estuario; (4) la punta del caudal del escenario central da el nivel (Vigilancia, Aviso, Alerta), y los resultados se cruzan con calles y edificios. Las ecuaciones, las mallas, los datos y la calibración están en <a href="models.html">Los modelos en detalle</a>.',
     "about_lim_h": "Limitaciones importantes",
     "about_lim": (
-        "Es posible que el modelo hidrológico no esté calibrado ni validado con observaciones; los caudales pueden ser muy erróneos.",
-        "Las previsiones meteorológicas son inciertas, sobre todo para lluvias intensas y locales, y la resolución (0,25°, unos "
-        "25 km) es gruesa.",
-        "El terreno del modelo hidráulico procede de un modelo digital de superficie; la batimetría del río y las estructuras "
-        "(puentes, diques) no se representan con precisión.",
-        "Los mapas muestran profundidades máximas simuladas, no el momento de llegada del agua, y no indican lugares seguros.",
-        "La marea y la influencia del estuario del Sado se representan de forma simplificada (nivel del mar previsto en la desembocadura, sin calibrar) o pueden no estar representadas.",
-        "En la animación 3D el agua de cada calle se lee en la malla de 20 m del modelo: las calles estrechas toman la "
-        "profundidad media de celdas de 20 m, y una calle cuenta como inundada con al menos 10 cm de agua en 10 m (o el 10 %) "
-        "de su longitud. El propio río no cuenta como inundación. Los edificios en 3D (contornos de OpenStreetMap, altura indicada "
-        "o estimada) sirven de orientación: muchos son menores que una celda de 20 m, así que el momento en que les llega el agua es "
-        "aproximado; el recuento de referencia es el de la sección Impactos. Las calles sin nombre en OpenStreetMap no aparecen. "
-        "Por defecto el relieve se muestra en sus proporciones reales (sin exageración).",
-        "Los fallos de datos o de los modelos pueden provocar previsiones ausentes o desactualizadas; en ese caso el sitio "
-        "muestra «Sin datos fiables».",
+        'El modelo de caudal se ha calibrado pero no validado y da cerca de la mitad del volumen medido en las crecidas: los caudales pueden estar muy equivocados. <a href="models.html#m-calib">Calibración</a>',
+        'La lluvia prevista es incierta, sobre todo la lluvia fuerte y local. <a href="models.html#m-rain">Lluvia</a>',
+        'El modelo de inundación solo se ha comparado con la marea, aún no con una crecida real. El lecho del río no está medido y los edificios no son obstáculos en el modelo. Cuando falta el modelo de 2 m (por ejemplo, con el supercomputador en mantenimiento), se muestra el de reserva de 20 m, más grosero. <a href="models.html#m-fluxos">Inundación</a>',
+        'Los límites de Vigilancia, Aviso y Alerta son provisionales, aún no acordados con las autoridades. <a href="models.html#m-impact">Niveles</a>',
+        'El mapa de profundidad muestra la profundidad máxima de todo el período, no la hora a la que llega el agua, y no indica lugares seguros.',
+        'En la vista 3D el agua es la de la previsión, pero casas, fachadas, tejados y árboles están dibujados y la mayoría de las alturas son estimadas: para leer la profundidad en un lugar, use el mapa. <a href="models.html#m-view">Vista 3D</a>',
+        'Los fallos de datos o de modelos pueden dejar previsiones ausentes o desactualizadas; en ese caso el sitio muestra «Sin datos fiables».',
     ),
     "prod_h": "Productos de previsión de lluvia utilizados",
     "prod_p": ("Todas las previsiones de lluvia gratuitas disponibles para la cuenca se recogen en cada ciclo y se ordenan por la lluvia "
@@ -301,9 +286,6 @@ ES = {
     "lvl_m_pred2": ("Previsto: superficie del agua de FLUXOS (terreno + profundidad) junto a la estación, en la malla de 2 m. "
                     "El lecho del río no está medido (canal plano a −3 m), por lo que la bajamar prevista puede quedar por encima de la medida."),
     "imp_m_lim2": "<b>Limitaciones:</b> terreno LiDAR de 2 m con el lecho del río simplificado (canal plano, sin batimetría medida), solo la caja de 4 km × 4 km alrededor de la villa, modelo hidrológico no calibrado e incertidumbre de la lluvia prevista. Las cifras son indicativas y se recalculan automáticamente con cada nueva previsión.",
-    "about_how2": " El modelo de inundación se ejecuta en una malla de 2 m sobre el levantamiento LiDAR de la DGT (mayo de 2024), en una caja de 4 km × 4 km alrededor de la villa, en GPU en el supercomputador Deucalion. Si faltan esos resultados, la página muestra el modelo de reserva de 20 m.",
-    "about_lim_dem2": "El terreno del modelo hidráulico es el modelo digital del terreno LiDAR de 2 m de la DGT (mayo de 2024). El lecho del río no está medido (canal plano a −3 m), el caudal del río entra por una sola celda y los puentes se tratan como terreno abierto por debajo; solo se simula la caja de 4 km × 4 km alrededor de la villa.",
-    "about_lim_3d2": "En la animación 3D el agua de cada calle se lee en la malla de 2 m del modelo; una calle cuenta como inundada con al menos 10 cm de agua en 10 m (o el 10 %) de su longitud. El propio río no cuenta como inundación, y se excluyen puentes y túneles. Los edificios en 3D (contornos de OpenStreetMap, altura indicada o estimada) sirven de orientación; el recuento de referencia es el de la sección Impactos. Las calles sin nombre en OpenStreetMap no aparecen. Por defecto el relieve se muestra en sus proporciones reales (sin exageración).",
     "hr2_leg": "Modelo de 2 m <b class=\"testtag\">PRUEBA</b>",
     "hr2_tip": "Modelo de 2 m (prueba)",
     "hr2_note": ("<b class=\"testtag\">PRUEBA</b> La línea morada es el mismo nivel calculado en una malla de 2 m (LiDAR) en GPU, "

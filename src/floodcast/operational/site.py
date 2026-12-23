@@ -153,12 +153,6 @@ T: dict[str, tuple[str, str]] = {
                     "The river bed is not surveyed (flat channel at −3 m), so the forecast low water can stay above the measured one."),
     "imp_m_lim2": ("<b>Limitações:</b> terreno LiDAR de 2 m com o leito do rio simplificado (canal plano, sem batimetria medida), só a caixa de 4 km × 4 km em torno da vila, modelo hidrológico não calibrado e incerteza da chuva prevista. Os números são indicativos e são recalculados automaticamente a cada nova previsão.",
                    "<b>Limitations:</b> 2 m LiDAR terrain with a simplified river bed (flat channel, no surveyed bathymetry), only the 4 km × 4 km box around the town, uncalibrated hydrological model and uncertain rainfall forecast. Figures are indicative and recomputed automatically at every new forecast."),
-    "about_how2": (" O modelo de inundação corre numa malha de 2 m sobre o levantamento LiDAR da DGT (maio de 2024), numa caixa de 4 km × 4 km em torno da vila, em GPU no supercomputador Deucalion. Se esses resultados faltarem, a página mostra o modelo de reserva de 20 m.",
-                   " The flood model runs on a 2 m grid over the DGT LiDAR survey (May 2024), in a 4 km × 4 km box around the town, on a GPU of the Deucalion supercomputer. If those results are missing, the page shows the 20 m backup model."),
-    "about_lim_dem2": ("O terreno do modelo hidráulico é o modelo digital do terreno LiDAR de 2 m da DGT (maio de 2024). O leito do rio não foi medido (canal plano a −3 m), o caudal do rio entra numa única célula e as pontes são tratadas como terreno aberto por baixo; só a caixa de 4 km × 4 km em torno da vila é simulada.",
-                       "The hydraulic model terrain is the DGT 2 m LiDAR digital terrain model (May 2024). The river bed is not surveyed (flat channel at −3 m), the river flow enters through a single cell and bridges are treated as open ground underneath; only the 4 km × 4 km box around the town is simulated."),
-    "about_lim_3d2": ("Na animação 3D, a água em cada rua é lida na malha de 2 m do modelo; uma rua conta como alagada com pelo menos 10 cm de água em 10 m (ou 10 %) do seu comprimento. O próprio rio não conta como inundação, e pontes e túneis são excluídos. Os edifícios em 3D (contornos do OpenStreetMap, altura indicada ou estimada) servem de orientação; a contagem de referência é a da secção Impactos. Ruas sem nome no OpenStreetMap não aparecem. Por defeito o relevo é mostrado nas proporções reais (sem exagero).",
-                      "In the 3-D animation the water on each street is read on the model's 2 m grid; a street counts as flooded with at least 10 cm of water over 10 m (or 10 %) of its length. The river itself does not count as flooding, and bridges and tunnels are excluded. The 3-D buildings (OpenStreetMap footprints, stated or estimated height) are for orientation; the reference count is the one in the Impacts section. Streets without a name in OpenStreetMap are not shown. By default the relief is shown at its real proportions (no exaggeration)."),
     "hr2_leg": ("Modelo de 2 m <b class=\"testtag\">TESTE</b>", "2 m model <b class=\"testtag\">TEST</b>"),
     "hr2_tip": ("Modelo de 2 m (teste)", "2 m model (test)"),
     "hr2_note": ("<b class=\"testtag\">TESTE</b> A linha roxa é o mesmo nível calculado numa malha de 2 m (LiDAR) em GPU, "
@@ -545,40 +539,28 @@ T: dict[str, tuple[str, str]] = {
     ),
     "about_how_h": ("Como funciona", "How it works"),
     "about_how": (
-        "O sistema consulta continuamente as previsões meteorológicas do ECMWF. "
-        "(1) Triagem: a precipitação prevista para a bacia é comparada com limiares. "
-        "(2) Se forem excedidos, corre-se um conjunto de simulações hidrológicas (SUMMA para os processos na bacia e mizuRoute para o escoamento no rio) e obtém-se o caudal previsto em Alcácer do Sal. "
-        "(3) Se o caudal previsto exceder limiares, corre-se o modelo hidrodinâmico FLUXOS para estimar a extensão e a profundidade da inundação junto à vila. "
-        "Os níveis Vigilância, Aviso e Alerta resultam destes limiares. "
-        "(4) A animação 3D mostra a água simulada sobre o terreno e o mapa de satélite, com os edifícios, os nomes das ruas e, para cada rua, "
-        "quando a água chega, a profundidade e o pico, em hora de Lisboa (camada «cidade real» do visualizador FLUXOS, com ruas do OpenStreetMap).",
-        "The system continuously checks ECMWF weather forecasts. "
-        "(1) Screening: forecast rainfall over the basin is compared with thresholds. "
-        "(2) If they are exceeded, an ensemble of hydrological simulations is run (SUMMA for basin processes and mizuRoute for river routing) giving the forecast flow at Alcácer do Sal. "
-        "(3) If the forecast flow exceeds thresholds, the FLUXOS hydrodynamic model is run to estimate flood extent and depth near the town. "
-        "The Watch, Warning and Alert levels follow from these thresholds. "
-        "(4) The 3-D animation shows the simulated water over the terrain and satellite map, with the buildings, street names and, for each street, "
-        "when the water arrives, how deep it gets and its peak, in Lisbon time (the FLUXOS viewer's \u201creal city\u201d layer, with streets from OpenStreetMap).",
+        'Quatro vezes por dia, a cadeia de modelos corre para três cenários de chuva (inferior, central e superior): (1) recolhem-se todas as previsões de chuva gratuitas para a bacia do Sado; (2) os modelos SUMMA e mizuRoute transformam essa chuva no caudal do rio em Alcácer do Sal; (3) o modelo FLUXOS calcula onde e quanto a água sobe na vila, com a maré do estuário; (4) a ponta do caudal do cenário central dá o nível (Vigilância, Aviso, Alerta), e os resultados são cruzados com ruas e edifícios. As equações, as malhas, os dados e a calibração estão em <a href="models.html">Os modelos em detalhe</a>.',
+        'Four times a day the chain of models runs for three rain scenarios (lower, central and upper): (1) every free rainfall forecast for the Sado basin is collected; (2) the SUMMA and mizuRoute models turn that rain into the river flow at Alcácer do Sal; (3) the FLUXOS model computes where and how high the water rises in the town, with the estuary tide; (4) the peak flow of the central scenario sets the level (Watch, Warning, Alert), and the results are crossed with streets and buildings. Equations, grids, data and calibration are in <a href="models.html">The models in detail</a>.',
     ),
     "about_lim_h": ("Limitações importantes", "Important limitations"),
     "about_lim": (
         (
-            "O modelo hidrológico pode não estar calibrado nem validado contra observações; os caudais podem estar muito errados.",
-            "A previsão meteorológica tem incerteza, sobretudo para chuva intensa e local, e a resolução (0,25°, cerca de 25 km) é grosseira.",
-            "O terreno do modelo hidráulico vem de um modelo digital de superfície; a batimetria do rio e as estruturas (pontes, diques) não estão representadas com rigor.",
-            "Os mapas mostram profundidades máximas simuladas, não o momento nem o tempo de chegada da água, e não indicam locais seguros.",
-            "A maré e a influência do estuário do Sado estão representadas de forma simplificada (nível do mar previsto na foz, sem calibração) ou podem não estar representadas.",
-            "Na animação 3D, a água em cada rua é lida na grelha de 20 m do modelo: ruas estreitas recebem a profundidade média de células de 20 m e uma rua conta como alagada com pelo menos 10 cm de água em 10 m (ou 10 %) do seu comprimento. O próprio rio não conta como inundação. Os edifícios em 3D (contornos do OpenStreetMap, altura indicada ou estimada) servem de orientação: muitos são menores do que uma célula de 20 m, por isso o momento em que a água lhes chega é aproximado; a contagem de referência é a da secção Impactos. Ruas sem nome no OpenStreetMap não aparecem. Por defeito o relevo é mostrado nas proporções reais (sem exagero).",
-            "Falhas de dados ou de modelos podem levar a previsões em falta ou desatualizadas; neste caso o sítio mostra «Sem dados fiáveis».",
+            'O modelo de caudal foi calibrado mas não validado e dá cerca de metade do volume medido nas cheias: os caudais podem estar muito errados. <a href="models.html#m-calib">Calibração</a>',
+            'A chuva prevista é incerta, sobretudo a chuva forte e local. <a href="models.html#m-rain">Chuva</a>',
+            'O modelo de inundação ainda só foi comparado com a maré, não com uma cheia real. O leito do rio não está medido e os edifícios não são obstáculos no modelo. Quando o modelo de 2 m falta (por exemplo, com o supercomputador em manutenção), mostra-se o de reserva de 20 m, mais grosseiro. <a href="models.html#m-fluxos">Inundação</a>',
+            'Os limites de Vigilância, Aviso e Alerta são provisórios, ainda não acertados com as autoridades. <a href="models.html#m-impact">Níveis</a>',
+            'O mapa de profundidade mostra a profundidade máxima de todo o período, não a hora a que a água chega, e não indica locais seguros.',
+            'Na vista 3D, a água é a da previsão, mas casas, fachadas, telhados e árvores são desenhados e a maioria das alturas é estimada: para ler a profundidade num local, use o mapa. <a href="models.html#m-view">Vista 3D</a>',
+            'Falhas de dados ou de modelos podem deixar previsões em falta ou desatualizadas; nesse caso o sítio mostra «Sem dados fiáveis».',
         ),
         (
-            "The hydrological model may not be calibrated or validated against observations; flows can be very wrong.",
-            "Weather forecasts are uncertain, especially for intense, local rainfall, and the resolution (0.25°, about 25 km) is coarse.",
-            "The hydraulic model terrain comes from a digital surface model; river bathymetry and structures (bridges, dikes) are not represented accurately.",
-            "Maps show simulated maximum depths, not timing or arrival time of the water, and do not indicate safe places.",
-            "The tide and the influence of the Sado estuary are represented in a simplified way (forecast sea level at the mouth, uncalibrated) or may not be represented.",
-            "In the 3-D animation the water on each street is read on the model's 20 m grid: narrow streets take the average depth of 20 m cells, and a street counts as flooded with at least 10 cm of water over 10 m (or 10 %) of its length. The river itself does not count as flooding. The 3-D buildings (OpenStreetMap footprints, stated or estimated height) are for orientation: many are smaller than one 20 m cell, so the time the water reaches them is approximate; the reference count is the one in the Impacts section. Streets without a name in OpenStreetMap are not shown. By default the relief is shown at its real proportions (no exaggeration).",
-            "Data or model failures can lead to missing or outdated forecasts; in that case the site shows “No reliable data”.",
+            'The river-flow model has been calibrated but not validated and gives about half of the measured flood volume: flows can be very wrong. <a href="models.html#m-calib">Calibration</a>',
+            'Forecast rain is uncertain, especially heavy, local rain. <a href="models.html#m-rain">Rain</a>',
+            'The flood model has only been compared with the tide, not yet with a real flood. The river bed is not surveyed and buildings are not obstacles in the model. When the 2 m model is missing (for example, while the supercomputer is in maintenance), the coarser 20 m backup is shown. <a href="models.html#m-fluxos">Flooding</a>',
+            'The Watch, Warning and Alert limits are provisional, not yet agreed with the authorities. <a href="models.html#m-impact">Levels</a>',
+            'The depth map shows the maximum depth of the whole period, not when the water arrives, and does not indicate safe places.',
+            'In the 3D view the water is the forecast\'s, but houses, fronts, roofs and trees are drawn and most heights are estimated: to read the depth at a place, use the map. <a href="models.html#m-view">3D view</a>',
+            'Data or model failures can leave forecasts missing or outdated; in that case the site shows “No reliable data”.',
         ),
     ),
     "prod_h": ("Produtos de previsão de chuva utilizados", "Rainfall forecast products used"),
@@ -2543,23 +2525,18 @@ def _products_block(i18n: _I18n, ens: dict | None) -> str:
 
 
 def _about_content(i18n: _I18n, ens: dict | None = None, main_model: str = "") -> str:
+    """Short page: what the site is, how it works and its limits in plain words; the detail (equations,
+    grids, data, calibration) is on models.html, which each limitation links to."""
     lim = {k: list(v) for k, v in _texts("about_lim").items()}
-    how2 = ""
-    if main_model == "hires_2m":   # terrain (item 3) and 3-D viewer (item 6) describe the 2 m model
-        for idx, key in ((2, "about_lim_dem2"), (5, "about_lim_3d2")):
-            alt = _texts(key)
-            for lang in lim:
-                lim[lang][idx] = alt[lang]
-        how2 = i18n.raw("about_how2")
     items = ""
     for pt, en, es in zip(lim["pt"], lim["en"], lim["es"], strict=True):
-        spans = "".join(f'<span lang="{lang}">{_esc(text)}</span>'
+        spans = "".join(f'<span lang="{lang}">{text}</span>'      # our own text, with links into models.html
                         for lang, text in (("pt", pt), ("en", en), ("es", es)) if lang in i18n.langs)
         items += f"<li>{spans}</li>"
     return (
         f'<h1>{i18n.raw("about_h")}</h1>'
         f'<section class="card"><h2>{i18n.raw("about_what_h")}</h2><p>{i18n.raw("about_what")}</p></section>'
-        f'<section class="card"><h2>{i18n.raw("about_how_h")}</h2><p>{i18n.raw("about_how")}{how2}</p></section>'
+        f'<section class="card"><h2>{i18n.raw("about_how_h")}</h2><p>{i18n.raw("about_how")}</p></section>'
         f'<section class="card"><h2>{i18n.raw("about_lim_h")}</h2><ul>{items}</ul></section>'
         f"{_products_block(i18n, ens)}"
         f"{_emergency_block(i18n)}"
