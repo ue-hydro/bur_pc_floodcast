@@ -203,8 +203,22 @@
     });
   }
 
+  function seriesAt(r, key, t) {   // value of a forecast series [{t_s, key}] at second t (step)
+    if (!r || !r.length) return 0;
+    var i = 0;
+    while (i < r.length - 1 && r[i + 1].t_s <= t) i++;
+    return t >= r[0].t_s ? (+r[i][key] || 0) : (+r[0][key] || 0);
+  }
+  function weatherAt(t) {   // for the realistic view: rain now, mean rain of the last 6 h, river flow (m3/s)
+    if (!forcing) return null;
+    var s6 = 0;
+    for (var k = 0; k < 6; k++) s6 += seriesAt(forcing.rain, "mm_h", t - k * 3600);
+    return { rain: seriesAt(forcing.rain, "mm_h", t), rain6: s6 / 6, q: seriesAt(forcing.inflow, "q_m3s", t) };
+  }
+
   function tick(now) {
     var t = viewer._simSeconds ? viewer._simSeconds() : 0;
+    try { viewer.forecastWeather = weatherAt(pageT != null ? pageT : t); } catch (e) {}
     if (rainOn) {
       var mm = rainAt(pageT != null ? pageT : t);   // the page's time, so rain shows even after the flood run ends
       // any measurable rain is visible; 8 mm/h ~ heavy downpour

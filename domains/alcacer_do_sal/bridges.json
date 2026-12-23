@@ -1,5 +1,5 @@
 {
-  "about": "Bridges drawn in the 3-D view's realistic scene (tools/build_realistic.py). OpenStreetMap maps the footbridge as a building outline; that outline is dropped and this model drawn instead. Coordinates: UTM 29N (EPSG:32629), heights in metres above mean sea level.",
+  "about": "Bridges drawn in the 3-D view's realistic scene (tools/realistic_bridges.py). The LiDAR terrain has bridges taken out, so each river crossing is drawn here from its OpenStreetMap line, the satellite picture (piers, towers, masts) and photographs (shape, colour). OpenStreetMap outlines tagged as buildings on these lines are dropped. Coordinates: UTM 29N (EPSG:32629); heights in metres above mean sea level. Values marked 'estimated' in notes are not measured.",
   "bridges": [
     {
       "name": "Ponte pedonal de Alcácer do Sal",
@@ -8,23 +8,457 @@
         "OpenStreetMap outline (deck line and the ramp along the left-bank dike)",
         "Esri World Imagery: five white masts at about 27 m spacing",
         "Photo, Sul Informação 26 Dec 2025: arched steel deck, teal railings, paired dark steel piles, white masts with drum caps, four stays each",
-        "Built 2001 (eng. Luís Colen): 121 m long, 3.5 m wide, largest span 27 m, steel piles, timber deck"
+        "Built 2001 (eng. Luís Colen): 121 m long, 3.5 m wide, largest span 27 m, steel piles, timber deck",
+        "Town webcam (meteoalentejo.pt, Dec 2026): after the 2025-26 repair the railings and deck are light grey/white; ramp at the north landing along the quay"
       ],
-      "axis_utm": [[542534.7, 4247034.7], [542572.3, 4246911.0]],
-      "axis_from_m": -70.0, "axis_note": "stations in metres along the axis from the midpoint of axis_utm, north negative",
+      "axis_utm": [
+        [
+          542534.7,
+          4247034.7
+        ],
+        [
+          542572.3,
+          4246911.0
+        ]
+      ],
+      "axis_from_m": -70.0,
+      "axis_note": "stations in metres along the axis from the midpoint of axis_utm, north negative",
       "axis_to_m": 66.0,
-      "ramp_utm": [[542602.2, 4246919.9]],
+      "ramp_utm": [
+        [
+          542602.2,
+          4246919.9
+        ]
+      ],
       "width_m": 3.5,
-      "deck_end_msl": [3.3, 3.1],
+      "deck_end_msl": [
+        4.0,
+        3.1
+      ],
       "ramp_end_msl": 2.9,
       "rise_m": 2.4,
       "girder_depth_m": 0.75,
-      "masts_m": [-65.5, -38.9, -12.7, 14.4, 42.9],
+      "masts_m": [
+        -65.5,
+        -38.9,
+        -12.7,
+        14.4,
+        42.9
+      ],
       "mast_side": "west",
       "mast_height_m": 12.5,
-      "stays_m": [5.5, 11.0],
-      "colours": {"deck": [0.44, 0.36, 0.28], "girder": [0.36, 0.39, 0.42], "railing": [0.16, 0.50, 0.52],
-                  "mast": [0.90, 0.90, 0.88], "pile": [0.20, 0.21, 0.22]}
+      "stays_m": [
+        5.5,
+        11.0
+      ],
+      "colours": {
+        "deck": [
+          0.44,
+          0.36,
+          0.28
+        ],
+        "girder": [
+          0.66,
+          0.67,
+          0.67
+        ],
+        "railing": [
+          0.8,
+          0.81,
+          0.8
+        ],
+        "mast": [
+          0.9,
+          0.9,
+          0.88
+        ],
+        "pile": [
+          0.3,
+          0.31,
+          0.32
+        ]
+      },
+      "ramp_north_utm": [
+        [
+          542508.0,
+          4247039.0
+        ]
+      ],
+      "ramp_north_end_msl": 3.2
+    },
+    {
+      "name": "Ponte Rodoviária de Alcácer do Sal (EN 120)",
+      "kind": "bascule_truss",
+      "sources": [
+        "OpenStreetMap way 18948226 (EN 120 on the bridge) and the bridge outline (7.6 m wide)",
+        "Esri World Imagery: spans of about 44 m and 40 m with arched top chords, a 17 m lifting span between them, the tower shadow at its east end",
+        "Wikimedia Commons, Category:Ponte Rodoviária de Alcácer do Sal (photos 2007-2025): olive-green riveted steel, crossed lattice, oval concrete piers, lifting tower with three sheaves and an operator's cabin, footways outside the trusses"
+      ],
+      "notes": "deck height from the LiDAR ground at the abutments; truss and tower heights estimated from photographs",
+      "axis_utm": [
+        [
+          543009.7,
+          4246976.0
+        ],
+        [
+          543108.1,
+          4247005.0
+        ]
+      ],
+      "deck_end_msl": [
+        5.9,
+        5.7
+      ],
+      "width_m": 7.6,
+      "truss_half_m": 2.9,
+      "spans": [
+        {
+          "from": 0.0,
+          "to": 43.3,
+          "type": "arch_truss",
+          "rise_m": 5.6
+        },
+        {
+          "from": 43.3,
+          "to": 60.3,
+          "type": "lift"
+        },
+        {
+          "from": 60.3,
+          "to": 100.5,
+          "type": "arch_truss",
+          "rise_m": 5.2
+        }
+      ],
+      "piers_m": [
+        43.3,
+        60.3
+      ],
+      "tower": {
+        "from": 55.6,
+        "to": 60.0,
+        "height_m": 15.5
+      },
+      "colours": {
+        "steel": [
+          0.33,
+          0.37,
+          0.28
+        ],
+        "road": [
+          0.2,
+          0.2,
+          0.21
+        ],
+        "footway": [
+          0.45,
+          0.43,
+          0.4
+        ],
+        "concrete": [
+          0.66,
+          0.65,
+          0.62
+        ],
+        "cabin": [
+          0.74,
+          0.71,
+          0.62
+        ]
+      }
+    },
+    {
+      "name": "Ponte Ferroviária de Alcácer do Sal (Linha do Sul, 1925)",
+      "kind": "through_truss",
+      "sources": [
+        "OpenStreetMap way 88434568 (Linha do Sul on the bridge)",
+        "Esri World Imagery: seven round piers (stations 12, 63, 112, 129, 179, 230, 281 m from the north end)",
+        "Wikimedia Commons, Category:Ponte Ferroviária de Alcácer do Sal: green riveted through trusses with curved top chords and Warren lattice, overhead bracing, single track with walkways, round piers; opened 1 June 1925, steel deck from Germany (pt.wikipedia)"
+      ],
+      "notes": "deck height from the LiDAR embankment tops at both ends; truss heights estimated from photographs",
+      "axis_utm": [
+        [
+          541857.2,
+          4246966.5
+        ],
+        [
+          541944.8,
+          4246682.0
+        ]
+      ],
+      "deck_end_msl": [
+        8.2,
+        8.2
+      ],
+      "truss_half_m": 2.6,
+      "rise_frac": 0.09,
+      "pier_radius_m": 1.6,
+      "piers_m": [
+        12.0,
+        63.2,
+        112.1,
+        128.8,
+        178.8,
+        229.9,
+        280.9
+      ],
+      "colours": {
+        "steel": [
+          0.29,
+          0.35,
+          0.27
+        ],
+        "sleepers": [
+          0.22,
+          0.18,
+          0.14
+        ],
+        "rail": [
+          0.45,
+          0.45,
+          0.47
+        ],
+        "walkway": [
+          0.36,
+          0.34,
+          0.31
+        ],
+        "concrete": [
+          0.62,
+          0.6,
+          0.56
+        ]
+      }
+    },
+    {
+      "name": "Ponte sobre o rio Sado, IC1 (ponte principal e viaduto sul)",
+      "kind": "girder_viaduct",
+      "sources": [
+        "OpenStreetMap way 256112652 (IC1 on the bridge)",
+        "Infraestruturas de Portugal, 13 Oct 2025: bridge and access viaducts 1209.5 m in four parts (viaduct over the railway, north viaduct, main bridge, south viaduct); photo: light-grey concrete box girder, single round columns at the river, paired columns on the viaducts, steel guard rails"
+      ],
+      "notes": "span lengths and deck heights estimated (ground at the abutments from LiDAR); columns placed every span_m",
+      "axis_utm": [
+        [
+          541379.6,
+          4247238.4
+        ],
+        [
+          541677.3,
+          4246287.2
+        ]
+      ],
+      "deck_end_msl": [
+        15.1,
+        11.0
+      ],
+      "width_m": 11.5,
+      "girder_depth_m": 2.2,
+      "span_m": 40.0,
+      "main_span_m": [
+        455.0,
+        535.0
+      ],
+      "column_radius_m": 0.9,
+      "colours": {
+        "concrete": [
+          0.7,
+          0.7,
+          0.68
+        ],
+        "concrete_shade": [
+          0.6,
+          0.6,
+          0.58
+        ],
+        "asphalt": [
+          0.18,
+          0.18,
+          0.19
+        ],
+        "guard": [
+          0.62,
+          0.64,
+          0.66
+        ],
+        "marking": [
+          0.85,
+          0.85,
+          0.82
+        ]
+      }
+    },
+    {
+      "name": "IC1, viaduto norte e sobre a linha ferroviária",
+      "kind": "girder_viaduct",
+      "sources": [
+        "OpenStreetMap way 88434630 (IC1, drawn straight here; it curves slightly)",
+        "Infraestruturas de Portugal, 13 Oct 2025 (see the main bridge)"
+      ],
+      "notes": "estimated as the main bridge",
+      "axis_utm": [
+        [
+          541323.9,
+          4247461.7
+        ],
+        [
+          541379.6,
+          4247238.4
+        ]
+      ],
+      "deck_end_msl": [
+        16.0,
+        15.1
+      ],
+      "width_m": 11.5,
+      "girder_depth_m": 2.0,
+      "span_m": 38.0,
+      "column_radius_m": 0.9,
+      "colours": {
+        "concrete": [
+          0.7,
+          0.7,
+          0.68
+        ],
+        "concrete_shade": [
+          0.6,
+          0.6,
+          0.58
+        ],
+        "asphalt": [
+          0.18,
+          0.18,
+          0.19
+        ],
+        "guard": [
+          0.62,
+          0.64,
+          0.66
+        ],
+        "marking": [
+          0.85,
+          0.85,
+          0.82
+        ]
+      }
+    },
+    {
+      "name": "A2, ponte sobre o rio Sado (sentido norte)",
+      "kind": "girder_viaduct",
+      "sources": [
+        "OpenStreetMap ways 19112140 / 19112144 (A2, Autoestrada do Sul, two carriageways on separate decks, 1.77 km)"
+      ],
+      "notes": "no photograph checked: deck height, spans and columns estimated (concrete box girders like the IC1)",
+      "axis_utm": [
+        [
+          544168.2,
+          4245053.5
+        ],
+        [
+          544658.4,
+          4246751.9
+        ]
+      ],
+      "deck_end_msl": [
+        14.0,
+        15.0
+      ],
+      "sag_m": 1.5,
+      "width_m": 12.5,
+      "girder_depth_m": 2.4,
+      "span_m": 45.0,
+      "main_span_m": [
+        1565.0,
+        1645.0
+      ],
+      "column_radius_m": 1.0,
+      "single_columns": true,
+      "colours": {
+        "concrete": [
+          0.71,
+          0.71,
+          0.69
+        ],
+        "concrete_shade": [
+          0.61,
+          0.61,
+          0.59
+        ],
+        "asphalt": [
+          0.18,
+          0.18,
+          0.19
+        ],
+        "guard": [
+          0.62,
+          0.64,
+          0.66
+        ],
+        "marking": [
+          0.85,
+          0.85,
+          0.82
+        ]
+      }
+    },
+    {
+      "name": "A2, ponte sobre o rio Sado (sentido sul)",
+      "kind": "girder_viaduct",
+      "sources": [
+        "OpenStreetMap ways 19112140 / 19112144 (A2, Autoestrada do Sul, two carriageways on separate decks, 1.77 km)"
+      ],
+      "notes": "no photograph checked: deck height, spans and columns estimated (concrete box girders like the IC1)",
+      "axis_utm": [
+        [
+          544143.6,
+          4245056.1
+        ],
+        [
+          544634.1,
+          4246746.8
+        ]
+      ],
+      "deck_end_msl": [
+        14.0,
+        15.0
+      ],
+      "sag_m": 1.5,
+      "width_m": 12.5,
+      "girder_depth_m": 2.4,
+      "span_m": 45.0,
+      "main_span_m": [
+        1565.0,
+        1645.0
+      ],
+      "column_radius_m": 1.0,
+      "single_columns": true,
+      "colours": {
+        "concrete": [
+          0.71,
+          0.71,
+          0.69
+        ],
+        "concrete_shade": [
+          0.61,
+          0.61,
+          0.59
+        ],
+        "asphalt": [
+          0.18,
+          0.18,
+          0.19
+        ],
+        "guard": [
+          0.62,
+          0.64,
+          0.66
+        ],
+        "marking": [
+          0.85,
+          0.85,
+          0.82
+        ]
+      }
     }
   ]
 }

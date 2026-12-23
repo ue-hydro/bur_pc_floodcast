@@ -28,14 +28,17 @@
   var FHEAD = "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n";
   var COMMON = [
     "const float PI=3.14159265;",
-    "uniform float uT; uniform vec3 uEye; uniform float uClip; uniform float uDay; uniform float uStorm;",
+    "uniform float uT; uniform vec3 uEye; uniform float uClip; uniform float uDay; uniform float uStorm; uniform float uCloud; uniform float uTurb;",
     "float h1(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}",
     "vec2 h2(vec2 p){vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));q+=dot(q,q.yzx+33.33);return fract((q.xx+q.yz)*q.zy);}",
     "float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h1(i),h1(i+vec2(1,0)),f.x),mix(h1(i+vec2(0,1)),h1(i+vec2(1,1)),f.x),f.y);}",
     "float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*vn(p);p=mat2(1.6,1.2,-1.2,1.6)*p;a*=.5;}return s;}",
+    // sky: fair (blue with scattered cloud, as on the town webcam on a dry day) to overcast, by uCloud (forecast rain)
     "vec3 sky(vec3 d){float y=max(d.y,0.);vec3 c=mix(vec3(.36,.395,.425),vec3(.13,.15,.18),smoothstep(0.,.42,y));",
     " vec2 q=d.xz/(y+.16);float n=fbm(q*1.1+vec2(uT*.012,0.)),m=fbm(q*2.7+n*2.+vec2(uT*.02,3.));",
     " float k=smoothstep(.015,.13,y);c*=mix(1.,.30+1.35*mix(n,m,.45),k*(.55+.45*uStorm));",
+    " vec3 fc=mix(vec3(.40,.50,.53),vec3(.12,.25,.46),smoothstep(0.,.55,y));float cm=smoothstep(.60-.30*uCloud,.78-.25*uCloud,mix(n,m,.45))*k;",
+    " fc=mix(fc,vec3(.62,.63,.64)*(.75+.35*n),cm*.9);c=mix(fc,c,smoothstep(.40,.85,uCloud));",
     " c+=vec3(.10,.105,.10)*pow(max(dot(normalize(vec3(d.x,.0,d.z)),normalize(vec3(-.8,0.,.35))),0.),3.)*(1.-smoothstep(0.,.5,y));",
     " return c*(1.15-.15*uStorm);}",
     "vec3 haze(vec3 c,vec3 w){vec3 v=w-uEye;float d=length(v);v/=max(d,1e-3);float f=(1.-exp(-pow(d*(.00028+.00030*uStorm),1.35)))*.97;",
@@ -146,9 +149,10 @@
     " vec3 r;if(uHasR>.5){vec2 su=gl_FragCoord.xy/uRes;vec2 of=vec2(n.x,n.z)*vec2(.55,.9)*(.35+.65*fd);" +
     "  r=texture2D(uR,clamp(su+vec2(of.x*.25,-abs(of.y)*.20-of.y*.15),.001,.999)).rgb;r=pow(r,vec3(2.2))*.92;}" +
     " else{vec3 rd=reflect(-v,n);r=sky(vec3(rd.x,abs(rd.y),rd.z))*.8;}" +
-    " float md=fbm(p*.035-fl*uT*.03)*.6+fbm(p*.22-fl*uT*.12)*.4;vec3 b=mix(vec3(.105,.079,.050),vec3(.165,.128,.083),smoothstep(.3,.7,md));b*=amb(vec3(0,1,0))*.86;" +
-    " float tr=exp(-dp*24.);float ed=smoothstep(0.,.05,dp);vec3 c=mix(b,r,f);" +
-    " float sc=smoothstep(.62,.80,fbm(p*.9-fl*uT*.3+fbm(p*.3)*3.))*.10*fd*(.5+sp);c=mix(c,vec3(.42,.39,.33),clamp(sc,0.,.3));" +
+    " float md=fbm(p*.035-fl*uT*.03)*.6+fbm(p*.22-fl*uT*.12)*.4;vec3 b=mix(vec3(.105,.079,.050),vec3(.165,.128,.083),smoothstep(.3,.7,md));" +
+    " vec3 bc=mix(vec3(.036,.064,.068),vec3(.052,.082,.080),smoothstep(.3,.7,md));b=mix(bc,b,uTurb);b*=amb(vec3(0,1,0))*.86;" +   // estuary green-grey (webcam) .. flood brown (high river flow)
+    " float tr=exp(-dp*mix(9.,24.,uTurb));float ed=smoothstep(0.,.05,dp);vec3 c=mix(b,r,f);" +
+    " float sc=smoothstep(.62,.80,fbm(p*.9-fl*uT*.3+fbm(p*.3)*3.))*.10*fd*(.5+sp);c=mix(c,mix(vec3(.30,.33,.33),vec3(.42,.39,.33),uTurb),clamp(sc*(.4+.6*uTurb),0.,.3));" +
     " float a=clamp(1.-tr*(1.-f),0.,1.)*ed;gl_FragColor=vec4(outc(haze(c,w)),a);}";
 
   // rain: streaks around the eye (two boxes: near and far), as in the card
@@ -385,6 +389,7 @@
     gl.useProgram(p);
     gl.uniform1f(p.u("uT"), U.T); gl.uniform3fv(p.u("uEye"), U.eyeM); gl.uniform1f(p.u("uClip"), U.clip);
     gl.uniform1f(p.u("uDay"), U.day); gl.uniform1f(p.u("uStorm"), U.storm);
+    gl.uniform1f(p.u("uCloud"), U.cloud); gl.uniform1f(p.u("uTurb"), U.turb);
     gl.uniformMatrix4fv(p.u("u_mvp"), false, U.mvp);
     gl.uniform1f(p.u("u_m2w"), U.m2w); gl.uniform1f(p.u("u_ky"), U.ky); gl.uniform1f(p.u("u_zmin"), U.zmin);
   };
@@ -484,8 +489,12 @@
     fw = [fw[0] / fl, 0, fw[2] / fl];
     this._cull(eyeM, fw);
     var rain = Math.max(0, Math.min(1, v.rainAmount || 0));
+    // weather at the forecast time (operational.js, from forcing.json): rain -> cloud, river flow -> muddy water
+    var wx = v.forecastWeather || null, sm = function (a, b, x) { var t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+    var cloud = wx ? Math.max(.15, Math.min(1, .15 + wx.rain6 * .9 + wx.rain * .6)) : .6;
+    var turb = wx ? sm(40, 400, wx.q) : .5;
     var U = { T: now / 1000, eyeM: eyeM, eyeW: eyeW, clip: -1e5, day: Math.max(0, Math.min(1, (S.sunDir[1] + .12) / .22)),
-              storm: .35 + .65 * Math.min(1, rain * 1.6), mvp: S.mvp, iv: S.invVP, m2w: m2w, ky: ky, zmin: zmin, mirror: false };
+              storm: Math.max(cloud * .9 - .1, .65 * Math.min(1, rain * 1.6)), cloud: cloud, turb: turb, mvp: S.mvp, iv: S.invVP, m2w: m2w, ky: ky, zmin: zmin, mirror: false };
     U.day = U.day * U.day * (3 - 2 * U.day);
     // mirror of the town in the water near the eye
     var lvl = this._levelNear(S.velTex, eyeM), hasR = false;
