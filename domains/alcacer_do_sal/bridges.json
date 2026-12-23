@@ -1,0 +1,30 @@
+{
+  "about": "Bridges drawn in the 3-D view's realistic scene (tools/build_realistic.py). OpenStreetMap maps the footbridge as a building outline; that outline is dropped and this model drawn instead. Coordinates: UTM 29N (EPSG:32629), heights in metres above mean sea level.",
+  "bridges": [
+    {
+      "name": "Ponte pedonal de Alcácer do Sal",
+      "kind": "cable_stayed_footbridge",
+      "sources": [
+        "OpenStreetMap outline (deck line and the ramp along the left-bank dike)",
+        "Esri World Imagery: five white masts at about 27 m spacing",
+        "Photo, Sul Informação 26 Dec 2025: arched steel deck, teal railings, paired dark steel piles, white masts with drum caps, four stays each",
+        "Built 2001 (eng. Luís Colen): 121 m long, 3.5 m wide, largest span 27 m, steel piles, timber deck"
+      ],
+      "axis_utm": [[542534.7, 4247034.7], [542572.3, 4246911.0]],
+      "axis_from_m": -70.0, "axis_note": "stations in metres along the axis from the midpoint of axis_utm, north negative",
+      "axis_to_m": 66.0,
+      "ramp_utm": [[542602.2, 4246919.9]],
+      "width_m": 3.5,
+      "deck_end_msl": [3.3, 3.1],
+      "ramp_end_msl": 2.9,
+      "rise_m": 2.4,
+      "girder_depth_m": 0.75,
+      "masts_m": [-65.5, -38.9, -12.7, 14.4, 42.9],
+      "mast_side": "west",
+      "mast_height_m": 12.5,
+      "stays_m": [5.5, 11.0],
+      "colours": {"deck": [0.44, 0.36, 0.28], "girder": [0.36, 0.39, 0.42], "railing": [0.16, 0.50, 0.52],
+                  "mast": [0.90, 0.90, 0.88], "pile": [0.20, 0.21, 0.22]}
+    }
+  ]
+}

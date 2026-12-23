@@ -35,7 +35,7 @@ from PIL import Image, ImageDraw
 from scipy.ndimage import distance_transform_edt, gaussian_filter, map_coordinates, maximum_filter
 from scipy.spatial import Delaunay
 from shapely import contains_xy, distance, points
-from shapely.geometry import Point, Polygon
+from shapely.geometry import LineString, Point, Polygon
 from shapely.strtree import STRtree
 
 Image.MAX_IMAGE_PIXELS = None
@@ -105,6 +105,22 @@ def main() -> None:
         c = np.clip(((xs / SXs + .5) * SAT.shape[1]).astype(int), 0, SAT.shape[1] - 1)
         return SAT[r, c]
 
+    # ---- bridges (DOMAIN/bridges.json, UTM + metres above sea level) into this grid's frame
+    off = float(info.get("datum_offset_m", 0.0))
+
+    def utm2(xy):
+        xy = np.asarray(xy, float)
+        return np.column_stack([xy[:, 0] - info["xllcorner"] - SX / 2, info["yllcorner"] + SZ / 2 - xy[:, 1]])
+
+    bspec = json.loads((a.domain / "bridges.json").read_text())["bridges"] if (a.domain / "bridges.json").is_file() else []
+    bridge_lines = []
+    for bs in bspec:
+        A = utm2(bs["axis_utm"])
+        c0, ax = A.mean(0), (A[1] - A[0]) / np.linalg.norm(A[1] - A[0])
+        bs["_c"], bs["_ax"] = c0, ax
+        pts = [c0 + ax * bs["axis_from_m"], c0 + ax * bs["axis_to_m"]] + list(utm2(bs.get("ramp_utm", [])))
+        bridge_lines.append(LineString(pts))
+
     # ---- footprints
     B, rec = [], {}
     for b in city["buildings"]:
@@ -116,6 +132,8 @@ def main() -> None:
             p = max(p.geoms, key=lambda g: g.area)
         if p.is_empty or p.area < 14 or p.area > 6000:
             continue
+        if any(p.buffer(-.3).intersects(bl) and p.intersection(bl.buffer(4)).area > .5 * p.area for bl in bridge_lines):
+            continue                            # OpenStreetMap maps the footbridge as a "building": drawn below instead
         B.append(p.simplify(.25))
         if b.get("height_m"):
             rec[len(B) - 1] = float(b["height_m"])
@@ -230,6 +248,100 @@ def main() -> None:
                 tri([[a0[0], yb, a0[1]], [b0[0], yb, b0[1]], [b0[0], yt, b0[1]],
                      [a0[0], yb, a0[1]], [b0[0], yt, b0[1]], [a0[0], yt, a0[1]]], [n[0], 0, n[1]], np.zeros((6, 2)), 2,
                     [.80, .77, .72])
+    # ---- bridges: deck, side girders, railings, paired piles, masts with drum caps, stays (material 2: plain paint)
+    def quad(P, col):
+        P = np.asarray(P, float)
+        n = np.cross(P[1] - P[0], P[2] - P[0])
+        n = n / (np.linalg.norm(n) or 1)
+        tri(P[[0, 1, 2, 0, 2, 3]], n, np.zeros((6, 2)), 2, col)
+
+    def beam(p0, p1, hw, hh, col, up=(0, 1, 0)):
+        """box from p0 to p1 (3-D), half-width hw across, half-height hh along `up` (made square to the beam)"""
+        p0, p1 = np.asarray(p0, float), np.asarray(p1, float)
+        d = p1 - p0
+        d /= np.linalg.norm(d) or 1
+        u = np.asarray(up, float)
+        s = np.cross(d, u)
+        if np.linalg.norm(s) < 1e-6:
+            s = np.cross(d, [1, 0, 0])
+        s /= np.linalg.norm(s)
+        u = np.cross(s, d)
+        C = [s * hw + u * hh, -s * hw + u * hh, -s * hw - u * hh, s * hw - u * hh]
+        for k in range(4):
+            quad([p0 + C[k], p1 + C[k], p1 + C[(k + 1) % 4], p0 + C[(k + 1) % 4]], col)
+        quad([p1 + C[0], p1 + C[1], p1 + C[2], p1 + C[3]], col)
+
+    def column(x, z, y0, y1, r, col, sides=10):
+        an = np.linspace(0, 2 * np.pi, sides + 1)
+        for k in range(sides):
+            a0, a1 = an[k], an[k + 1]
+            P = [[x + r * np.cos(a0), y0, z + r * np.sin(a0)], [x + r * np.cos(a1), y0, z + r * np.sin(a1)],
+                 [x + r * np.cos(a1), y1, z + r * np.sin(a1)], [x + r * np.cos(a0), y1, z + r * np.sin(a0)]]
+            m = (a0 + a1) / 2
+            tri(np.asarray(P)[[0, 1, 2, 0, 2, 3]], [np.cos(m), 0, np.sin(m)], np.zeros((6, 2)), 2, col)
+            tri([[x, y1, z], P[3], P[2]], [0, 1, 0], np.zeros((3, 2)), 2, col)
+
+    n_bridge = 0
+    for bs in bspec:
+        n_bridge += 1
+        K = {k: np.array(v, float) for k, v in bs["colours"].items()}
+        c0, ax = bs["_c"], bs["_ax"]
+        sd = np.array([-ax[1], ax[0]])          # across the deck; pick the side the masts stand on
+        if (bs.get("mast_side") == "west") != (sd[0] < 0):
+            sd = -sd
+        W2, gd = bs["width_m"] / 2, bs["girder_depth_m"]
+        s0, s1 = bs["axis_from_m"], bs["axis_to_m"]
+        y0, y1 = (np.array(bs["deck_end_msl"]) + off)
+
+        def deck_y(s):                          # straight between the landings + an arch
+            t = (np.asarray(s) - s0) / (s1 - s0)
+            return y0 + (y1 - y0) * t + bs["rise_m"] * np.sin(np.pi * np.clip(t, 0, 1))
+
+        # deck path: main span then the ramp(s); (x, z, y) every ~2 m
+        path = [np.array([*(c0 + ax * s), deck_y(s)]) for s in np.linspace(s0, s1, int((s1 - s0) / 2) + 1)]
+        R = utm2(bs.get("ramp_utm", []))
+        if len(R):
+            st, en = path[-1], np.array([*R[-1], bs["ramp_end_msl"] + off])
+            n_r = max(2, int(np.linalg.norm(en[:2] - st[:2]) / 2))
+            path += [st + (en - st) * k / n_r for k in range(1, n_r + 1)]
+        path = np.array(path)
+        for k in range(len(path) - 1):
+            a3, b3 = path[k], path[k + 1]
+            d2 = b3[:2] - a3[:2]
+            d2 /= np.linalg.norm(d2)
+            nn = np.array([-d2[1], d2[0]])
+            L3 = lambda p, o, dy: [p[0] + nn[0] * o, p[2] + dy, p[1] + nn[1] * o]
+            quad([L3(a3, -W2, 0), L3(a3, W2, 0), L3(b3, W2, 0), L3(b3, -W2, 0)], K["deck"])            # timber
+            quad([L3(a3, -W2, -gd), L3(b3, -W2, -gd), L3(b3, W2, -gd), L3(a3, W2, -gd)], K["girder"])  # soffit
+            for o in (-W2, W2):                  # side girders (outer faces) and railings
+                quad([L3(a3, o, -gd), L3(b3, o, -gd), L3(b3, o, .12), L3(a3, o, .12)], K["girder"])
+                oi = o - np.sign(o) * .06
+                for hgt in (1.1, .55, .12):
+                    beam(L3(a3, oi, hgt), L3(b3, oi, hgt), .035, .035 if hgt != 1.1 else .05, K["railing"])
+                for f in np.arange(0, 1, .34):   # balusters about every 0.7 m
+                    p = a3 + (b3 - a3) * f
+                    beam(L3(p, oi, .12), L3(p, oi, 1.1), .02, .02, K["railing"])
+        # piles in pairs under each mast, masts on one edge, drum caps, four stays each
+        for sm in bs["masts_m"]:
+            p2 = c0 + ax * sm
+            yd = float(deck_y(sm))
+            gy = float(ground(np.array([p2[0]]), np.array([p2[1]]))[0])
+            for o in (-W2 + .25, W2 - .25):
+                q = p2 + sd * o
+                column(q[0], q[1], min(gy, -3 + off) - .5, yd - gd, .32, K["pile"])
+            e0, e1 = p2 - sd * (W2 + .2), p2 + sd * (W2 + .9)          # pier cross-beam
+            beam([e0[0], yd - gd - .2, e0[1]], [e1[0], yd - gd - .2, e1[1]], .3, .22, K["girder"])
+            mq = p2 + sd * (W2 + .55)
+            H = bs["mast_height_m"]
+            column(mq[0], mq[1], yd - gd - .4, yd + H, .33, K["mast"], 12)
+            column(mq[0], mq[1], yd + H, yd + H + .75, .78, K["mast"], 16)
+            for ds in bs["stays_m"]:
+                for sg in (-1, 1):
+                    sa = sm + sg * ds
+                    if not (s0 + 1 < sa < s1 - 1):
+                        continue
+                    an = c0 + ax * sa + sd * (W2 - .05)
+                    beam([mq[0], yd + H - .5 - ds * .04, mq[1]], [an[0], float(deck_y(sa)) + 1.15, an[1]], .045, .045, K["mast"])
     a.out.mkdir(parents=True, exist_ok=True)
     mesh = np.vstack(V) if V else np.zeros((0, 12), np.float32)
     # triangles sorted into 200 m tiles, so a phone can draw only the tiles near the camera
@@ -287,7 +399,7 @@ def main() -> None:
     meta = {
         "frame": "metres from the grid centre: X east, Z south; Y = heightmap elevation (DEM datum)",
         "tile_m": TILE, "tiles": tiles,   # [centre x, centre z, first vertex, vertex count]
-        "span_m": [SX, SZ], "n_buildings": len(B), "n_vertices": int(len(mesh)), "n_trees": int(len(T)),
+        "span_m": [SX, SZ], "n_buildings": len(B), "n_vertices": int(len(mesh)), "n_trees": int(len(T)), "n_bridges": n_bridge,
         "heights": {"lidar": n_dsm, "openstreetmap": n_rec, "estimated": n_est},
         "sources": {"terrain": info.get("source", ""), "buildings": city.get("source", "OpenStreetMap"),
                     "trees": "positions from the satellite picture; shapes drawn"},

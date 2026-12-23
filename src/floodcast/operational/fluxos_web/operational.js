@@ -87,15 +87,36 @@
     if (v3d) v3d.click();
     // default view = the "3D" preset. The template sets its own cinematic camera once the data has
     // loaded, so click the preset again after that (twice, to be safe on slow machines).
+    // opening view: the town's riverfront by the footbridge, seen from the left bank (about 1 km away, looking
+    // north-north-east), whatever the grid; the whole domain if the town is not in it
+    var TOWN = { lat: 38.37190, lon: -8.51180, dist_m: 880, theta: -0.38, phi: 0.40 };
     function view3d() {   // set the "3D" preset camera directly (no animation) and mark its button
       try {
-        var c = viewer.camera;
-        c._anim = null; c.theta = -0.5; c.phi = 0.65; c.distance = 1.5;
-        if (c.target && c.target.length === 3) { c.target[0] = 0; c.target[1] = 0; c.target[2] = 0; }
+        var c = viewer.camera, m = viewer.meta || {}, bb = m.bbox, done = false;
+        c._anim = null;
+        if (bb && m.width && m.height && m.cellsize) {
+          var u = (TOWN.lon - bb.sw_lon) / (bb.ne_lon - bb.sw_lon), w = (bb.ne_lat - TOWN.lat) / (bb.ne_lat - bb.sw_lat);
+          if (u > .05 && u < .95 && w > .05 && w < .95) {
+            var unit = m.height * m.cellsize;       // metres per world unit (z spans the grid's height)
+            c.theta = TOWN.theta; c.phi = TOWN.phi; c.distance = TOWN.dist_m / unit;
+            c.target[0] = (u - .5) * (m.width / m.height); c.target[1] = 0; c.target[2] = w - .5;
+            done = true;
+          }
+        }
+        if (!done) { c.theta = -0.5; c.phi = 0.65; c.distance = 1.5; c.target[0] = 0; c.target[1] = 0; c.target[2] = 0; }
       } catch (e) {}
       Array.prototype.forEach.call(document.querySelectorAll('[id^="cam-"]'), function (b) { b.classList.toggle("active", b.id === "cam-3d"); });
     }
     setTimeout(view3d, 1200); setTimeout(view3d, 3000);
+    // on a slow download the template sets its cinematic camera (distance 0.85, target .08,.02,.15) later:
+    // replace it with the opening view when it appears (checked for up to 2 minutes)
+    var tw = 0, twi = setInterval(function () {
+      try {
+        var c = viewer.camera, t = c.target;
+        if (c.distance === 0.85 && t[0] === 0.08 && t[1] === 0.02 && t[2] === 0.15) view3d();
+      } catch (e) {}
+      if (++tw > 240) clearInterval(twi);
+    }, 500);
     var title = document.getElementById("controls-title");
     if (title) title.textContent = txt("Controlos", "Controls", "Controles");
     var tabLabel = tab && tab.querySelector("span");
