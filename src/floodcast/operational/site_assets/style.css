@@ -1113,3 +1113,36 @@ html.wg-fs-on,html.wg-fs-on body{overflow:hidden}
 .mdl[id]{scroll-margin-top:64px}
 @media (max-width:640px){.eq{padding:12px}.eq math{font-size:1rem}}
 @media print{.eq{break-inside:avoid}}
+
+/* ---------- phones: 4.1 and 4.2 stacked; the 3-D view opens full screen from one clear button ---------- */
+.wgfs-t{display:none}
+@media (max-width:600px){
+  .flood3 .viz-pair{grid-template-columns:minmax(0,1fr)!important;gap:18px 0}
+  .flood3 #map,.flood3 .webglwrap:not(.wg-fs){height:clamp(300px,58vh,520px)!important}
+  /* in the page: no lock / controls clutter, one big "Explore in 3D" button (a tap on the view does the same) */
+  .webglwrap .viewctl{display:none}
+  .webglwrap .wgfs{top:auto;bottom:14px;right:50%;transform:translateX(50%);width:auto;height:46px;padding:0 18px;gap:9px;
+    border-radius:23px;border:0;background:rgba(0,58,112,.95);font:600 15px/1 system-ui,-apple-system,sans-serif;box-shadow:0 3px 12px rgba(0,0,0,.4);white-space:nowrap}
+  .webglwrap .wgfs-t{display:inline}
+  .webglwrap .outsim{bottom:70px}
+}
+@media (max-width:600px){
+  /* full screen (or the full-window fallback): a round close button top-right, controls clear of it */
+  .webglwrap.wg-fs .wgfs{top:12px;bottom:auto;right:12px;transform:none;width:44px;height:44px;padding:0;border-radius:50%;background:rgba(20,28,38,.85)}
+  .webglwrap.wg-fs .wgfs-t{display:none}
+  .webglwrap.wg-fs .viewctl{display:flex;top:12px;left:12px;max-width:calc(100% - 80px)}
+  .webglwrap.wg-fs .viewctl .viewlock{display:none}
+  .webglwrap.wg-fs .clockbadge.wg{top:18px;right:auto;left:50%;transform:translateX(-50%);min-width:0}
+}
+@media (max-width:600px){
+  .webglwrap:fullscreen .wgfs{top:12px;bottom:auto;right:12px;transform:none;width:44px;height:44px;padding:0;border-radius:50%;background:rgba(20,28,38,.85)}
+  .webglwrap:fullscreen .wgfs-t{display:none}
+  .webglwrap:fullscreen .viewctl{display:flex;top:12px;left:12px;max-width:calc(100% - 80px)}
+  .webglwrap:fullscreen .viewctl .viewlock{display:none}
+  .webglwrap:fullscreen .clockbadge.wg{top:18px;right:auto;left:50%;transform:translateX(-50%);min-width:0}
+}
+/* full screen: the corner button closes (✕) */
+.webglwrap.wg-fs .wgfs svg{display:none}
+.webglwrap.wg-fs .wgfs::after{content:"\2715";font:600 19px/1 system-ui,sans-serif}
+.webglwrap:fullscreen .wgfs svg{display:none}
+.webglwrap:fullscreen .wgfs::after{content:"\2715";font:600 19px/1 system-ui,sans-serif}

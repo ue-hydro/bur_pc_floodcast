@@ -36,8 +36,42 @@
   });
   window.addEventListener("message", function (ev) {
     var d = ev.data;
-    if (d && d.type === "fluxos-lock" && (!CTRL || ev.source === CTRL)) LOCKED = !!d.locked;
+    if (d && d.type === "fluxos-lock" && (!CTRL || ev.source === CTRL)) { LOCKED = !!d.locked; peek(); }
   });
+  // phones, view still in the page (locked): only the picture; panels and notes appear in full screen
+  function peek() {
+    var on = LOCKED && Math.min(window.innerWidth, window.innerHeight) < 600;
+    document.documentElement.classList.toggle("fc-peek", on);
+  }
+  (function () {
+    var st = document.createElement("style");
+    st.textContent = "html.fc-peek #city-panel,html.fc-peek #real-label,html.fc-peek #controls-tab,html.fc-peek #controls," +
+      "html.fc-peek #btn-real{display:none!important}" +
+      // phones in full screen: page buttons sit at the top corners and the time top-centre
+      "@media (max-width:600px){html:not(.fc-peek) #city-panel{top:64px!important;right:8px!important;width:min(292px,calc(100vw - 16px))!important}" +
+      "html:not(.fc-peek) #real-label{top:auto!important;bottom:100px!important;transition:opacity 1s}" +
+      "html.fc-note-off #real-label{opacity:0}}";
+    (document.head || document.documentElement).appendChild(st);
+  })();
+  window.addEventListener("resize", peek);
+  // phones: the "illustrative view" note fades out 12 s after the view opens full screen
+  var noteT = null;
+  window.addEventListener("message", function (ev) {
+    var d = ev.data; if (!d || d.type !== "fluxos-lock" || d.locked) return;
+    document.documentElement.classList.remove("fc-note-off");
+    clearTimeout(noteT); noteT = setTimeout(function () { document.documentElement.classList.add("fc-note-off"); }, 12000);
+  });
+  // locked: a tap (no drag) on the view asks the page to open it full screen (phones scroll with one finger)
+  var lockTap = null;
+  window.addEventListener("touchstart", function (e) {
+    lockTap = (locked() && e.touches.length === 1 && e.target && e.target.tagName === "CANVAS")
+      ? { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() } : null;
+  }, { capture: true, passive: true });
+  window.addEventListener("touchend", function (e) {
+    var c = e.changedTouches && e.changedTouches[0], s = lockTap; lockTap = null;
+    if (!s || !c || !locked() || !CTRL || Date.now() - s.t > 400 || Math.hypot(c.clientX - s.x, c.clientY - s.y) > 10) return;
+    try { CTRL.postMessage({ type: "fluxos-explore" }, "*"); } catch (err) {}
+  }, { capture: true, passive: true });
 
   function txt(ptS, enS, esS) { return lang === "en" ? enS : (lang === "es" ? (esS || enS) : ptS); }
   function hide(el) { if (el) el.style.display = "none"; }
@@ -495,6 +529,196 @@
     relabel.forEach(function (f) { try { f(); } catch (e) {} });
   });
 
+  // Navigation like Google Maps / Earth (replaces the template's touch and wheel handlers on the canvas):
+  //   one finger: the ground under the finger stays under it (exact grab), and a flick glides on
+  //   two fingers: pinch zooms and twist turns, both about the point between the fingers;
+  //                both fingers moving up / down together tilt the view
+  //   double tap: zoom in there · double tap and drag up / down: zoom out / in · two-finger tap: zoom out
+  //   tap at eye level walks there (double tap jumps), tap with "Drop" armed drops there
+  //   mouse wheel: zooms toward the cursor
+  // Listeners sit on the canvas in the capture phase, after the page lock (window capture), so
+  // a locked view still lets the page scroll.
+  function touchNav() {
+    var cv = viewer.canvas, cam = viewer.camera;
+    if (!cv || !cam || typeof viewer.raycastTerrain !== "function") return;
+    cv.style.touchAction = "none";
+    function ray(x, y) {
+      var r = cv.getBoundingClientRect(), nx = (x - r.left) / r.width * 2 - 1, ny = 1 - (y - r.top) / r.height * 2;
+      var inv = new Float32Array(16), mvp = cam.getMVP(cv.width / cv.height);
+      if (!Mat4.invert(inv, mvp)) return null;
+      function un(z) {
+        var p = [0, 0, 0, 0];
+        for (var i = 0; i < 4; i++) p[i] = inv[i] * nx + inv[4 + i] * ny + inv[8 + i] * z + inv[12 + i];
+        return [p[0] / p[3], p[1] / p[3], p[2] / p[3]];
+      }
+      var a = un(-1), b = un(1), d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(d[0], d[1], d[2]) || 1;
+      return { o: a, d: [d[0] / l, d[1] / l, d[2] / l] };
+    }
+    function onPlane(x, y, h) {                       // where the finger's ray meets the level y = h
+      var r = ray(x, y); if (!r || r.d[1] > -0.02) return null;   // at or above the horizon
+      var t = (h - r.o[1]) / r.d[1]; if (t < 0) return null;
+      return [r.o[0] + r.d[0] * t, h, r.o[2] + r.d[2] * t];
+    }
+    function anchor(x, y) { return viewer.raycastTerrain(x, y) || onPlane(x, y, cam.target[1]); }
+    // put the world point A back under screen point (x, y): moving the target moves the camera
+    // rigidly, so the miss on A's level is exactly the shift needed
+    function pin(A, x, y) {
+      if (!A) return false;
+      var h = onPlane(x, y, A[1]); if (!h) return false;
+      cam.target[0] += A[0] - h[0]; cam.target[2] += A[2] - h[2];
+      return true;
+    }
+    function clampD(d) { return Math.max(0.004, Math.min(8, d)); }
+    function zoomAt(A, f, ms) {                        // animated zoom by f toward A (Google's double tap)
+      var t = cam.target, k = 1 - f;
+      cam.animateTo({ theta: cam.theta, phi: cam.phi, distance: clampD(cam.distance * f),
+                      target: A ? [t[0] + (A[0] - t[0]) * k, t[1] + (A[1] - t[1]) * k, t[2] + (A[2] - t[2]) * k] : t.slice() }, ms || 320);
+    }
+    function synth(type, x, y) {                       // taps become clicks (eye-level walk, Drop, street pick)
+      cv.dispatchEvent(new MouseEvent(type, { clientX: x, clientY: y, bubbles: true, cancelable: true, view: window }));
+    }
+    // flick: the target keeps gliding and slows down
+    var vel = null, vlast = 0, samples = [];
+    function glide(now) {
+      if (!vel) return;
+      var dt = vlast ? Math.min(0.05, (now - vlast) / 1000) : 0.016; vlast = now;
+      cam.target[0] += vel[0] * dt; cam.target[2] += vel[1] * dt;
+      var k = Math.exp(-dt * 4.5); vel[0] *= k; vel[1] *= k;
+      if (Math.hypot(vel[0], vel[1]) < cam.distance * 0.01) { vel = null; return; }
+      requestAnimationFrame(glide);
+    }
+    function stopGlide() { vel = null; }
+
+    var mode = null, A = null, t0 = 0, sx = 0, sy = 0, moved = 0, lastTap = null, g = null, lastX = 0, lastY = 0;
+    function pts(e) { return Array.prototype.map.call(e.touches, function (t) { return [t.clientX, t.clientY]; }); }
+    function startOne(p) {
+      mode = "pan"; sx = lastX = p[0]; sy = lastY = p[1]; moved = 0; samples = [];
+      A = cam.ground ? null : anchor(p[0], p[1]);
+    }
+    function startTwo(p) {
+      var dx = p[1][0] - p[0][0], dy = p[1][1] - p[0][1];
+      g = { d0: Math.hypot(dx, dy) || 1, a0: Math.atan2(dy, dx), m0: [(p[0][0] + p[1][0]) / 2, (p[0][1] + p[1][1]) / 2],
+            p0: p, dist0: cam.distance, th0: cam.theta, ph0: cam.phi, fov0: cam.fov, kind: null, tap: Date.now() };
+      g.A = cam.ground ? null : anchor(g.m0[0], g.m0[1]);
+      mode = "two";
+    }
+    function stopIt(e) { e.preventDefault(); e.stopImmediatePropagation(); }
+
+    cv.addEventListener("touchstart", function (e) {
+      stopIt(e); stopGlide(); cam._anim = null;
+      var p = pts(e);
+      if (p.length === 1) {
+        var now = Date.now();
+        if (lastTap && now - lastTap.t < 320 && Math.hypot(p[0][0] - lastTap.x, p[0][1] - lastTap.y) < 40 && !cam.ground && !viewer._clickDropArmed) {
+          mode = "tapzoom"; sx = p[0][0]; sy = p[0][1]; moved = 0; A = lastTap.A || anchor(sx, sy); g = { dist0: cam.distance };
+        } else startOne(p[0]);
+        t0 = now;
+      } else if (p.length >= 2) startTwo(p);
+    }, { capture: true, passive: false });
+
+    cv.addEventListener("touchmove", function (e) {
+      stopIt(e);
+      var p = pts(e);
+      if (mode === "pan" && p.length === 1) {
+        var x = p[0][0], y = p[0][1];
+        moved = Math.max(moved, Math.hypot(x - sx, y - sy));
+        if (cam.ground) cam.lookBy(x - lastX, y - lastY);
+        else {
+          var b = cam.target.slice();
+          if (!pin(A, x, y)) cam.panBy(x - lastX, y - lastY, cv.clientHeight);
+          var now = performance.now();
+          samples.push([now, cam.target[0] - b[0], cam.target[2] - b[2]]);
+          while (samples.length && now - samples[0][0] > 90) samples.shift();
+        }
+        lastX = x; lastY = y;
+      } else if (mode === "tapzoom" && p.length === 1) {
+        var dy = p[0][1] - sy; moved = Math.max(moved, Math.abs(dy));
+        cam.distance = clampD(g.dist0 * Math.exp(-dy * 0.008));   // drag down = closer, up = farther
+        pin(A, sx, sy);
+      } else if (mode === "two" && p.length >= 2) {
+        var dx = p[1][0] - p[0][0], dyy = p[1][1] - p[0][1], d = Math.hypot(dx, dyy) || 1, a = Math.atan2(dyy, dx);
+        var m = [(p[0][0] + p[1][0]) / 2, (p[0][1] + p[1][1]) / 2];
+        var v0 = p[0][1] - g.p0[0][1], v1 = p[1][1] - g.p0[1][1];
+        if (!g.kind) {
+          var sep = Math.abs(d - g.d0), turn = Math.abs(a - g.a0) * g.d0 / 2, lift = Math.min(Math.abs(v0), Math.abs(v1));
+          var level = Math.abs(dyy) < Math.abs(dx) * 0.8;   // fingers side by side
+          if (level && v0 * v1 > 0 && lift > 10 && sep < lift * 0.6 && turn < lift * 0.6) g.kind = "tilt";
+          else if (sep > 8 || turn > 8 || Math.hypot(m[0] - g.m0[0], m[1] - g.m0[1]) > 8) g.kind = "pinch";
+        }
+        if (cam.ground) {                                     // eye level: pinch = lens zoom, drag = look
+          var deg = g.fov0 * 180 / Math.PI * g.d0 / d;
+          cam.fov = Math.max(20, Math.min(75, deg)) * Math.PI / 180;
+          cam.lookBy(m[0] - lastX, m[1] - lastY);
+        } else if (g.kind === "tilt") {
+          cam.phi = Math.max(0.06, Math.min(1.53, g.ph0 + (v0 + v1) / 2 * 0.005));   // up = toward the horizon
+        } else if (g.kind === "pinch") {
+          cam.distance = clampD(g.dist0 * g.d0 / d);
+          var da = a - g.a0; da -= Math.round(da / (2 * Math.PI)) * 2 * Math.PI;
+          cam.theta = g.th0 + da;                             // the map turns with the fingers
+          pin(g.A, m[0], m[1]);                               // about the point between them
+        }
+        lastX = m[0]; lastY = m[1];
+        if (g.kind) g.tap = 0;
+      }
+    }, { capture: true, passive: false });
+
+    function end(e) {
+      stopIt(e);
+      var p = pts(e), now = Date.now();
+      if (mode === "two") {
+        if (p.length === 1) {
+          if (g.tap && now - g.tap < 260 && !cam.ground) { zoomAt(null, 2); mode = null; return; }   // two-finger tap
+          startOne(p[0]); moved = 99;                          // carry on with one finger (not a tap)
+          return;
+        }
+        if (p.length === 0) mode = null;
+        return;
+      }
+      if (p.length) return;
+      if (mode === "pan") {
+        var tap = moved < 10 && now - t0 < 350;
+        if (tap) {
+          if (cam.ground || viewer._clickDropArmed) {
+            var dbl = cam.ground && lastTap && now - lastTap.t < 320 && Math.hypot(sx - lastTap.x, sy - lastTap.y) < 40;
+            synth("click", sx, sy); if (dbl) synth("dblclick", sx, sy);
+            lastTap = dbl ? null : { t: now, x: sx, y: sy, A: null };
+          } else lastTap = { t: now, x: sx, y: sy, A: A };
+        } else {
+          lastTap = null;
+          var t = performance.now();
+          if (!cam.ground && samples.length > 1 && t - samples[samples.length - 1][0] < 60) {
+            var span = (samples[samples.length - 1][0] - samples[0][0]) / 1000 || 0.016, vx = 0, vz = 0;
+            samples.forEach(function (s, i) { if (i) { vx += s[1]; vz += s[2]; } });
+            vel = [vx / span, vz / span]; vlast = 0;
+            var cap = cam.distance * 3; var sp = Math.hypot(vel[0], vel[1]);
+            if (sp > cap) { vel[0] *= cap / sp; vel[1] *= cap / sp; }
+            requestAnimationFrame(glide);
+          }
+        }
+      } else if (mode === "tapzoom") {
+        if (moved < 10) zoomAt(A, 0.5);                       // plain double tap: zoom in there
+        lastTap = null;
+      }
+      mode = null;
+    }
+    cv.addEventListener("touchend", end, { capture: true, passive: false });
+    cv.addEventListener("touchcancel", function (e) { stopIt(e); mode = null; }, { capture: true, passive: false });
+
+    // mouse wheel / trackpad: zoom toward the cursor (the template zooms toward the screen centre)
+    var wA = null, wAt = 0, wXY = [0, 0];
+    cv.addEventListener("wheel", function (e) {
+      if (cam.ground) return;                                 // eye level keeps the template's lens zoom
+      stopIt(e); stopGlide(); cam._anim = null;
+      var now = performance.now();
+      if (!wA || now - wAt > 250 || Math.hypot(e.clientX - wXY[0], e.clientY - wXY[1]) > 4) wA = anchor(e.clientX, e.clientY);
+      wAt = now; wXY = [e.clientX, e.clientY];
+      var dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+      cam.distance = clampD(cam.distance * Math.exp(Math.max(-0.5, Math.min(0.5, dy * 0.0018))));
+      pin(wA, e.clientX, e.clientY);
+    }, { capture: true, passive: false });
+    cv.addEventListener("mousedown", stopGlide, { capture: true });
+  }
+
   function start() {
     // bluer water: mostly the clear palette with a little river sediment (template default 0.55)
     viewer.turbidity = 0.2;
@@ -509,6 +733,7 @@
     exagControl();
     proxyControls();
     autoRotate();
+    try { touchNav(); } catch (e) {}
     requestAnimationFrame(tick);
   }
 

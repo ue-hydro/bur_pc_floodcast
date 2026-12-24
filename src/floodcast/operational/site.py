@@ -457,6 +457,7 @@ T: dict[str, tuple[str, str]] = {
     "exag_lbl": ("Exagero vertical", "Vertical exaggeration"),
     "vc_tip": ("Controlos da animação 3D", "3-D animation controls"),
     "fs_tip": ("Ecrã inteiro", "Full screen"),
+    "wg_explore": ("Explorar em 3D", "Explore in 3D"),
     "vc_show": ("Mostrar", "Show"),
     "vc_water": ("Água", "Water"),
     "vc_sat": ("Satélite", "Satellite"),
@@ -1875,7 +1876,7 @@ def _animation_block(i18n: _I18n, scenarios: list[dict], prefix: str, data_rel: 
         f'allowfullscreen></iframe>'
         f'<button type="button" class="wgfs" title="{_esc(i18n.plain("fs_tip"))}" aria-label="{_esc(i18n.plain("fs_tip"))}">'
         f'<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" '
-        f'd="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>'
+        f'd="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg><span class="wgfs-t">{i18n.raw("wg_explore")}</span></button>'
         f'<div class="viewctl collapsed"><button type="button" class="vc-toggle" aria-expanded="false" '
         f'title="{_esc(i18n.plain("vc_tip"))}" aria-label="{_esc(i18n.plain("vc_tip"))}">'
         f'<svg viewBox="0 0 24 24" aria-hidden="true"><g stroke="currentColor" stroke-width="2" stroke-linecap="round">'

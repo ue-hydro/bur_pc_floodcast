@@ -443,6 +443,15 @@
     });
   });
 
+  // a tap on the locked 3-D view (phones: the page scrolls with one finger) opens it full screen
+  window.addEventListener("message", function (ev) {
+    var d = ev.data; if (!d || d.type !== "fluxos-explore") return;
+    Array.prototype.forEach.call(document.querySelectorAll(".webglwrap"), function (w) {
+      var fr = w.querySelector("iframe"), b = w.querySelector(".wgfs");
+      if (fr && b && fr.contentWindow === ev.source && w.classList.contains("locked") && !w.classList.contains("wg-fs")) b.click();
+    });
+  });
+
   // full window instead of full screen (no element full screen, or the browser refused it); Esc leaves
   function wgFallback(wrap, on) {
     wrap.classList.toggle("wg-fs", on);

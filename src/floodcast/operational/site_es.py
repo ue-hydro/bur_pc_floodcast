@@ -148,6 +148,7 @@ ES = {
     "exag_lbl": "Exageración vertical",
     "vc_tip": "Controles de la animación 3D",
     "fs_tip": "Pantalla completa",
+    "wg_explore": "Explorar en 3D",
     "vc_show": "Mostrar",
     "vc_water": "Agua",
     "vc_sat": "Satélite",
