@@ -659,7 +659,7 @@
     };
     if (!MOBILE) { this.P.ppB = compile(gl, PP_VS, PP_BRIGHT); this.P.ppBl = compile(gl, PP_VS, PP_BLUR); this.P.ppC = compile(gl, PP_VS, PP_COMP); this.P.ppAO = compile(gl, PP_VS, PP_AO); this.depthTexExt = gl.getExtension("WEBGL_depth_texture"); }
     if (!MOBILE) {
-      this.P.shBld = compile(gl, BLD_VS, SH_FS); this.P.shTree = compile(gl, TREE_VS, SH_FS);
+      this.P.shBld = compile(gl, BLD_VS, SH_FS); this.P.shTree = compile(gl, TREE_VS, SH_FS); this.P.shCar = compile(gl, CAR_VS, SH_FS);
       this.P.grass = compile(gl, GRASS_VS, GRASS_FS);
       var gc = [], gi = [], R = 30, SP = .34;                 // one tuft: two crossed quads; instances on a 60 m grid
       [0, 1].forEach(function (qd) { [[-1, 0], [1, 0], [1, 1], [-1, 0], [1, 1], [-1, 1]].forEach(function (c) { gc.push(c[0], c[1], qd); }); });
@@ -1112,6 +1112,18 @@
         ext.drawArraysInstancedANGLE(gl.TRIANGLES, 0, mesh.n, l.count);
         off(gl, a, ext);
       });
+      if (this.carKinds && this.P.shCar) {         // parked cars cast their sun shadows too
+        p = this.P.shCar; this._common(p, Us);
+        this.carKinds.forEach(function (kd) {
+          if (!kd.count) return;
+          gl.bindBuffer(gl.ARRAY_BUFFER, kd.buf);
+          var kl = [attr(gl, p, "a_p", 3, 36, 0, false, ext), attr(gl, p, "a_n", 3, 36, 12, false, ext), attr(gl, p, "a_q", 2, 36, 24, false, ext), attr(gl, p, "a_m", 1, 36, 32, false, ext)];
+          gl.bindBuffer(gl.ARRAY_BUFFER, kd.ibuf);
+          kl.push(attr(gl, p, "a_o", 3, 32, 0, true, ext), attr(gl, p, "a_h", 2, 32, 12, true, ext), attr(gl, p, "a_col", 3, 32, 20, true, ext));
+          ext.drawArraysInstancedANGLE(gl.TRIANGLES, 0, kd.n, kd.count);
+          off(gl, kl, ext);
+        });
+      }
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     return this.sm;

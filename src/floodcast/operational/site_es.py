@@ -149,6 +149,8 @@ ES = {
     "vc_tip": "Controles de la animación 3D",
     "fs_tip": "Pantalla completa",
     "wg_explore": "Explorar en 3D",
+    "inset_open": "Ampliar el mapa",
+    "inset_close": "Reducir el mapa",
     "vc_show": "Mostrar",
     "vc_water": "Agua",
     "vc_sat": "Satélite",

@@ -799,6 +799,39 @@ def build(tri, M, pois, ways, utm2, ground, B, tree, tops, out_dir):
                 box(M, pc, (eb - ea) / (np.hypot(*(eb - ea)) or 1), na, .32, .12, (ya + yb2) / 2 + .70, (ya + yb2) / 2 + .92, (.14, .30, .16))
                 box(M, pc, (eb - ea) / (np.hypot(*(eb - ea)) or 1), na, .30, .14, (ya + yb2) / 2 + .92, (ya + yb2) / 2 + 1.04, (.62, .06, .07))
             stats.setdefault("quay_m", 0); stats["quay_m"] += 2
+    # traditional Sado sailing barges moored at the low pontoon on the south bank (positions from the DGT 2023
+    # picture, shapes from photographs: black hull, white waterline band, yellow or green sheer strake, tall mast)
+    wl = 10.5                                         # water line: 0.5 m above mean sea level (DEM datum + 10 m)
+    pon_a, pon_b = np.array([28.0, 22.0]), np.array([104.0, -6.0])
+    du = (pon_b - pon_a) / np.hypot(*(pon_b - pon_a)); dn = np.array([du[1], -du[0]])
+    M.mat = 2
+    box(M, (pon_a + pon_b) / 2 - dn * 2.4, du, dn, np.hypot(*(pon_b - pon_a)) / 2, 1.3, wl - .3, wl + .35, (.62, .61, .58))
+    for k, (bx_, bz_) in enumerate(((40.0, 15.0), (62.0, 7.0), (82.0, 1.0))):
+        c = np.array([bx_, bz_]); Lb, Bb, Hb = 13.0 - k * 1.5, 3.6, 1.5
+        strake = (.85, .70, .12) if k != 1 else (.12, .40, .20)
+        sec = []
+        for t in np.linspace(-.5, .5, 13):          # hull: beam narrowing to bow and stern, sheer rising at the ends
+            wf = np.sqrt(max(0.0, 1 - (2 * t) ** 4)) * .5 * Bb
+            sheer = wl + .55 + .55 * (2 * t) ** 2
+            sec.append((c + du * t * Lb, wf, sheer))
+        for i in range(len(sec) - 1):
+            (p0, w0, s0), (p1, w1, s1) = sec[i], sec[i + 1]
+            for sd in (1, -1):
+                q0, q1 = p0 + dn * sd * w0, p1 + dn * sd * w1
+                k0, k1 = p0 + dn * sd * w0 * .25, p1 + dn * sd * w1 * .25
+                M.quad([P3(k0, wl - .9), P3(k1, wl - .9), P3(q1, wl - .15), P3(q0, wl - .15)], (.04, .04, .045), out=np.array(P3(c, wl)))
+                M.quad([P3(q0, wl - .15), P3(q1, wl - .15), P3(q1, wl + .12), P3(q0, wl + .12)], (.85, .85, .82), out=np.array(P3(c, wl)))
+                M.quad([P3(q0, wl + .12), P3(q1, wl + .12), P3(q1, s1 - .18), P3(q0, s0 - .18)], (.05, .05, .055), out=np.array(P3(c, wl)))
+                M.quad([P3(q0, s0 - .18), P3(q1, s1 - .18), P3(q1, s1), P3(q0, s0)], strake, out=np.array(P3(c, wl)))
+            M.quad([P3(p0 - dn * w0, s0 - .05), P3(p1 - dn * w1, s1 - .05), P3(p1 + dn * w1, s1 - .05), P3(p0 + dn * w0, s0 - .05)],
+                   (.40, .30, .20), out=np.array(P3(c, wl - 2)))
+        mast = c + du * Lb * .12
+        M.cyl(P3(mast, wl + .4), P3(mast, wl + 11.5 - k), .11, (.55, .38, .18), sides=8)
+        M.beam(P3(mast, wl + 2.2), P3(mast - du * Lb * .45, wl + 1.6), .06, .06, (.55, .38, .18))   # boom, sail furled
+        M.beam(P3(mast - du * Lb * .05, wl + 2.25), P3(mast - du * Lb * .40, wl + 1.7), .18, .16, (.85, .82, .74))
+        for sd in (1, -1):                            # shrouds
+            M.beam(P3(mast, wl + 10.5 - k), P3(c + dn * sd * Bb * .48, wl + .9), .01, .01, (.2, .2, .2), ends=False)
+        stats.setdefault("boats", 0); stats["boats"] += 1
     M.mat = 2
     stats["signs"] = len(atlas.cells)
     atlas.save(Path(out_dir) / "signs.png")

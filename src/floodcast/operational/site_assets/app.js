@@ -463,6 +463,23 @@
     if (w && ev.key === "Escape") wgFallback(w, false);
   });
 
+  // ---- the depth map (4.1) as an inset over the 3-D view: expand / shrink (Leaflet follows the window resize event)
+  Array.prototype.forEach.call(document.querySelectorAll("#map-card.inset .inset-x"), function (bt) {
+    var card = bt.closest("#map-card"), lab = bt.querySelector("span");
+    function set(big) {
+      card.classList.toggle("inset-big", big);
+      bt.setAttribute("aria-expanded", big ? "true" : "false");
+      var t = big ? bt.getAttribute("data-close") : bt.getAttribute("data-open");
+      if (lab) lab.textContent = t; bt.title = t;
+      setTimeout(function () { try { window.dispatchEvent(new Event("resize")); } catch (e) {} }, 30);
+    }
+    bt.addEventListener("click", function (ev) { ev.stopPropagation(); set(!card.classList.contains("inset-big")); });
+    card.addEventListener("click", function (ev) {    // a click on the small map opens it
+      if (!card.classList.contains("inset-big") && !ev.target.closest(".inset-x")) set(true);
+    }, true);
+    document.addEventListener("keydown", function (ev) { if (ev.key === "Escape" && card.classList.contains("inset-big")) set(false); });
+  });
+
   // ---- vertical exaggeration slider on the 3-D viewer: 0 = none (real proportions), e = (1 + e) x real
   var EXAG = 0;
   function sendExag(w) { try { w.postMessage({ type: "fluxos-exag", extra: EXAG }, "*"); } catch (e) {} }

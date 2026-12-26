@@ -458,6 +458,8 @@ T: dict[str, tuple[str, str]] = {
     "vc_tip": ("Controlos da animação 3D", "3-D animation controls"),
     "fs_tip": ("Ecrã inteiro", "Full screen"),
     "wg_explore": ("Explorar em 3D", "Explore in 3D"),
+    "inset_open": ("Ampliar o mapa", "Expand the map"),
+    "inset_close": ("Reduzir o mapa", "Shrink the map"),
     "vc_show": ("Mostrar", "Show"),
     "vc_water": ("Água", "Water"),
     "vc_sat": ("Satélite", "Satellite"),
@@ -2321,7 +2323,17 @@ def _cycle_content(i18n: _I18n, latest, data: dict, prefix: str, data_rel: str, 
             f'<div class="strips-row{" with-cam" if cams else ""}">'
             f'<div class="strips-wrap"><p class="muted strips-h"><strong>{i18n.raw("strips_h")}</strong> {i18n.raw("strips_p")}</p>'
             f'<div class="strip3">{strips[0]}</div></div>{cams}</div>{bar}'   # scenario/layer bar right above map + animation
-            f'<div class="viz-pair">{as_panel(hyd_html, "map-card")}{anim_panel}</div></section></div>')
+            # 26 Dec 2026: the 3-D street view (4.2) is the main view; the depth map (4.1) is an inset in its corner
+            # that expands (computers; on phones they stack, 3-D first)
+            f'<div class="viz-pair main3d">{anim_panel}'
+            + as_panel(hyd_html, "map-card").replace(
+                '<div class="panel" id="map-card"><h3>',
+                f'<div class="panel inset" id="map-card"><button type="button" class="inset-x" aria-expanded="false" '
+                f'data-open="{_esc(i18n.plain("inset_open"))}" data-close="{_esc(i18n.plain("inset_close"))}" '
+                f'title="{_esc(i18n.plain("inset_open"))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" '
+                f'stroke-width="2" stroke-linecap="round" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>'
+                f'<span>{i18n.raw("inset_open")}</span></button><h3>', 1)
+            + '</div></section></div>')
     else:
         out.append(f'<div class="viz-outer">{grid_sw}{hyd_html}{anim_html}</div>')
     out.append(_impacts_section(i18n, s4["scenarios"], prefix, data_rel, sub=s4["sub"]))

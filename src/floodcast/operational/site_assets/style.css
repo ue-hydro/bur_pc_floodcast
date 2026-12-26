@@ -1146,3 +1146,33 @@ html.wg-fs-on,html.wg-fs-on body{overflow:hidden}
 .webglwrap.wg-fs .wgfs::after{content:"\2715";font:600 19px/1 system-ui,sans-serif}
 .webglwrap:fullscreen .wgfs svg{display:none}
 .webglwrap:fullscreen .wgfs::after{content:"\2715";font:600 19px/1 system-ui,sans-serif}
+
+/* 26 Dec 2026: 3-D street view (4.2) = the main view; depth map (4.1) = an inset in its bottom-left corner that expands */
+.flood3 .viz-pair.main3d{display:block;position:relative}
+.flood3 .viz-pair.main3d #anim-card .webglwrap:not(.wg-fs){height:clamp(440px,74vh,880px)!important}
+.flood3 #map-card.inset .inset-x{display:none}
+@media (min-width:601px){
+  .flood3 #map-card.inset{position:absolute;bottom:14px;left:14px;width:min(32%,400px);z-index:6;background:var(--card,#fff);
+    border:1px solid rgba(0,0,0,.18);border-radius:4px;box-shadow:0 6px 22px rgba(0,0,0,.28);padding:6px 8px 8px;cursor:zoom-in;
+    transition:width .25s ease}
+  .flood3 #map-card.inset>h3{font-size:.82rem;margin:0 26px 4px 0;min-height:0}
+  .flood3 #map-card.inset #map{height:clamp(170px,24vh,260px)!important;pointer-events:none}
+  .flood3 #map-card.inset:not(.inset-big) .mapanim,.flood3 #map-card.inset:not(.inset-big) .depthlegend,
+  .flood3 #map-card.inset:not(.inset-big) .map-info2,.flood3 #map-card.inset:not(.inset-big) details,
+  .flood3 #map-card.inset:not(.inset-big) .lylegends,.flood3 #map-card.inset:not(.inset-big) .mapctl{display:none!important}
+  .flood3 #map-card.inset .inset-x{display:inline-flex;align-items:center;gap:6px;position:absolute;top:5px;right:6px;z-index:7;
+    background:#0b2545;color:#fff;border:0;border-radius:3px;padding:4px 7px;font:600 .74rem/1 system-ui,sans-serif;cursor:pointer}
+  .flood3 #map-card.inset .inset-x svg{width:14px;height:14px}
+  .flood3 #map-card.inset:not(.inset-big) .inset-x span{display:none}
+  .flood3 #map-card.inset.inset-big{left:0;right:0;width:auto;top:38px;bottom:0;cursor:auto;padding:10px 12px 12px;display:flex;flex-direction:column;overflow:auto}
+  .flood3 #map-card.inset:not(.inset-big) .leaflet-top,.flood3 #map-card.inset:not(.inset-big) .clockbadge{display:none}
+  .flood3 #map-card.inset:not(.inset-big) .leaflet-control-attribution{font-size:9px;line-height:1.2;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .flood3 #map-card.inset.inset-big #map{flex:1 1 auto;height:auto!important;min-height:320px;pointer-events:auto}
+  .flood3 #map-card.inset.inset-big>h3{font-size:1.05rem}
+}
+@media (max-width:600px){
+  .flood3 #map-card.inset{margin-top:14px}
+}
+@media (max-width:600px){
+  .flood3 .viz-pair.main3d #anim-card .webglwrap:not(.wg-fs){height:clamp(320px,62vh,560px)!important}
+}
