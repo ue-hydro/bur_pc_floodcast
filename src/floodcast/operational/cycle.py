@@ -163,6 +163,8 @@ class CycleProcessor:
                     precip=getattr(self, "last_ensemble_source", None),
                 )
                 write_json(hydro_dir / "summary.json", summary)
+                if getattr(self.hydrology, "last_dams", None):
+                    write_json(hydro_dir / "dams.json", self.hydrology.last_dams)
                 self._write_discharge_csv(hydro_dir / "discharge.csv", cycle, hours, q)
                 hyd_level = summary["decision"]["level"]
                 status["stages"]["hydrology"] = {

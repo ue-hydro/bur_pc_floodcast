@@ -293,6 +293,44 @@ T: dict[str, tuple[str, str]] = {
         '> 1 m'),
     "imp_m_out": ('<strong>Edifícios no mapa 4.1.</strong> A caixa «Edifícios» desenha os contornos. Cada um muda de cor à hora em que o modelo põe pelo menos 0,1 m de água num dos seus vértices ou no centro.',
         '<strong>Buildings on map 4.1.</strong> The “Buildings” box draws the outlines. Each one changes colour at the hour the model puts at least 0.1 m of water at one of its corners or its centre.'),
+    "dm_h": ('Barragens a montante',
+        'Dams upstream'),
+    "dm_p": ('Água guardada em cada barragem e o que muda em Alcácer se encherem.',
+        'Water held behind each dam, and what changes at Alcácer if they fill up.'),
+    "dm_c_dam": ('Barragem',
+        'Dam'),
+    "dm_c_fill": ('Cheia a',
+        'Full to'),
+    "dm_c_free": ('Espaço livre (hm³)',
+        'Free space (hm³)'),
+    "dm_c_in": ('Água prevista a entrar (hm³)',
+        'Water forecast to come in (hm³)'),
+    "dm_c_full": ('Enche?',
+        'Fills up?'),
+    "dm_no": ('Não',
+        'No'),
+    "dm_now": ('Já está cheia',
+        'Already full'),
+    "dm_yes": ('Sim, {t}',
+        'Yes, {t}'),
+    "dm_maybe": ('Só com a chuva superior, {t}',
+        'Only with the upper rain, {t}'),
+    "dm_date": ('lida a {t}',
+        'read on {t}'),
+    "dm_c_case": ('Se as barragens…',
+        'If the dams…'),
+    "dm_c_peak": ('Caudal máximo em Alcácer (m³/s)',
+        'Peak flow at Alcácer (m³/s)'),
+    "dm_hold": ('guardarem toda a água',
+        'hold all the water'),
+    "dm_spill": ('descarregarem só depois de cheias',
+        'release only once full'),
+    "dm_preventive": ('abrirem mais cedo, aos poucos',
+        'open early, a little at a time'),
+    "dm_used": ('usado na previsão',
+        'used in the forecast'),
+    "dm_note": ('Não são decisões das entidades que gerem as barragens. As regras reais de descarga não estão no modelo; abrir mais cedo é o melhor caso possível, com a chuva conhecida de antemão. Fora do modelo: {n}. Fonte: SNIRH/APA, leituras provisórias.',
+        'These are not decisions by the dam operators. The real release rules are not in the model; opening early is the best possible case, with the rain known in advance. Not in the model: {n}. Source: SNIRH/APA, provisional readings.'),
     "pp_h": ('Pessoas que podem ser afetadas',
         'People who may be affected'),
     "pp_internal": ('<b>Uso interno.</b> Estimativa por validar pela ANEPC. Não publicar.',
@@ -1322,6 +1360,45 @@ def _screening_block(i18n: _I18n, screening: dict | None, rain_src: str | None =
         f'<section class="card" id="precip"><h2><span class="num">1</span>{i18n.raw("precip_h")}</h2><p class="muted">{i18n.raw("precip_p")}</p>'
         f"{chart}{_details(i18n, ''.join(src_details) + table + _reasons(i18n, screening.get('decision')))}</section>"
     )
+
+
+def _dams_block(i18n: _I18n, doc: dict | None) -> str:
+    """Storage behind each dam and the peak at the outlet for the three release cases (dams.py)."""
+    if not doc or not doc.get("dams"):
+        return ""
+
+    def span(v, nd=0):
+        a, b = _num(v.get("lower"), nd), _num(v.get("upper"), nd)
+        return a if a == b else f"{a}–{b}"
+    rows = []
+    for d in doc["dams"]:
+        cap, now = float(d["capacity_hm3"]), float(d["now_hm3"])
+        pct = max(0, min(100, round(100 * now / cap)))
+        full = d.get("full_utc") or {}
+        if pct >= 100:
+            fills = i18n.raw("dm_now")
+        elif full.get("central"):
+            fills = i18n.raw("dm_yes", t=_fmt_ts(full["central"]))
+        elif full.get("upper"):
+            fills = i18n.raw("dm_maybe", t=_fmt_ts(full["upper"]))
+        else:
+            fills = i18n.raw("dm_no")
+        rows.append(f'<tr><td>{_esc(d["name"])}<small>{i18n.raw("dm_date", t=_fmt_ts(d["measured_utc"])[:10])}</small></td>'
+                    f'<td><span class="dambar" aria-hidden="true"><i style="width:{pct}%"></i></span>{pct}%</td>'
+                    f'<td class="num">{_num(max(0.0, cap - now), 0)}</td><td class="num">{span(d["inflow_hm3"], 1)}</td><td>{fills}</td></tr>')
+    cases = []
+    for c in ("hold", "spill", "preventive"):
+        pk = {k: v["peak_m3s"] for k, v in doc["cases"][c].items()}
+        used = c == ("spill" if doc.get("used") == "spill" else "hold")
+        cases.append(f'<tr><td>{i18n.raw("dm_" + c)}{" <small>" + i18n.raw("dm_used") + "</small>" if used else ""}</td>'
+                     + "".join(f'<td class="num">{_num(pk.get(k), 0)}</td>' for k in ("lower", "central", "upper")) + "</tr>")
+    return (f'<section class="card" id="dams"><h2>{i18n.raw("dm_h")}</h2><p class="muted">{i18n.raw("dm_p")}</p><div class="landuse">'
+            f'<div class="imptable damlist"><table><thead><tr>' + "".join(f"<th>{i18n.raw(k)}</th>" for k in ("dm_c_dam", "dm_c_fill", "dm_c_free", "dm_c_in", "dm_c_full"))
+            + f'</tr></thead><tbody>{"".join(rows)}</tbody></table></div>'
+            f'<h3>{i18n.raw("dm_c_peak")}</h3><div class="imptable"><table><thead><tr><th>{i18n.raw("dm_c_case")}</th>'
+            + "".join(f'<th>{i18n.raw(k)}</th>' for k in ("scn_lower", "scn_median", "scn_upper"))
+            + f'</tr></thead><tbody>{"".join(cases)}</tbody></table></div>'
+            f'<p class="muted">{i18n.raw("dm_note", n=", ".join(doc.get("not_modelled") or []))}</p></div></section>')
 
 
 def _hydrology_block(i18n: _I18n, summary: dict | None, flow_src: str | None = None, geo: str = "") -> str:
@@ -2403,6 +2480,7 @@ def _load_cycle(op: Path, rel: str, test_layers=(), main_model: str = "", show_p
         "status": _read_json(cdir / "status.json") or {},
         "screening": _read_json(cdir / "screening.json"),
         "hydrology": _read_json(cdir / "hydrology" / "summary.json"),
+        "dams": _read_json(cdir / "hydrology" / "dams.json"),
         "scenarios": scenarios,
     }, main_model if "hires_2m" in test_layers else "")
 
@@ -2466,6 +2544,7 @@ def _cycle_content(i18n: _I18n, latest, data: dict, prefix: str, data_rel: str, 
                if data.get("precip_ens") or data.get("hydrology") else "")
     s3 = _gauge_block(i18n, data.get("gauge"), data.get("hires_2m"))
     out.append(f'<div class="s12{" s123" if s3 else ""}">{s12_ctl}{s1}{s2}{s3}</div>')   # rain (1), flow (2), river level (3) side by side
+    out.append(_dams_block(i18n, data.get("dams")))
     # flood map (3) and 3-D animation (4) side by side on wide screens (same clock and scenario)
     strips: list = []
     ctl: list = []

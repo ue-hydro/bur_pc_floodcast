@@ -86,6 +86,10 @@ class HydrologySettings(_Model):
     # The mizuRoute lakes are endorheic (no outflow), so without this the river below a dam has no summer
     # flow at all; added to the dam reach's downstream path when the routed discharge is read.
     dam_release_lps_km2: float = Field(default=0.0, ge=0.0, le=20.0)
+    # Dams that fill up and spill (dams.py; needs mizuroute/dams.json and the storage read at SNIRH):
+    # "off"; "show" = storage and release cases on the page, forecast flow unchanged; "spill" = the water a
+    # full dam cannot hold is also added to the forecast flow at the outlet (and so to the flood maps).
+    dams: Literal["off", "show", "spill"] = "off"
     max_state_age_h: int = Field(default=36, ge=6)
     summa_timeout_s: int = Field(default=1800, ge=60)
     parallel_members: int = Field(default=4, ge=1, le=64)

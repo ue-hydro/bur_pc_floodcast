@@ -369,6 +369,8 @@ def handle_cycle(cfg: OperationalConfig, p: CycleProcessor, cycle: datetime, *, 
             reach = getattr(p.hydrology, "last_reach_flow", None)
             if reach:
                 write_json(out / "hydrology" / "reach_flow.json", {"cycle": iso(cycle), **reach})
+            if getattr(p.hydrology, "last_dams", None):
+                write_json(out / "hydrology" / "dams.json", p.hydrology.last_dams)
             p._write_discharge_csv(out / "hydrology" / "discharge.csv", cycle, hours, q)
             level = summary["decision"]["level"]
             flow_trigger = cfg.hydrology.always_run or policies.hydraulics_triggered(level, cfg.hydrology)

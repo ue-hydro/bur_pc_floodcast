@@ -1,0 +1,136 @@
+{
+ "source": "SNIRH / APA, Características das Albufeiras, read 2026-12-26",
+ "outlet_seg": 2029,
+ "dams": [
+  {
+   "name": "Alvito",
+   "snirh_code": "24J/01A",
+   "snirh_site": 1627743440,
+   "capacity_hm3": 132.5,
+   "dead_hm3": 2.5,
+   "spillway_m3s": 56,
+   "outlet_m3s": 46,
+   "catchment_km2": 212,
+   "drains": {
+    "2011": 0.4221
+   },
+   "above": [],
+   "to_outlet_m": null
+  },
+  {
+   "name": "Odivelas",
+   "snirh_code": "24I/01A",
+   "snirh_site": 1627758906,
+   "capacity_hm3": 96.0,
+   "dead_hm3": 26.0,
+   "spillway_m3s": 650,
+   "outlet_m3s": 50,
+   "catchment_km2": 290,
+   "drains": {
+    "2011": 0.5774
+   },
+   "above": [
+    "Alvito"
+   ],
+   "to_outlet_m": [
+    6211.3,
+    7477.0,
+    6004.2,
+    12605.4,
+    7479.9,
+    3588.5
+   ]
+  },
+  {
+   "name": "Roxo",
+   "snirh_code": "26I/01A",
+   "snirh_site": 1627759368,
+   "capacity_hm3": 96.312,
+   "dead_hm3": 6.8,
+   "spillway_m3s": 64,
+   "outlet_m3s": 47,
+   "catchment_km2": 353,
+   "drains": {
+    "2002": 1.0,
+    "2004": 1.0
+   },
+   "above": [],
+   "to_outlet_m": [
+    34067.6,
+    5569.8,
+    5277.0,
+    13264.0,
+    9956.9,
+    7477.0,
+    6004.2,
+    12605.4,
+    7479.9,
+    3588.5
+   ]
+  },
+  {
+   "name": "Vale do Gaio",
+   "snirh_code": "24H/01A",
+   "snirh_site": 1627759492,
+   "capacity_hm3": 63.0,
+   "dead_hm3": 0.0,
+   "spillway_m3s": 1000,
+   "outlet_m3s": 70,
+   "catchment_km2": 528,
+   "drains": {
+    "2013": 1.0
+   },
+   "above": [],
+   "to_outlet_m": [
+    6004.2,
+    12605.4,
+    7479.9,
+    3588.5
+   ]
+  },
+  {
+   "name": "Pego do Altar",
+   "snirh_code": "23G/01A",
+   "snirh_site": 1627758948,
+   "capacity_hm3": 94.0,
+   "dead_hm3": 0.4,
+   "spillway_m3s": 1200,
+   "outlet_m3s": 80,
+   "catchment_km2": 517,
+   "drains": {
+    "2012": 1.0
+   },
+   "above": [],
+   "to_outlet_m": [
+    10922.5,
+    3588.5
+   ]
+  }
+ ],
+ "not_modelled": [
+  {
+   "name": "Monte da Rocha",
+   "snirh_code": "27H/01A",
+   "capacity_hm3": 102.76,
+   "spillway_m3s": 260,
+   "outlet_m3s": 80,
+   "catchment_km2": 244
+  },
+  {
+   "name": "Campilhas",
+   "snirh_code": "26F/01A",
+   "capacity_hm3": 27.156,
+   "spillway_m3s": 124,
+   "outlet_m3s": 200,
+   "catchment_km2": null
+  },
+  {
+   "name": "Fonte Serne",
+   "snirh_code": "26G/01AE",
+   "capacity_hm3": 5.15,
+   "spillway_m3s": 35.8,
+   "outlet_m3s": 6.8,
+   "catchment_km2": null
+  }
+ ]
+}

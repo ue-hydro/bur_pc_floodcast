@@ -1155,3 +1155,11 @@ html.wg-fs-on,html.wg-fs-on body{overflow:hidden}
 .webglwrap.wg-fs .wgfs::after{content:"\2715";font:600 19px/1 system-ui,sans-serif}
 .webglwrap:fullscreen .wgfs svg{display:none}
 .webglwrap:fullscreen .wgfs::after{content:"\2715";font:600 19px/1 system-ui,sans-serif}
+
+/* dams: how full each one is */
+.dambar{display:inline-block;width:70px;height:9px;margin-right:8px;border:1px solid var(--line);border-radius:2px;overflow:hidden;vertical-align:0}
+.dambar i{display:block;height:100%;background:var(--accent)}
+#dams td small{display:block;color:var(--mute);font-weight:400}
+#dams .imptable th:last-child,#dams .imptable td:last-child{display:table-cell}
+#dams .damlist th:nth-child(2),#dams .damlist th:nth-child(5){text-align:left}
+@media (max-width:600px){#dams .dambar{display:block;width:44px;margin:3px 0}#dams .damlist th{font-size:.7rem;letter-spacing:0;text-transform:none}}

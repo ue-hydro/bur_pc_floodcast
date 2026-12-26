@@ -217,6 +217,35 @@ class SummaMizuEngine:
             values = values + np.array([rel.get(int(s), 0.0) for s in seg])[None, :]
         return seg, values
 
+    def read_subbasin_runoff(self, summa_out: Path) -> dict[int, np.ndarray]:
+        """Runoff of each reach's own sub-basin (m3/s), what mizuRoute routes: {segId: (T,)}."""
+        import netCDF4 as nc
+
+        with fz.NC_LOCK, nc.Dataset(self.domain.mizuroute_dir / "topology.nc") as t:
+            seg_of = dict(zip(np.asarray(t["hruId"][:]).astype(int).tolist(), np.asarray(t["hruToSegId"][:]).astype(int).tolist()))
+            area = dict(zip(np.asarray(t["hruId"][:]).astype(int).tolist(), np.asarray(t["area"][:], dtype=float).tolist()))
+        with fz.NC_LOCK, nc.Dataset(summa_out) as ds:
+            r = np.asarray(ds["averageRoutedRunoff"][:], dtype=float)
+            gru = np.asarray(ds["gruId"][:]).astype(int).tolist()
+        out: dict[int, np.ndarray] = {}
+        for i, g in enumerate(gru):
+            out[seg_of[g]] = out.get(seg_of[g], 0.0) + np.clip(r[:, i], 0.0, None) * area[g]
+        return out
+
+    def _dams(self, cycle: datetime, hours: np.ndarray, q: np.ndarray, runoff: list[dict]) -> np.ndarray:
+        """Release cases of the dams (dams.py) -> self.last_dams; the outlet flow to use in the forecast."""
+        from . import dams
+
+        h, mdir = self.config.hydrology, self.domain.mizuroute_dir
+        past = dams.measured_storage(dams.load(mdir), self.states.root.parent / "dam_storage.json", now_utc(), cycle)
+        res = dams.forecast(mdir, hours, {s: np.stack([r[s] for r in runoff]) for s in runoff[0]}, q, cycle, past,
+                            h.dam_release_lps_km2, h.dams)
+        if res is None:
+            log.warning("dams: no recent storage reading for every dam; release cases not computed")
+            return q
+        self.last_dams, extra = res
+        return q + extra if h.dams == "spill" else q
+
     # ---- forcing ---------------------------------------------------------------------
     def _forcing_file(self, directory: Path, name: str, cycle: datetime, fields,
                       weights: HruWeights, lead_end_h: int) -> Path:
@@ -346,6 +375,11 @@ class SummaMizuEngine:
             cb = getattr(self, "on_member_done", None)
             if cb:
                 cb()
+            if self.config.hydrology.dams != "off":
+                try:
+                    runoff[member] = self.read_subbasin_runoff(out)
+                except Exception as exc:  # noqa: BLE001
+                    log.warning("member %d: sub-basin runoff unavailable: %s", member, exc)
             try:
                 reaches[member] = self.read_reach_discharge(out)
             except Exception as exc:  # map product only; never fail the forecast for it
@@ -353,6 +387,8 @@ class SummaMizuEngine:
             return stamps, q_out
 
         reaches: dict[int, tuple[np.ndarray, np.ndarray]] = {}
+        runoff: dict[int, dict[int, np.ndarray]] = {}
+        self.last_dams = None
         self.last_reach_flow = None
         workdir.mkdir(parents=True, exist_ok=True)
         with ThreadPoolExecutor(max_workers=self.config.hydrology.parallel_members) as pool:
@@ -366,6 +402,11 @@ class SummaMizuEngine:
             if h.shape != hours_all.shape or not np.allclose(h, hours_all):
                 raise RuntimeError("ensemble members returned different time axes")
         q = np.vstack([r[1][keep] for r in results])
+        if len(runoff) == 3 == len(results):   # lower / central / upper rainfall
+            try:
+                q = self._dams(cycle, hours_all, q, [runoff[m] for m in sorted(runoff)])
+            except Exception as exc:  # noqa: BLE001  (the forecast goes out without them)
+                log.warning("dams: release cases not computed: %s", exc)
         self.last_member_ids = [m for m, _ in sorted(members.items())]
         rain = [self._member_rain.get(f"member_{m:02d}.nc") for m in self.last_member_ids]
         if all(r is not None for r in rain):
