@@ -595,13 +595,15 @@ T: dict[str, tuple[str, str]] = {
     "anim_r": ("Chuva (mm/h)", "Rain (mm/h)"),
     "anim_now": ("Instante da animação", "Animation time"),
     "lock_on": ("Vista bloqueada — clique para explorar", "View locked — click to explore"),
-    "wg_hint": ("🖱 Arraste para deslocar o mapa · Shift + arrastar para rodar e inclinar · roda do rato para aproximar · clique para parar a rotação",
-                "🖱 Drag to move the map · Shift + drag to rotate and tilt · scroll to zoom · click to stop the rotation"),
+    "wg_hint": ("🖱 Arraste para deslocar o mapa · Shift + arrastar para rodar e inclinar · Ctrl + roda do rato para aproximar · clique para parar a rotação",
+                "🖱 Drag to move the map · Shift + drag to rotate and tilt · Ctrl + scroll to zoom · click to stop the rotation"),
     "rain_lbl": ("Chuva prevista", "Forecast rain"),
     "exag_lbl": ("Exagero vertical", "Vertical exaggeration"),
     "vc_tip": ("Controlos da animação 3D", "3-D animation controls"),
     "fs_tip": ("Ecrã inteiro", "Full screen"),
     "wg_explore": ("Explorar em 3D", "Explore in 3D"),
+    "inset_open": ("Ampliar o mapa", "Expand the map"),
+    "inset_close": ("Reduzir o mapa", "Shrink the map"),
     "vc_show": ("Mostrar", "Show"),
     "vc_water": ("Água", "Water"),
     "vc_sat": ("Satélite", "Satellite"),
@@ -2117,7 +2119,7 @@ def _animation_block(i18n: _I18n, scenarios: list[dict], prefix: str, data_rel: 
         f'{switch}<script type="application/json" class="anim-views">{data}</script>'
         f'{"" if strips_out is not None else strips}'
         f'<script type="application/json" class="anim-forcing">{json.dumps({"start": (first.get("_forcing") or {}).get("sim_start_utc"), "inflow": (first.get("_forcing") or {}).get("inflow", []), "rain": (first.get("_forcing") or {}).get("rain", [])}).replace("</", "<\\/")}</script>'
-        f'<div class="webglwrap locked"><div class="clockbadge wg"></div><div class="wg-hint">{i18n.raw("wg_hint")}</div><div class="outsim" hidden>{i18n.raw("out_sim")}</div><iframe src="{_esc(src)}" title="{_esc(i18n.plain("anim_h"))}" loading="lazy" '
+        f'<div class="webglwrap"><div class="clockbadge wg"></div><div class="wg-hint">{i18n.raw("wg_hint")}</div><div class="outsim" hidden>{i18n.raw("out_sim")}</div><iframe src="{_esc(src)}" title="{_esc(i18n.plain("anim_h"))}" loading="lazy" '
         f'allowfullscreen></iframe>'
         f'<button type="button" class="wgfs" title="{_esc(i18n.plain("fs_tip"))}" aria-label="{_esc(i18n.plain("fs_tip"))}">'
         f'<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" '
@@ -2128,7 +2130,7 @@ def _animation_block(i18n: _I18n, scenarios: list[dict], prefix: str, data_rel: 
         f'<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/></g>'
         f'<circle cx="16" cy="6" r="2.2" fill="currentColor"/><circle cx="10" cy="12" r="2.2" fill="currentColor"/>'
         f'<circle cx="18" cy="18" r="2.2" fill="currentColor"/></svg></button>'
-        f'<button type="button" class="viewlock" aria-pressed="true">'
+        f'<button type="button" class="viewlock" aria-pressed="false">'
         f'<svg class="lk-closed" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M17 9h-1V7a4 4 0 10-8 0v2H7a2 2 0 00-2 2v8a2 2 0 002 2h10a2 2 0 002-2v-8a2 2 0 00-2-2zm-7-2a2 2 0 114 0v2h-4V7z"/></svg>'
         f'<svg class="lk-open" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M17 9h-7V7a2 2 0 013.9-.6l1.9-.6A4 4 0 008 7v2H7a2 2 0 00-2 2v8a2 2 0 002 2h10a2 2 0 002-2v-8a2 2 0 00-2-2z"/></svg>'
         f'<span class="lk-t-locked">{i18n.raw("lock_on")}</span><span class="lk-t-open">{i18n.raw("lock_off")}</span></button>'
@@ -2570,7 +2572,17 @@ def _cycle_content(i18n: _I18n, latest, data: dict, prefix: str, data_rel: str, 
             f'<div class="strips-row{" with-cam" if cams else ""}">'
             f'<div class="strips-wrap"><p class="muted strips-h"><strong>{i18n.raw("strips_h")}</strong> {i18n.raw("strips_p")}</p>'
             f'<div class="strip3">{strips[0]}</div></div>{cams}</div>{bar}'   # scenario/layer bar right above map + animation
-            f'<div class="viz-pair">{as_panel(hyd_html, "map-card")}{anim_panel}</div></section></div>')
+            # 26 Dec 2026: the 3-D street view (4.2) is the main view; the depth map (4.1) is an inset in its corner
+            # that expands (computers; on phones they stack, 3-D first)
+            f'<div class="viz-pair main3d">{anim_panel}'
+            + as_panel(hyd_html, "map-card").replace(
+                '<div class="panel" id="map-card"><h3>',
+                f'<div class="panel inset" id="map-card"><button type="button" class="inset-x" aria-expanded="false" '
+                f'data-open="{_esc(i18n.plain("inset_open"))}" data-close="{_esc(i18n.plain("inset_close"))}" '
+                f'title="{_esc(i18n.plain("inset_open"))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" '
+                f'stroke-width="2" stroke-linecap="round" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>'
+                f'<span>{i18n.raw("inset_open")}</span></button><h3>', 1)
+            + '</div></section></div>')
     else:
         out.append(f'<div class="viz-outer">{grid_sw}{hyd_html}{anim_html}</div>')
     out.append(_impacts_section(i18n, s4["scenarios"], prefix, data_rel, sub=s4["sub"]))

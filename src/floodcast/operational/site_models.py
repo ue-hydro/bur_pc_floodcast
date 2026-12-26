@@ -24,7 +24,7 @@ from pathlib import Path
 from .site_models_eq import MML
 
 CSV_FILE = Path(__file__).resolve().parent / "site_assets" / "models" / "calibration_daily_flow.csv"
-SETUP_DATE = "2026-12-22"
+SETUP_DATE = "2026-12-26"
 
 TITLE = {"pt": "Os modelos em detalhe", "en": "The models in detail", "es": "Los modelos en detalle"}
 
@@ -385,9 +385,14 @@ def _route(b: _B) -> None:
             f"{_v('r')} = 1.62 L/s por km²; {_v('A', 'd')}: área drenada por cada embalse. En Alcácer da 3.1 m³/s (1 900 km²).")
     b.table([("Albufeira", "Reservoir", "Embalse"), ("Área drenada no modelo (km²)", "Area drained in the model (km²)", "Área drenada en el modelo (km²)")],
             [["Vale do Gaio", "528"], ["Pego do Altar", "517"], ["Odivelas + Alvito", "502"], ["Roxo", "353"]], "nums narrow")
-    b.p("<strong>Limite importante:</strong> uma albufeira que encha e descarregue numa cheia não é representada, por isso o caudal real pode ser maior. Monte da Rocha, Campilhas e Pisão não estão no modelo.",
-        "<strong>Important limit:</strong> a reservoir that fills up and spills during a flood is not represented, so the real flow can be higher. Monte da Rocha, Campilhas and Pisão are not in the model.",
-        "<strong>Límite importante:</strong> un embalse que se llene y vierta durante una crecida no está representado, así que el caudal real puede ser mayor. Monte da Rocha, Campilhas y Pisão no están en el modelo.")
+    b.p("<strong>Limite importante:</strong> neste caudal, uma albufeira que encha e descarregue numa cheia não é representada, por isso o caudal real pode ser maior. Monte da Rocha, Campilhas, Fonte Serne e Pisão não estão no modelo.",
+        "<strong>Important limit:</strong> in this flow, a reservoir that fills up and spills during a flood is not represented, so the real flow can be higher. Monte da Rocha, Campilhas, Fonte Serne and Pisão are not in the model.",
+        "<strong>Límite importante:</strong> en este caudal, un embalse que se llene y vierta durante una crecida no está representado, así que el caudal real puede ser mayor. Monte da Rocha, Campilhas, Fonte Serne y Pisão no están en el modelo.")
+    b.p(f"O quadro «Barragens a montante» faz esse cálculo à parte. Parte do último volume medido em cada albufeira ({_a('https://snirh.apambiente.pt', 'SNIRH')}), soma a água prevista a entrar e compara três casos: guardar tudo, descarregar só depois de cheia, ou abrir mais cedo. A água descarregada chega a Alcácer com um tempo de viagem simplificado (1.1 m/s). <strong>O quadro é informativo: o caudal da previsão e os mapas de inundação não mudam com ele.</strong>",
+        f"The panel “Dams upstream” makes that calculation separately. It starts from the last volume measured in each reservoir ({_a('https://snirh.apambiente.pt', 'SNIRH')}), adds the water forecast to come in and compares three cases: hold everything, release only once full, or open early. The released water reaches Alcácer with a simplified travel time (1.1 m/s). <strong>The panel is for information: it does not change the forecast flow or the flood maps.</strong>",
+        f"El cuadro «Presas aguas arriba» hace ese cálculo aparte. Parte del último volumen medido en cada embalse ({_a('https://snirh.apambiente.pt', 'SNIRH')}), suma el agua prevista que entra y compara tres casos: retener todo, verter solo cuando está lleno, o abrir antes. El agua vertida llega a Alcácer con un tiempo de viaje simplificado (1.1 m/s). <strong>El cuadro es informativo: no cambia el caudal de la previsión ni los mapas de inundación.</strong>")
+    b.table([("Albufeira", "Reservoir", "Embalse"), ("Capacidade (hm³)", "Capacity (hm³)", "Capacidad (hm³)"), ("Descarregador de cheias (m³/s)", "Spillway (m³/s)", "Aliviadero (m³/s)"), ("Descarga de fundo (m³/s)", "Bottom outlet (m³/s)", "Desagüe de fondo (m³/s)")],
+            [["Alvito", "132.5", "56", "46"], ["Odivelas", "96.0", "650", "50"], ["Roxo", "96.3", "64", "47"], ["Vale do Gaio", "63.0", "1000", "70"], ["Pego do Altar", "94.0", "1200", "80"]], "nums narrow")
     b.close()
 
 

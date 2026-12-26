@@ -322,10 +322,14 @@
     if (!dismissed) { btn.classList.add("pulse"); setTimeout(function () { btn.classList.remove("pulse"); }, 12000); }
   }
 
-  // ---- 3-D view lock: locked by default so scrolling the page never zooms the model
+  // ---- 3-D view lock. 26 Dec 2026: open (unlocked) at start on computers, where the page still scrolls with the
+  // mouse wheel (the viewer zooms only with Ctrl + wheel); locked on phones, where one finger must scroll the page
   Array.prototype.forEach.call(document.querySelectorAll(".webglwrap"), function (wrap) {
     var b = wrap.querySelector(".viewlock");  // inside .viewctl, still within the wrapper
     if (!b) return;
+    if (Math.min(window.innerWidth, window.innerHeight) < 600 || (navigator.maxTouchPoints > 1 && window.innerWidth < 900)) {
+      wrap.classList.add("locked"); b.setAttribute("aria-pressed", "true");
+    }
     b.addEventListener("click", function () {
       var locked = !wrap.classList.contains("locked");
       wrap.classList.toggle("locked", locked);
@@ -461,6 +465,23 @@
   document.addEventListener("keydown", function (ev) {
     var w = document.querySelector(".webglwrap.wg-fs");
     if (w && ev.key === "Escape") wgFallback(w, false);
+  });
+
+  // ---- the depth map (4.1) as an inset over the 3-D view: expand / shrink (Leaflet follows the window resize event)
+  Array.prototype.forEach.call(document.querySelectorAll("#map-card.inset .inset-x"), function (bt) {
+    var card = bt.closest("#map-card"), lab = bt.querySelector("span");
+    function set(big) {
+      card.classList.toggle("inset-big", big);
+      bt.setAttribute("aria-expanded", big ? "true" : "false");
+      var t = big ? bt.getAttribute("data-close") : bt.getAttribute("data-open");
+      if (lab) lab.textContent = t; bt.title = t;
+      setTimeout(function () { try { window.dispatchEvent(new Event("resize")); } catch (e) {} }, 30);
+    }
+    bt.addEventListener("click", function (ev) { ev.stopPropagation(); set(!card.classList.contains("inset-big")); });
+    card.addEventListener("click", function (ev) {    // a click on the small map opens it
+      if (!card.classList.contains("inset-big") && !ev.target.closest(".inset-x")) set(true);
+    }, true);
+    document.addEventListener("keydown", function (ev) { if (ev.key === "Escape" && card.classList.contains("inset-big")) set(false); });
   });
 
   // ---- vertical exaggeration slider on the 3-D viewer: 0 = none (real proportions), e = (1 + e) x real

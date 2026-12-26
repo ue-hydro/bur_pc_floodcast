@@ -325,46 +325,101 @@ CAR_TYPES = {
 }
 
 
-def car(M, c2, u, v, gy, col, kind="hatch"):
-    """a parked car, front along +v: a body lofted from its side profile, glass all round the cabin, wheels"""
+def car_mesh(kind="hatch"):
+    """local car mesh (x right, y up, z forward from the centre): rows of (position, normal, uv, material)
+    uv = (metres from the front bumper, metres above the road); materials 8 paint, 9 glass, 2 tyre, 2.2 rim"""
     L, W, prof = CAR_TYPES[kind]
-    u3, v3 = np.array([u[0], 0, u[1]], float), np.array([v[0], 0, v[1]], float)
-    base = np.array([c2[0], gy, c2[1]], float) + v3 * (L / 2)
-    y0 = .26
+    y0 = .24
+    out = []
 
-    def ring(x, yb, yr):
-        w2, t2 = W / 2, W / 2 * (.80 if yr > yb + .05 else 1.0)
-        c = base - v3 * x
-        return [c + u3 * -w2 + [0, y0, 0], c + u3 * w2 + [0, y0, 0], c + u3 * w2 + [0, yb, 0], c + u3 * t2 + [0, yr, 0],
-                c + u3 * -t2 + [0, yr, 0], c + u3 * -w2 + [0, yb, 0]]
-    R = [ring(*p) for p in prof]
-    glass = np.array([.03, .035, .04])
-    for k in range(len(R) - 1):
-        A, B = R[k], R[k + 1]
-        cabin = prof[k][2] > prof[k][1] + .05 or prof[k + 1][2] > prof[k + 1][1] + .05
-        for e in range(6):
-            q = [A[e], A[(e + 1) % 6], B[(e + 1) % 6], B[e]]
-            side_glass = cabin and e in (2, 4)                          # windows from belt to roof
-            screen = cabin and e == 3 and abs(prof[k][2] - prof[k + 1][2]) > .15   # sloping windscreen / rear window
-            M.mat = 9 if (side_glass or screen) else 8
-            M.quad(q, glass if M.mat == 9 else col, out=base - v3 * (L / 2) + [0, .8, 0])
-    M.mat = 8
-    for Rr in (R[0], R[-1]):                     # bumpers / ends
-        M.quad([Rr[0], Rr[1], Rr[2], Rr[5]], col, out=base - v3 * (L / 2) + [0, .5, 0])
-    M.mat = 2
-    fr, rr = base, base - v3 * L
-    for sd in (-1, 1):                           # lights: white at the front, red at the back
-        M.quad([fr + u3 * sd * .55 + [0, .66, 0] + v3 * .01, fr + u3 * sd * .80 + [0, .66, 0] + v3 * .01,
-                fr + u3 * sd * .80 + [0, .78, 0] + v3 * .01, fr + u3 * sd * .55 + [0, .78, 0] + v3 * .01], (.85, .85, .80), out=fr - v3)
-        M.quad([rr + u3 * sd * .55 + [0, .80, 0] - v3 * .01, rr + u3 * sd * .82 + [0, .80, 0] - v3 * .01,
-                rr + u3 * sd * .82 + [0, .92, 0] - v3 * .01, rr + u3 * sd * .55 + [0, .92, 0] - v3 * .01], (.55, .04, .04), out=rr + v3)
-    for sv in (.78, L - .80):                    # wheels: tyre and a light rim
-        for su in (-1, 1):
-            q = base - v3 * sv + u3 * su * (W / 2 - .12)
-            M.cyl(q - u3 * .10 + [0, .31, 0], q + u3 * .10 + [0, .31, 0], .31, (.035, .035, .04), sides=6, cap=False)
-            o = q + u3 * su * .105 + [0, .31, 0]
-            M.quad([o - v3 * .17 - [0, .17, 0], o + v3 * .17 - [0, .17, 0], o + v3 * .17 + [0, .17, 0], o - v3 * .17 + [0, .17, 0]],
-                   (.55, .56, .58), out=q)
+    def sec(zf, yb, yr):
+        w2 = W / 2
+        cab = yr > yb + .05
+        t2 = w2 * (.78 if cab else .96)
+        shoulder = yb + (.05 if cab else 0)
+        return [(-w2 + .06, y0), (w2 - .06, y0), (w2, y0 + .14), (w2 * .995, yb - .05), (w2 * .965, shoulder),
+                (t2, yr - .03), (t2 - .06, yr), (-t2 + .06, yr), (-t2, yr - .03), (-w2 * .965, shoulder), (-w2 * .995, yb - .05),
+                (-w2, y0 + .14)], cab
+    # more stations: interpolate the profile every ~0.25 m for smooth hood, windscreen and roof
+    zs = np.linspace(0, L, max(10, int(L / .25)))
+    P = np.array(prof)
+    rows = []
+    for z in zs:
+        yb, yr = np.interp(z, P[:, 0], P[:, 1]), np.interp(z, P[:, 0], P[:, 2])
+        e = min(z, L - z)                              # rounded ends: the section shrinks in the last 25 cm
+        k = 1 - (1 - min(1, e / .25)) ** 2 * .18
+        pts, cab = sec(z, yb, yr)
+        rows.append(([(x * k, y) for x, y in pts], z, cab, yb, yr))
+    n = len(rows[0][0])
+    # vertex normals: average of the two faces around each section point (smooth sides), per row
+    def face_n(r, e):
+        a, b = r[0][e], r[0][(e + 1) % n]
+        d = np.array([b[0] - a[0], b[1] - a[1]])
+        nn = np.array([d[1], -d[0]]); ln = np.hypot(*nn) or 1
+        return nn / ln
+    for i in range(len(rows) - 1):
+        A, B_ = rows[i], rows[i + 1]
+        za, zb = L / 2 - A[1], L / 2 - B_[1]
+        for e in range(n):
+            j = (e + 1) % n
+            side_glass = (A[2] and B_[2]) and e in (4, 8)       # side windows: shoulder to the roof edge
+            screen = (A[2] or B_[2]) and e in (5, 6, 7) and abs(A[4] - B_[4]) > .04   # windscreen / rear window
+            m = 9 if (side_glass or screen) else 8
+            corners = [(A, e, za), (A, j, za), (B_, j, zb), (B_, e, zb)]
+            vs = []
+            for R_, idx, zz in corners:
+                x, y = R_[0][idx]
+                nprev, nnext = face_n(R_, (idx - 1) % n), face_n(R_, idx % n)
+                nv = nprev + nnext if (m == 8) else face_n(R_, e)
+                nv = nv / (np.hypot(*nv) or 1)
+                slope = (B_[4] - A[4]) / max(1e-3, abs(zb - za)) if e in (6, 7) else 0
+                n3 = np.array([nv[0], nv[1], slope * .6 * np.sign(zb - za) * -1])
+                n3 /= np.linalg.norm(n3)
+                vs.append(([x, y, zz], n3, [L / 2 - zz, y], m))
+            for t in (0, 1, 2, 0, 2, 3):
+                out.append(vs[t])
+    for R_, sgn in ((rows[0], 1), (rows[-1], -1)):   # ends: bumper faces
+        zz = L / 2 - R_[1]
+        ring = R_[0]
+        c = [0, (y0 + R_[3]) / 2, zz]
+        for e in range(n):
+            a, b = ring[e], ring[(e + 1) % n]
+            if a[1] > R_[3] + .02 and b[1] > R_[3] + .02:
+                continue
+            for p in ([*c], [a[0], a[1], zz], [b[0], b[1], zz]):
+                out.append((p, [0, 0, sgn], [L / 2 - p[2], p[1]], 8))
+    # wheels: tyre and rim, set in under the body
+    for zc in (L / 2 - .80, -(L / 2 - .82)):
+        for sx in (-1, 1):
+            xc = sx * (W / 2 - .13)
+            an = np.linspace(0, 2 * np.pi, 13)
+            for k in range(12):
+                c0, s0, c1, s1 = np.cos(an[k]), np.sin(an[k]), np.cos(an[k + 1]), np.sin(an[k + 1])
+                q = [[xc - .11, .31 + .31 * s0, zc + .31 * c0], [xc + .11, .31 + .31 * s0, zc + .31 * c0],
+                     [xc + .11, .31 + .31 * s1, zc + .31 * c1], [xc - .11, .31 + .31 * s1, zc + .31 * c1]]
+                nn = [0, (s0 + s1) / 2, (c0 + c1) / 2]
+                for t in (0, 1, 2, 0, 2, 3):
+                    out.append((q[t], nn, [0, 0], 2))
+                xo = xc + sx * .112
+                for p in ([xo, .31, zc], [xo, .31 + .20 * s0, zc + .20 * c0], [xo, .31 + .20 * s1, zc + .20 * c1]):
+                    out.append((p, [sx, 0, 0], [0, 0], 2.2))
+    return out
+
+
+_CAR_CACHE = {}
+
+
+KIND_I = {"hatch": 0, "sedan": 1, "suv": 2, "van": 3}
+
+
+def car(M, c2, u, v, gy, col, kind="hatch"):
+    """a parked car, front along +v: listed for the viewer (parked_cars in car.json), which draws it from the shared
+    body of its kind (car_mesh) with a soft contact shadow; not baked into the scene mesh"""
+    SHADOWS.append([round(float(c2[0]), 2), round(float(gy), 2), round(float(c2[1]), 2), round(float(v[0]), 3), round(float(v[1]), 3),
+                    KIND_I[kind], round(col[0], 3), round(col[1], 3), round(col[2], 3)])
+
+
+SHADOWS = []
 
 
 def car_kind(r):
@@ -497,6 +552,47 @@ def build(tri, M, pois, ways, utm2, ground, B, tree, tops, out_dir):
             M.cyl(P3(xy, gy), P3(xy, gy + 2.7), .04, (.55, .56, .58), sides=6)
             box(M, np.asarray(xy) + [0, .05], (1, 0), (0, 1), .25, .02, gy + 2.2, gy + 2.7, (.10, .30, .65))
             stats["bus_stops"] += 1
+        elif t.get("highway") == "crossing" and t.get("crossing") != "unmarked" and lines:   # zebra crossing on the road
+            P_ = Point(*xy)
+            tg_, ln_ = min(lines, key=lambda r: r[1].distance(P_))
+            if ln_.distance(P_) > 3 or tg_.get("highway") in ("footway", "path", "steps", "pedestrian", "track"):
+                continue
+            s_ = ln_.project(P_)
+            a_, b_ = np.array(ln_.interpolate(max(0, s_ - 1)).coords[0]), np.array(ln_.interpolate(min(ln_.length, s_ + 1)).coords[0])
+            uu = (b_ - a_) / (np.hypot(*(b_ - a_)) or 1); nn = np.array([uu[1], -uu[0]])
+            c = np.array(ln_.interpolate(s_).coords[0])
+            hw = {"primary": 4.5, "secondary": 4.0, "tertiary": 3.5, "trunk": 5.0}.get(tg_.get("highway"), 2.8)
+            for o in np.arange(-hw + .35, hw - .2, 1.0):
+                q = c + nn * o
+                gq = float(ground(*q)) + .11
+                M.quad([P3(q - uu * 1.5 - nn * .25, gq), P3(q + uu * 1.5 - nn * .25, gq), P3(q + uu * 1.5 + nn * .25, gq), P3(q - uu * 1.5 + nn * .25, gq)],
+                       (.84, .84, .80), out=np.array(P3(q, gq - 1)))
+            stats.setdefault("crossings", 0); stats["crossings"] += 1
+        elif t.get("highway") in ("stop", "give_way") and lines:   # the sign on a post, facing the traffic
+            u, n = along(xy)
+            gy = float(ground(*xy)); p0 = np.asarray(xy) + n * 2.2
+            M.cyl(P3(p0, gy), P3(p0, gy + 2.3), .035, (.55, .56, .58), sides=6)
+            ctr = np.array(P3(p0, gy + 2.1)) + np.array([u[0], 0, u[1]]) * .04
+            ux, uy = np.array([n[0], 0, n[1]]), np.array([0, 1.0, 0])
+            if t["highway"] == "stop":
+                ring = [ctr + (ux * np.cos(a) + uy * np.sin(a)) * .36 for a in np.linspace(np.pi / 8, 2 * np.pi + np.pi / 8, 9)[:-1]]
+                col = (.70, .06, .07)
+            else:
+                ring = [ctr + (ux * np.cos(a) + uy * np.sin(a)) * .42 for a in (-np.pi / 2, np.pi / 2 + 2 * np.pi / 3, np.pi / 2 - 2 * np.pi / 3)][::-1]
+                ring = [ctr + uy * .05 + (r - ctr) for r in ring]
+                col = (.75, .08, .08)
+            fn = np.array([u[0], 0, u[1]])
+            for k in range(len(ring)):
+                M.tri([ctr + fn * .005, ring[k], ring[(k + 1) % len(ring)]], fn, np.zeros((3, 2)), 2, col)
+                M.tri([ctr - fn * .005, ring[(k + 1) % len(ring)], ring[k]], -fn, np.zeros((3, 2)), 2, (.6, .6, .6))
+            if t["highway"] == "give_way":            # white inner triangle
+                inner = [ctr + uy * .05 + (r - ctr - uy * .05) * .62 + fn * .01 for r in ring]
+                M.tri(inner, fn, np.zeros((3, 2)), 2, (.88, .88, .86))
+            stats.setdefault("signs_road", 0); stats["signs_road"] += 1
+        elif t.get("barrier") == "bollard":
+            gy = float(ground(*xy))
+            M.cyl(P3(xy, gy), P3(xy, gy + .9), .07, (.13, .17, .14), sides=8)
+            stats.setdefault("bollards", 0); stats["bollards"] += 1
         elif am in ("drinking_water", "fountain"):
             gy = float(ground(*xy))
             box(M, xy, (1, 0), (0, 1), .18, .18, gy, gy + .95, STONE)
@@ -590,7 +686,205 @@ def build(tri, M, pois, ways, utm2, ground, B, tree, tops, out_dir):
                 continue
             car(M, q, nn, uu * sd, float(ground(*q)), CAR_COLS[int(rng.random() * len(CAR_COLS))], car_kind(rng.random()))
             stats["cars"] += 1
+    # everyday clutter of the old town (photographs): air-conditioners on the walls, satellite dishes and TV aerials
+    # at the eaves, and the telephone / power cables that sag across the streets from wall to wall
+    rngc = np.random.default_rng(23)
+    M.mat = 2
+    town_c = Point(0, -60)
+    for bi in list(tops.keys()):
+        if B[bi].centroid.distance(town_c) > 1300 or B[bi].area > 900:
+            continue
+        ed = list(walls.edges(bi))
+        if not ed:
+            continue
+        top = tops[bi]
+        if rngc.random() < .22:                      # air-conditioner on a street wall
+            q, a0, u, n, ln = ed[int(rngc.random() * len(ed))]
+            c = a0 + u * (ln * (.2 + .6 * rngc.random()))
+            g = float(ground(*(c + n * .6)))
+            y = min(top - .6, g + 2.7 + rngc.random() * 2.5)
+            if y > g + 2.3:
+                box(M, c + n * .16, u, n, .40, .15, y, y + .55, (.86, .86, .84))
+                box(M, c + n * .32, u, n, .30, .01, y + .08, y + .47, (.35, .35, .36))
+                stats.setdefault("ac_units", 0); stats["ac_units"] += 1
+        if rngc.random() < .30:                      # satellite dish at the eave, facing south-south-east
+            q, a0, u, n, ln = ed[int(rngc.random() * len(ed))]
+            c = a0 + u * (ln * (.15 + .7 * rngc.random())) + n * .25
+            y = top + .25
+            M.beam(P3(c - n * .2, y), P3(c, y), .02, .02, (.5, .5, .5))
+            az = np.radians(160 + 25 * rngc.random()); f = np.array([np.sin(az), -np.cos(az)])   # x east, z south
+            el = np.radians(40); nrm3 = np.array([f[0] * np.cos(el), np.sin(el), f[1] * np.cos(el)])
+            sd3 = np.cross(nrm3, [0, 1, 0]); sd3 /= np.linalg.norm(sd3); up3 = np.cross(sd3, nrm3)
+            ctr = np.array(P3(c, y + .25)); rr = .32
+            ring = [ctr + (sd3 * np.cos(t) + up3 * np.sin(t)) * rr for t in np.linspace(0, 2 * np.pi, 9)[:-1]]
+            for k in range(8):
+                M.tri([ctr + nrm3 * .06, ring[k], ring[(k + 1) % 8]], nrm3, np.zeros((3, 2)), 2, (.80, .80, .78))
+                M.tri([ctr, ring[(k + 1) % 8], ring[k]], -nrm3, np.zeros((3, 2)), 2, (.70, .70, .68))
+            stats.setdefault("dishes", 0); stats["dishes"] += 1
+        elif rngc.random() < .25:                    # old TV aerial on a mast
+            q, a0, u, n, ln = ed[int(rngc.random() * len(ed))]
+            c = a0 + u * (ln * (.2 + .6 * rngc.random())) - n * .6
+            y = top + .6
+            M.cyl(P3(c, top - .2), P3(c, y + 1.6), .025, (.45, .45, .46), sides=5, cap=False)
+            for k, (hh, ww) in enumerate(((.9, .55), (1.15, .45), (1.4, .35))):
+                M.beam(P3(c - u * ww, y + hh), P3(c + u * ww, y + hh), .012, .012, (.45, .45, .46), ends=False)
+            M.beam(P3(c - n * .5, y + 1.15), P3(c + n * .5, y + 1.15), .012, .012, (.45, .45, .46), ends=False)
+            stats.setdefault("aerials", 0); stats["aerials"] += 1
+    for tg, ln in lines:                              # cables across the old streets, every ~28 m
+        if tg.get("highway") not in ("residential", "pedestrian", "living_street", "tertiary", "unclassified", "footway", "steps"):
+            continue
+        if Point(ln.coords[0]).distance(town_c) > 1100:
+            continue
+        for s in np.arange(10.0, ln.length - 5, 28.0):
+            if rngc.random() > .7:
+                continue
+            c = np.array(ln.interpolate(s).coords[0])
+            a_, b_ = np.array(ln.interpolate(max(0, s - 1)).coords[0]), np.array(ln.interpolate(min(ln.length, s + 1)).coords[0])
+            uu = (b_ - a_) / (np.hypot(*(b_ - a_)) or 1); nn = np.array([uu[1], -uu[0]])
+            ends = []
+            for sd in (1, -1):
+                Ls = LineString([c, c + nn * sd * 9])
+                best = None
+                for bi in tree.query(Ls):
+                    if bi not in tops:
+                        continue
+                    hit = B[bi].exterior.intersection(Ls)
+                    if hit.is_empty:
+                        continue
+                    pts = [np.array(g.coords[0]) for g in getattr(hit, "geoms", [hit])]
+                    for pt in pts:
+                        d = np.hypot(*(pt - c))
+                        if best is None or d < best[0]:
+                            best = (d, pt, bi)
+                if best:
+                    ends.append(best)
+            if len(ends) < 2:
+                continue
+            (d1, p1, b1), (d2, p2, b2) = ends
+            y1, y2 = tops[b1] - .7, tops[b2] - .7
+            g0 = float(ground(*c))
+            if min(y1, y2) - g0 < 3.4:
+                continue
+            sag = .05 * (d1 + d2) + .15
+            prev = None
+            for k in range(7):
+                t = k / 6
+                pk = p1 + (p2 - p1) * t
+                yk = y1 + (y2 - y1) * t - sag * 4 * t * (1 - t)
+                cur = P3(pk, yk)
+                if prev is not None:
+                    M.beam(prev, cur, .008, .008, (.06, .06, .06), ends=False)
+                prev = cur
+            stats.setdefault("cables", 0); stats["cables"] += 1
+    # the stone quay wall along the town front (Avenida João Soares Branco; not in OpenStreetMap): found in the terrain
+    # where the ground drops to the river beside the avenue; battered tan stone with a dark algae band, limestone
+    # coping, a galvanised railing and hanging planters with red geraniums (photographs, photo_catalogue.md)
+    quay = [ln for tg, ln in lines if tg.get("name") == "Avenida João Soares Branco"]
+    for ln in quay:
+        S_ = np.arange(0, ln.length, 2.0)
+        P_, D_ = [], []
+        for s in S_:
+            c = np.array(ln.interpolate(s).coords[0])
+            a_, b_ = np.array(ln.interpolate(max(0, s - 1)).coords[0]), np.array(ln.interpolate(min(ln.length, s + 1)).coords[0])
+            uu = (b_ - a_) / (np.hypot(*(b_ - a_)) or 1); nn = np.array([uu[1], -uu[0]])
+            g0 = float(ground(*c)); best = None
+            for sd in (1, -1):
+                for d in np.arange(3, 26, .5):
+                    if float(ground(*(c + nn * sd * d))) < g0 - 1.4:
+                        if best is None or d < best[0]:
+                            best = (d, sd)
+                        break
+            P_.append((c, nn, g0, best))
+            D_.append(best[0] if best else np.nan)
+        D_ = np.array(D_)
+        if np.isfinite(D_).sum() < 5:
+            continue
+        sd_major = 1 if sum(1 for p in P_ if p[3] and p[3][1] == 1) >= sum(1 for p in P_ if p[3] and p[3][1] == -1) else -1
+        from scipy.ndimage import median_filter
+        Df = median_filter(np.where(np.isfinite(D_), D_, np.nanmedian(D_)), size=7, mode="nearest")
+        top_pts = []
+        for (c, nn, g0, best), d, raw in zip(P_, Df, D_):
+            if not np.isfinite(raw):
+                top_pts.append(None); continue
+            e = c + nn * sd_major * (d - 1.0)
+            ge = float(ground(*e)); yb = min(float(ground(*(c + nn * sd_major * (d + 3)))), ge - 2.0) - .6
+            top_pts.append((e, nn * sd_major, max(g0, ge) + .05, yb))
+        stone, algae, cope = (.60, .55, .46), (.20, .22, .17), (.80, .77, .70)
+        rail = (.66, .67, .68)
+        for k in range(len(top_pts) - 1):
+            A, Bp = top_pts[k], top_pts[k + 1]
+            if A is None or Bp is None:
+                continue
+            (ea, na, ya, ba), (eb, nb2, yb2, bb) = A, Bp
+            bat_a, bat_b = na * (ya - ba) * .12, nb2 * (yb2 - bb) * .12     # battered (leans back)
+            mid_a, mid_b = ba + .9, bb + .9
+            M.mat = 2.7
+            M.quad([P3(ea + bat_a * (1 - (mid_a - ba) / (ya - ba)), mid_a), P3(eb + bat_b * (1 - (mid_b - bb) / (yb2 - bb)), mid_b),
+                    P3(eb, yb2 - .15), P3(ea, ya - .15)], stone, out=np.array(P3(ea - na * 2, ya - 1)))
+            M.quad([P3(ea + bat_a, ba), P3(eb + bat_b, bb), P3(eb + bat_b * (1 - (mid_b - bb) / (yb2 - bb)), mid_b),
+                    P3(ea + bat_a * (1 - (mid_a - ba) / (ya - ba)), mid_a)], algae, out=np.array(P3(ea - na * 2, ya - 1)))
+            M.mat = 2
+            M.quad([P3(ea - na * .45, ya), P3(eb - nb2 * .45, yb2), P3(eb + na * .05, yb2), P3(ea + na * .05, ya)], cope,
+                   out=np.array(P3(ea, ya - 1)))
+            M.quad([P3(ea + na * .05, ya - .15), P3(eb + nb2 * .05, yb2 - .15), P3(eb + nb2 * .05, yb2), P3(ea + na * .05, ya)], cope,
+                   out=np.array(P3(ea - na, ya - .1)))
+            ra, rb = np.array(P3(ea - na * .2, ya)), np.array(P3(eb - nb2 * .2, yb2))
+            for hh in (1.08, .55, .12):
+                M.beam(ra + [0, hh, 0], rb + [0, hh, 0], .022, .022, rail, ends=False)
+            M.beam(ra, ra + [0, 1.08, 0], .03, .03, rail)
+            for f in (.25, .5, .75):
+                pv = ra + (rb - ra) * f
+                M.beam(pv + [0, .12, 0], pv + [0, 1.08, 0], .008, .008, rail, ends=False)
+            if k % 5 == 2:                            # hanging planter with geraniums, outside the railing
+                pc = (ea + eb) / 2 + na * .05
+                box(M, pc, (eb - ea) / (np.hypot(*(eb - ea)) or 1), na, .32, .12, (ya + yb2) / 2 + .70, (ya + yb2) / 2 + .92, (.14, .30, .16))
+                box(M, pc, (eb - ea) / (np.hypot(*(eb - ea)) or 1), na, .30, .14, (ya + yb2) / 2 + .92, (ya + yb2) / 2 + 1.04, (.62, .06, .07))
+            stats.setdefault("quay_m", 0); stats["quay_m"] += 2
+    # traditional Sado sailing barges moored at the low pontoon on the south bank (positions from the DGT 2023
+    # picture, shapes from photographs: black hull, white waterline band, yellow or green sheer strake, tall mast)
+    wl = 10.5                                         # water line: 0.5 m above mean sea level (DEM datum + 10 m)
+    pon_a, pon_b = np.array([28.0, 22.0]), np.array([104.0, -6.0])
+    du = (pon_b - pon_a) / np.hypot(*(pon_b - pon_a)); dn = np.array([du[1], -du[0]])
+    M.mat = 2
+    box(M, (pon_a + pon_b) / 2 - dn * 2.4, du, dn, np.hypot(*(pon_b - pon_a)) / 2, 1.3, wl - .3, wl + .35, (.62, .61, .58))
+    for k, (bx_, bz_) in enumerate(((40.0, 15.0), (62.0, 7.0), (82.0, 1.0))):
+        c = np.array([bx_, bz_]); Lb, Bb, Hb = 13.0 - k * 1.5, 3.6, 1.5
+        strake = (.85, .70, .12) if k != 1 else (.12, .40, .20)
+        sec = []
+        for t in np.linspace(-.5, .5, 13):          # hull: beam narrowing to bow and stern, sheer rising at the ends
+            wf = np.sqrt(max(0.0, 1 - (2 * t) ** 4)) * .5 * Bb
+            sheer = wl + .55 + .55 * (2 * t) ** 2
+            sec.append((c + du * t * Lb, wf, sheer))
+        for i in range(len(sec) - 1):
+            (p0, w0, s0), (p1, w1, s1) = sec[i], sec[i + 1]
+            for sd in (1, -1):
+                q0, q1 = p0 + dn * sd * w0, p1 + dn * sd * w1
+                k0, k1 = p0 + dn * sd * w0 * .25, p1 + dn * sd * w1 * .25
+                M.quad([P3(k0, wl - .9), P3(k1, wl - .9), P3(q1, wl - .15), P3(q0, wl - .15)], (.04, .04, .045), out=np.array(P3(c, wl)))
+                M.quad([P3(q0, wl - .15), P3(q1, wl - .15), P3(q1, wl + .12), P3(q0, wl + .12)], (.85, .85, .82), out=np.array(P3(c, wl)))
+                M.quad([P3(q0, wl + .12), P3(q1, wl + .12), P3(q1, s1 - .18), P3(q0, s0 - .18)], (.05, .05, .055), out=np.array(P3(c, wl)))
+                M.quad([P3(q0, s0 - .18), P3(q1, s1 - .18), P3(q1, s1), P3(q0, s0)], strake, out=np.array(P3(c, wl)))
+            M.quad([P3(p0 - dn * w0, s0 - .05), P3(p1 - dn * w1, s1 - .05), P3(p1 + dn * w1, s1 - .05), P3(p0 + dn * w0, s0 - .05)],
+                   (.40, .30, .20), out=np.array(P3(c, wl - 2)))
+        mast = c + du * Lb * .12
+        M.cyl(P3(mast, wl + .4), P3(mast, wl + 11.5 - k), .11, (.55, .38, .18), sides=8)
+        M.beam(P3(mast, wl + 2.2), P3(mast - du * Lb * .45, wl + 1.6), .06, .06, (.55, .38, .18))   # boom, sail furled
+        M.beam(P3(mast - du * Lb * .05, wl + 2.25), P3(mast - du * Lb * .40, wl + 1.7), .18, .16, (.85, .82, .74))
+        for sd in (1, -1):                            # shrouds
+            M.beam(P3(mast, wl + 10.5 - k), P3(c + dn * sd * Bb * .48, wl + .9), .01, .01, (.2, .2, .2), ends=False)
+        stats.setdefault("boats", 0); stats["boats"] += 1
     M.mat = 2
     stats["signs"] = len(atlas.cells)
     atlas.save(Path(out_dir) / "signs.png")
+    # the car body for the moving traffic, and the soft shadows under the parked cars (viewer)
+    import json as _json
+    meshes = {}
+    for kd in ("hatch", "sedan", "suv", "van"):
+        cm = car_mesh(kd)
+        meshes[kd] = {"L": CAR_TYPES[kd][0], "W": CAR_TYPES[kd][1], "v": [round(float(x), 3) for p, nn, uv, m in cm for x in (*p, *nn, *uv, m)]}
+    (Path(out_dir) / "car.json").write_text(_json.dumps({"kinds": ["hatch", "sedan", "suv", "van"], "meshes": meshes,
+                                                         "parked": [x for r in SHADOWS for x in r]}, separators=(",", ":")))
+    old = Path(out_dir) / "car_shadows.json"
+    if old.is_file():
+        old.unlink()
     return stats
