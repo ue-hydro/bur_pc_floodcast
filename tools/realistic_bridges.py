@@ -104,15 +104,13 @@ def frame(ctx, bs):
 
 
 def railing(M, pa, pb, side, col, h=1.05, every=1.6, hw=.03):
-    """posts + top and middle rails between deck points pa, pb (3-D), offset `side` (3-D vector); a detail"""
-    DETAIL["on"] = True
+    """posts + top and middle rails between deck points pa, pb (3-D), offset `side` (3-D vector); always drawn"""
     M.beam(pa + side + [0, h, 0], pb + side + [0, h, 0], hw * 1.3, hw * 1.3, col)
     M.beam(pa + side + [0, h * .5, 0], pb + side + [0, h * .5, 0], hw, hw, col)
     n = max(1, int(np.linalg.norm(pb - pa) / every))
     for k in range(n):
         p = pa + (pb - pa) * k / n + side
         M.beam(p, p + [0, h, 0], hw, hw, col)
-    DETAIL["on"] = False
 
 
 # ------------------------------------------------------------------ cable-stayed footbridge (2001)
@@ -155,13 +153,11 @@ def footbridge(M, ctx, bs):
         for o in (-W2, W2):                      # side girders and railings with balusters
             M.quad([L3(a3, o, -gd), L3(b3, o, -gd), L3(b3, o, .12), L3(a3, o, .12)], K["girder"])
             oi = o - np.sign(o) * .06
-            DETAIL["on"] = True
             for hgt in (1.1, .55, .12):
                 M.beam(L3(a3, oi, hgt), L3(b3, oi, hgt), .035, .035 if hgt != 1.1 else .05, K["railing"])
             for f in np.arange(0, 1, .34):
                 p = a3 + (b3 - a3) * f
                 M.beam(L3(p, oi, .12), L3(p, oi, 1.1), .02, .02, K["railing"])
-            DETAIL["on"] = False
     for sm in bs["masts_m"]:                    # paired piles, cross-beam, mast with drum cap, four stays
         p2 = c0 + ax * sm
         yd = float(deck_y(sm))
@@ -261,6 +257,10 @@ def bascule(M, ctx, bs):
         sb = min(s + 4.0, s_end)
         pa, pb = P3(a + ax * s, dy(s)), P3(a + ax * sb, dy(sb))
         deck_slab(M, pa, pb, sd, hw - .15, .45, K["road"], K["steel"], K["steel"])
+        A_, B_ = np.array(pa), np.array(pb)                # asphalt surface with the centre line (street material 4)
+        S3 = np.array([sd[0], 0, sd[1]]) * (hw - .2)
+        P_ = [A_ - S3 + [0, .47, 0], A_ + S3 + [0, .47, 0], B_ + S3 + [0, .47, 0], A_ - S3 + [0, .47, 0], B_ + S3 + [0, .47, 0], B_ - S3 + [0, .47, 0]]
+        M.tri(P_, [0, 1, 0], np.array([[s, -(hw - .2)], [s, hw - .2], [sb, hw - .2], [s, -(hw - .2)], [sb, hw - .2], [sb, -(hw - .2)]]), 4, [0, hw - .2, 1])
         for side in (-1, 1):
             off = np.array([sd[0], 0, sd[1]]) * side
             q0, q1 = pa + off * (hw + .55) + [0, .12, 0], pb + off * (hw + .55) + [0, .12, 0]
@@ -309,6 +309,37 @@ def bascule(M, ctx, bs):
         M.cyl(c - e, c + e, 1.0, K["steel"], 16)
     cab = (legs[-1][0] + legs[-1][1]) / 2 + [0, H * .55, 0] - np.array([sd[0], 0, sd[1]]) * 1.2   # operator's cabin
     M.beam(cab - [0, 1.2, 0], cab + [0, 1.2, 0], 1.3, 1.5, K["cabin"], up=(ax[0], 0, ax[1]))
+    for side in (-1, 1):                         # counterweights hanging in the tower, with their cables
+        o = np.array([sd[0], 0, sd[1]]) * (hw + .2) * side
+        cw = (legs[side][0] + legs[side][1]) / 2 + [0, H * .62, 0] - o * .25
+        M.beam(cw - [0, 1.3, 0], cw + [0, 1.3, 0], .9, .55, K["concrete"] * .9, up=(ax[0], 0, ax[1]))
+        top_c = (legs[side][2] + legs[side][3]) / 2 + [0, .9, 0] - o * .25
+        for e in (-.5, .5):
+            ee = np.array([ax[0], 0, ax[1]]) * e
+            M.beam(cw + ee + [0, 1.3, 0], top_c + ee, .025, .025, np.array([.12, .12, .12]), ends=False)
+        lift = P3(a + ax * ((bs["spans"][1]["from"] + bs["spans"][1]["to"]) / 2), dy(L / 2) + .9)
+        M.beam(np.array(lift) + o, top_c + o * .3, .025, .025, np.array([.12, .12, .12]), ends=False)
+    for s in np.arange(8.0, s_end - 4, 21.0):    # lamp posts on the footways
+        if any(sp_["type"] == "lift" and sp_["from"] - 2 < s < sp_["to"] + 2 for sp_ in bs["spans"]):
+            continue
+        for side in (-1, 1):
+            q = a + ax * s + sd * side * (w2 - .25)
+            y = dy(s) + .25
+            M.column(q[0], q[1], y, y + 5.2, .07, np.array([.16, .20, .17]), 8)
+            M.beam(P3(q, y + 5.2), P3(q - sd * side * .7, y + 5.2), .03, .03, np.array([.16, .20, .17]))
+            M.mat, keep = 10, M.mat
+            lq = q - sd * side * .7
+            M.beam(P3(lq, y + 4.85), P3(lq, y + 5.15), .14, .14, np.array([.95, .85, .6]))
+            M.mat = keep
+    for s_, sg in ((0.0, -1), (s_end, 1)):       # masonry abutments at both ends
+        p2 = a + ax * s_
+        gy = ctx.g(p2)
+        yt = dy(min(max(s_, 0), L)) - .1
+        if yt - gy > .5:
+            M.mat, keep = 2.7, M.mat
+            M.beam(P3(p2 + ax * sg * 1.5, min(gy, yt - 1) - .5), P3(p2 + ax * sg * 1.5, yt), w2 + .6, 1.6,
+                   K["concrete"] * .95, up=(ax[0], 0, ax[1]))
+            M.mat = keep
     pts = [a + ax * s for s in (0, s_end)]
     return LineStringPts(pts)
 

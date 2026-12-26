@@ -139,17 +139,17 @@
     "float bx(vec2 p,vec2 a,vec2 b,vec2 f){vec2 s=smoothstep(a-f,a+f,p)*(1.-smoothstep(b-f,b+f,p));return s.x*s.y;}" +
     "float lev(vec3 p){vec2 t=vec2(p.x/uSpan.x+.5,p.z/uSpan.y+.5);vec4 a=texture2D(uVel,t),b=texture2D(uVel2,t);" +
     " float dp=mix(a.b*step(.5,a.a),b.b*step(.5,b.a),uFrac)*uHmax;if(dp<.02)return -1e4;vec4 h=texture2D(uHm,t);return uZmin+(h.r+h.g/256.)*uZr+dp;}" +
-    "void main(){if(w.y<uClip)discard;vec3 n=normalize(N),v=normalize(uEye-w);vec3 c,em=vec3(0.);float glass=0.,ao=1.,wet=.06,wrap=0.;float dE=distance(w,uEye);vec4 sg=texture2D(uSign,clamp(q,0.,1.));" +
+    "void main(){if(w.y<uClip)discard;vec3 n=normalize(N),v=normalize(uEye-w);vec3 c,em=vec3(0.);float glass=0.,ao=1.,wet=.06,wrap=0.;float dE=distance(w,uEye);vec4 sg=texture2D(uSign,clamp(q,0.,1.));vec3 dpx=dFdx(w),dpy=dFdy(w);vec2 dux=dFdx(q),duy=dFdy(q);" +
     " if(mt<.5){" +   // plastered wall (Alcacer photos: mostly bright white; trims painted; iron balconies), weathered
     "  float nb=floor(tf.x+.01),fl=fract(tf.x+.01)>.25?1.:0.,hs=tf.y,H=floor(tf.z/1000.+.0001)/10.,L=mod(tf.z,1000.),x=q.x*L,y=q.y;vec2 fw=vec2(fwidth(x),fwidth(y))*.6+.004;" +
     "  float age=fract(hs*7.13),wear=.22+.78*age*age;" +   // 0 freshly painted .. 1 old and worn, per house
     "  c=hs<.62?vec3(.80,.79,.76):hs<.70?vec3(.80,.72,.52):hs<.76?vec3(.80,.62,.30):hs<.81?vec3(.78,.60,.57):hs<.84?vec3(.66,.62,.72):hs<.88?vec3(.66,.74,.63):hs<.94?vec3(.70,.70,.69):vec3(.60,.68,.76);if(fl>.5)c=vec3(.74,.74,.73);" +
     "  c*=mix(vec3(1.),vec3(1.02,.99,.93),age*.6);" +    // old lime wash yellows
     "  float a=fbm(vec2(x*.7+hs*90.,y*.45)),st=fbm(vec2(x*2.6+hs*40.,y*.16));c*=.84+.22*a;c*=.92+.16*fb3(vec2(x*.21+hs*31.,y*.28));" +
-    "  c*=1.-.30*smoothstep(.48,.78,st)*smoothstep(0.,H,y)*(.4+.6*uStorm);c*=1.-.22*exp(-max(y,0.)*1.3);" +
+    "  c*=1.-(nb>.5?.26:.12)*smoothstep(.48,.78,st)*smoothstep(0.,H,y)*(.4+.6*uStorm);c*=1.-.22*exp(-max(y,0.)*1.3);" +
     // rain and soot streaks running down from the eaves, greener on north fronts
     "  float sk=vn(vec2(x*3.1+hs*21.,y*.09))*vn(vec2(x*7.7,y*.22+hs*3.)),nf=smoothstep(-.15,-.75,n.z);" +
-    "  float rs=smoothstep(.12,.55,sk)*smoothstep(H*.15,H,y+.8*vn(vec2(x*1.3,hs)))*wear;c*=1.-.34*rs;c=mix(c,c*vec3(.80,.87,.78),nf*wear*(.35+.4*rs));" +
+    "  float rs=smoothstep(.12,.55,sk)*smoothstep(H*.15,H,y+.8*vn(vec2(x*1.3,hs)))*wear*(nb>.5?1.:.45);c*=1.-.30*rs;c=mix(c,c*vec3(.80,.87,.78),nf*wear*(.35+.4*rs));" +
     // rising damp: an irregular dark band at the foot of the wall with a pale salt line on top; street splash
     "  float dh=.30+.95*wear*fb3(vec2(x*.45+hs*9.,1.7)),dmp=1.-smoothstep(dh-.20,dh+.06,y);" +
     "  c=mix(c,c*vec3(.64,.66,.58),dmp*(.35+.45*wear));c=mix(c,vec3(.82,.81,.77),.22*wear*(smoothstep(dh-.06,dh,y)-smoothstep(dh,dh+.07,y)));" +
@@ -210,13 +210,21 @@
     "  if(sf<.5){c=vec3(.15,.15,.16)*(.82+.30*fbm(w.xz*1.1))*(.9+.2*vn(w.xz*11.));c*=1.+.18*smoothstep(.62,.82,fbm(w.xz*.12+4.));wet=.22+.55*sw;" +   // asphalt, patched and stained
     "   c*=1.-.25*smoothstep(.62,.70,fb3(w.xz*.35+1.));c=mix(c,vec3(.22,.22,.22),smoothstep(.70,.72,fb3(w.xz*.18+6.))*.6);" +
     "   if(tc.z>.5){float k=(1.-smoothstep(.03,.03+fa*.7,abs(ac)-.06))*step(.45,fract(al/7.));float e=1.-smoothstep(.03,.03+fa*.7,abs(abs(ac)-(hw-.4))-.06);c=mix(c,vec3(.78,.78,.74)*(.75+.3*vn(w.xz*3.)),clamp(k+e,0.,1.)*.85*(1.-.5*smoothstep(.5,.8,fb3(w.xz*.6))));}" +
+    // wear: polished tyre tracks, oil drips down the middle of the lanes, cracks, manhole covers and kerb drains
+    "   float lc=abs(abs(ac)-hw*.5),tk=(1.-smoothstep(.25,.45,abs(lc-.78)))*step(1.6,hw);c*=1.-.16*tk;wet+=.12*tk;" +
+    "   c*=1.-.35*smoothstep(.70,.80,vn(vec2(al*1.1,ac*3.)+7.))*(1.-smoothstep(.2,.6,lc))*step(1.6,hw);" +
+    "   float ck=abs(vn(w.xz*.9+fb3(w.xz*.4)*1.8)-.5);c*=1.-.55*(1.-smoothstep(.004,.004+fa*.6,ck))*smoothstep(.45,.65,fb3(w.xz*.21+3.));" +
+    "   float mh=length(vec2(mod(al+11.,37.)-18.5,ac-hw*.25));if(mh<.36){float rg=smoothstep(.30,.31,mh);c=mix(vec3(.13,.12,.11)*(.8+.35*step(.5,fract(mh*16.))),vec3(.05),rg);wet=.5;}" +
+    "   vec2 dg=vec2(mod(al+5.,23.)-11.5,abs(ac)-(hw-.32));if(abs(dg.x)<.28&&abs(dg.y)<.16){c=vec3(.06)+vec3(.10)*step(.5,fract(dg.x*14.));wet=.4;}" +
     "  }else if(sf<1.5||(sf>3.5&&sf<4.5)){vec2 sz=sf<1.5?vec2(.11,.11):vec2(.20,.10);vec2 g=vec2(al,ac)/sz;g.x+=.5*step(.5,fract(g.y*.5));vec2 id=floor(g),f=fract(g);" +   // granite setts / paving blocks
     "   float j=min(min(f.x,1.-f.x),min(f.y,1.-f.y));float kf=1.-smoothstep(.15,.6,fa/sz.y);" +
     "   c=(sf<1.5?vec3(.47,.44,.40):vec3(.56,.55,.53))*(.74+.40*h1(id+7.));c*=mix(1.,.40+.60*smoothstep(.03,.14,j),kf);c*=.85+.25*fbm(w.xz*.5);wet=.30+.55*sw;" +
     "   c=mix(c,vec3(.10,.12,.06),(1.-smoothstep(.02,.09,j))*kf*.35*smoothstep(.4,.7,fbm(w.xz*.8)));" +   // weeds and dirt in the joints
+    "   c*=1.-.14*(1.-smoothstep(0.,max(hw*.5,.8),abs(ac)));wet+=.10*(1.-smoothstep(0.,hw*.5+.5,abs(ac)));c*=1.-.65*step(.988,h1(id+11.))*kf;" +   // polished walking line, a missing stone
     "  }else if(sf<2.5){vec2 jt=vec2(vn(w.xz*4.3),vn(w.zx*4.7))*1.3+vec2(vn(w.xz*13.),vn(w.zx*11.))*.35;vec2 g=w.xz/.065+jt;vec2 id=floor(g),f=fract(g);float j=min(min(f.x,1.-f.x),min(f.y,1.-f.y));float kf=1.-smoothstep(.10,.4,fa/.075);" +   // white limestone calcada
     "   c=vec3(.72,.70,.65)*(.82+.26*h1(id));c*=mix(1.,.55+.45*smoothstep(.05,.18,j),kf);c*=.82+.25*fbm(w.xz*.4);c*=1.-.18*smoothstep(.55,.8,fb3(w.xz*.3+2.));" +
     "   float bd=step(hw-.32,abs(ac))*step(abs(ac),hw-.12)*step(.9,hw);c=mix(c,vec3(.12,.12,.12),bd*.85*kf);wet=.25+.5*sw;" +   // dark basalt border
+    "   c*=1.-.16*(1.-smoothstep(0.,hw*.6+.4,abs(ac)));c*=1.-.6*step(.990,h1(id+5.))*kf;c=mix(c,vec3(.10,.10,.09),step(.9965,h1(floor(w.xz*9.)))*.7);" +   // grimy walking line, gaps, chewing-gum spots
     "  }else if(sf<3.5){c=vec3(.45,.38,.28)*(.72+.42*fbm(w.xz*.7));c*=.9+.15*vn(w.xz*6.);wet=.04+.35*sw;c*=1.-.25*smoothstep(.55,.7,fb3(w.xz*.4))*sw;" +   // earth / gravel, puddled when wet
     "  }else if(sf<5.5){float pl=fract(al/.18);c=vec3(.38,.28,.18)*(.8+.3*h1(vec2(floor(al/.18),0.)))*(1.-.5*(1.-smoothstep(0.,.08,min(pl,1.-pl))));wet=.15;" +   // timber
     "  }else{c=vec3(.70,.69,.66)*(.85+.2*fbm(w.xz*2.));wet=.2;}" +   // kerb stone
@@ -234,15 +242,22 @@
     "  float nm=max(1.,floor((W-.4)/1.3)),cw=(W-.4)/nm,mx=(.5-abs(fract((x-.2)/cw)-.5))*cw,mul=1.-smoothstep(.03,.03+fw.x,mx);" +
     "  float op=max(wn*(1.-mul),dr);" +
     // what is seen inside, by the kind of business
-    "  vec3 inr=vec3(.05,.045,.04);float shelf=step(.82,fract(y*2.6));vec2 ce=floor(vec2(x*5.,y*2.6));vec3 gd=mix(vec3(.6,.2,.15),vec3(.2,.4,.6),h1(ce))*(.4+.6*h1(ce+3.));" +
-    "  if(kd<.5||(kd>5.5&&kd<6.5)){inr=mix(inr,gd,.6*step(.2,fract(y*2.6)))+shelf*vec3(.35);}" +   // goods on shelves
-    "  else if(kd<2.5){inr=y<1.05?vec3(.16,.10,.06):vec3(.07,.05,.04);inr+=step(1.45,y)*step(y,1.85)*mix(vec3(.25,.12,.05),vec3(.10,.30,.12),h1(floor(vec2(x*11.,0.))))*.8;}" +   // counter and bottles
+    // a real room behind the glass: the view ray meets the floor, the ceiling, the side shelves or the back wall
+    "  vec3 Tt=normalize(dpx*duy.y-dpy*dux.y+1e-6),Nn=normalize(N),vd=normalize(w-uEye);vec3 rd=vec3(dot(vd,Tt),vd.y,-dot(vd,Nn));rd.z=max(rd.z,.05);" +
+    "  float Dp=3.0+1.6*hs,yc=ty+.55,tz=Dp/rd.z,tyv=rd.y>0.?(yc-y)/rd.y:-y/min(rd.y,-1e-4),txv=rd.x>0.?(W+.25-x)/rd.x:(x+.25)/max(-rd.x,1e-4);" +
+    "  float tt=min(tz,min(tyv,txv));vec3 hp=vec3(x,y,0.)+rd*tt;float face=tt==tz?0.:tt==tyv?(rd.y>0.?1.:2.):3.;" +
+    "  float hx=face<.5?hp.x:hp.z,hy=hp.y;" +
+    "  vec3 inr=vec3(.05,.045,.04);float shelf=step(.82,fract(hy*2.6));vec2 ce=floor(vec2(hx*5.,hy*2.6));vec3 gd=mix(vec3(.6,.2,.15),vec3(.2,.4,.6),h1(ce+hs*37.))*(.4+.6*h1(ce+3.));" +
+    "  if(kd<.5||(kd>5.5&&kd<6.5)){inr=mix(inr,gd,.6*step(.2,fract(hy*2.6)))+shelf*vec3(.35);}" +   // goods on shelves
+    "  else if(kd<2.5){inr=hy<1.05?vec3(.16,.10,.06):vec3(.07,.05,.04);inr+=step(1.45,hy)*step(hy,1.85)*mix(vec3(.25,.12,.05),vec3(.10,.30,.12),h1(floor(vec2(hx*11.,0.))))*.8;}" +   // counter and bottles
     "  else if(kd<3.5){inr=vec3(.55,.58,.56)*(.6+.4*shelf)+gd*.25*(1.-shelf);}" +   // pharmacy: white shelves
-    "  else if(kd<4.5){inr=vec3(.32,.33,.34)+vec3(.25,.05,.05)*bx(vec2(fract(x*.5),y),vec2(.3,1.1),vec2(.7,1.9),fw)*.8;}" +   // bank: bright, posters
-    "  else if(kd<5.5){inr=vec3(.10,.09,.09)+mix(vec3(.6,.15,.2),vec3(.15,.3,.6),h1(floor(vec2(x*2.5,0.))))*bx(vec2(fract(x*2.5),y),vec2(.25,.8),vec2(.75,1.9),fw)*.7;}" +   // clothes on mannequins
-    "  else if(kd<7.5){inr=vec3(.30)*step(1.2,y)*step(y,1.9)+vec3(.05);}" +   // hairdresser: mirrors
+    "  else if(kd<4.5){inr=vec3(.32,.33,.34)+vec3(.25,.05,.05)*bx(vec2(fract(hx*.5),hy),vec2(.3,1.1),vec2(.7,1.9),fw)*.8;}" +   // bank: bright, posters
+    "  else if(kd<5.5){inr=vec3(.10,.09,.09)+mix(vec3(.6,.15,.2),vec3(.15,.3,.6),h1(floor(vec2(hx*2.5,0.))))*bx(vec2(fract(hx*2.5),hy),vec2(.25,.8),vec2(.75,1.9),fw)*.7;}" +   // clothes on mannequins
+    "  else if(kd<7.5){inr=vec3(.30)*step(1.2,hy)*step(hy,1.9)+vec3(.05);}" +   // hairdresser: mirrors
     "  else{inr=vec3(.14,.10,.07);}" +
-    "  inr*=.8+.5*smoothstep(ty-.8,ty-.1,y);vec3 gc=inr;" +
+    "  if(face>1.5&&face<2.5){vec2 tl=floor(vec2(hp.x,hp.z)/.4);inr=vec3(.30,.28,.25)*(.75+.3*mod(tl.x+tl.y,2.));}" +   // tiled floor
+    "  if(face>.5&&face<1.5){inr=vec3(.22)+vec3(1.,.96,.88)*.9*step(.6,fract(hp.z*.7))*step(abs(fract(hp.x*.5)-.5),.18);}" +   // ceiling lights
+    "  inr*=(.95-.35*hp.z/Dp)*(.85+.4*smoothstep(yc-1.2,yc,hy));vec3 gc=inr;" +
     "  if(dr>0.)gc=mix(inr*.7,fr,1.-bx(vec2(x,y),vec2(dx-dw*.5+.16,.12),vec2(dx+dw*.5-.16,ty-.16),fw));" +   // door frame
     "  c=mix(c,gc*.55,op);glass=op*.72;em=inr*op*(.22+1.8*(1.-uDay));wet=.12;ao=1.;c=mix(c,fr*.8,mul*wn);" +
     " }else if(mt<6.5){float st=step(9.,q.y),v=q.y-st*10.,x=q.x;c=tc;" +   // awning: canvas, striped or plain, scalloped edge
@@ -250,8 +265,8 @@
     "  if(v>1.){if(v>1.24-.07*(1.-abs(sin(x*PI/.3))))discard;}" +
     "  c*=.82+.22*fb3(vec2(x*1.4,v*2.5));c=mix(c,c*vec3(.92,.90,.82)+.03,.3);c*=1.-.25*smoothstep(.55,1.2,v)*vn(vec2(x*3.,1.));wet=.10;ao=.95;" +
     " }else if(mt<7.5){c=lin(sg.rgb)*1.15*(.92+.12*fb3(w.xz*2.+w.y*3.));wet=.18;em=c*(1.-uDay)*clamp(tc.x-.3,0.,3.)*.5;" +   // sign (signs.png)
-    " }else if(mt<8.5){c=tc;glass=.30;wet=.25;ao=.9;" +   // glossy car paint
-    " }else if(mt<9.5){c=tc;glass=.85;ao=.8;" +   // car windows
+    " }else if(mt<8.5){c=tc;glass=.16;wet=.30;ao=.9;" +   // glossy car paint
+    " }else if(mt<9.5){c=tc;glass=.42;ao=.8;" +   // car windows
     " }else{c=tc*.35;em=vec3(1.,.80,.50)*(.10+2.2*(1.-uDay));ao=1.;}" +   // lantern glass
     " float sh=shad(w,n)*cshad(w);" +
     " c*=lit(n,sh,ao,wrap);vec3 r=reflect(-v,n);float f=.03+.97*pow(1.-max(dot(n,v),0.),5.);vec3 sr=sky(vec3(r.x,abs(r.y),r.z));" +
@@ -342,7 +357,7 @@
     "  r=texture2D(uR,clamp(su+vec2(of.x*.25,-abs(of.y)*.20-of.y*.15),.001,.999)).rgb;r=pow(r,vec3(2.2))*.92;}" +
     " else{vec3 rd=reflect(-v,n);r=sky(vec3(rd.x,abs(rd.y),rd.z))*.8;}" +
     " float md=fbm(p*.035-fl*uT*.03)*.6+fbm(p*.22-fl*uT*.12)*.4;vec3 b=mix(vec3(.105,.079,.050),vec3(.165,.128,.083),smoothstep(.3,.7,md));" +
-    " vec3 bc=mix(vec3(.036,.064,.068),vec3(.052,.082,.080),smoothstep(.3,.7,md));b=mix(bc,b,uTurb);b*=lit(vec3(0,1,0),cshad(w),1.,0.)*.86;" +   // estuary green-grey (webcam) .. flood brown (high river flow)
+    " vec3 bc=mix(vec3(.050,.058,.044),vec3(.068,.074,.052),smoothstep(.3,.7,md));b=mix(bc,b,uTurb);b*=lit(vec3(0,1,0),cshad(w),1.,0.)*.86;" +   // estuary green-grey (webcam) .. flood brown (high river flow)
     " float tr=exp(-dp*mix(9.,24.,uTurb));float ed=smoothstep(0.,.035,dp);vec3 c=mix(b,r,f);" +
     " float sc=smoothstep(.62,.80,fbm(p*.9-fl*uT*.3+fbm(p*.3)*3.))*.10*fd*(.5+sp);c=mix(c,mix(vec3(.30,.33,.33),vec3(.42,.39,.33),uTurb),clamp(sc*(.4+.6*uTurb),0.,.3));" +
     // a thin line of scum and foam along the shore, broken up and drifting
@@ -362,6 +377,34 @@
     " float wd=max(.0011/D*1.9,.00092);gl_Position=vec4((X.xy/X.w+nn*sd*wd)*X.w,X.z,X.w);vs=sd;" +
     " va=smoothstep(.6,2.4,D)*(1.-smoothstep(uBox.x*.30,uBox.x*.5,D))*min(1.,(.0011/D*1.9)/.00062*1.1+.25);va*=(e<.5?1.:.35);}";
   var RAIN_FS = FHEAD + "varying float va,vs;uniform float uA,uDay;void main(){gl_FragColor=vec4(vec3(.80,.84,.87)*mix(.15,1.,uDay),va*uA*(1.-vs*vs*.7));}";
+
+  // film camera look (computers): the frame is drawn off screen, then bloom on the highlights, edge smoothing,
+  // a film grade, vignette, a hint of lens colour fringing and fine moving grain
+  var PP_VS = "attribute vec2 a_pos;varying vec2 uv;void main(){uv=a_pos*.5+.5;gl_Position=vec4(a_pos,0.,1.);}";
+  var PP_BRIGHT = FHEAD + "varying vec2 uv;uniform sampler2D uS;uniform vec2 uPx;" +
+    "void main(){vec3 c=vec3(0.);for(int i=0;i<4;i++){vec2 o=vec2(i==1||i==3?1.:-1.,i>1?1.:-1.)*uPx;vec3 s=texture2D(uS,uv+o).rgb;" +
+    " float l=dot(s,vec3(.3,.59,.11));c+=s*smoothstep(.62,.95,l);}gl_FragColor=vec4(c*.25,1.);}";
+  var PP_BLUR = FHEAD + "varying vec2 uv;uniform sampler2D uS;uniform vec2 uD;" +
+    "void main(){vec3 c=texture2D(uS,uv).rgb*.227;c+=(texture2D(uS,uv+uD*1.385).rgb+texture2D(uS,uv-uD*1.385).rgb)*.316;" +
+    " c+=(texture2D(uS,uv+uD*3.231).rgb+texture2D(uS,uv-uD*3.231).rgb)*.070;gl_FragColor=vec4(c,1.);}";
+  var PP_COMP = FHEAD + "varying vec2 uv;uniform sampler2D uS,uB;uniform vec2 uPx;uniform float uT,uDay,uSunK,uStorm;" +
+    "float lum(vec3 c){return dot(c,vec3(.3,.59,.11));}" +
+    "float hh(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}" +
+    "void main(){vec2 d=uv-.5;float r2=dot(d,d);" +
+    // edge smoothing (FXAA-like: blend along the local edge)
+    " vec3 cM=texture2D(uS,uv).rgb;float lM=lum(cM),lN=lum(texture2D(uS,uv+vec2(0.,uPx.y)).rgb),lS=lum(texture2D(uS,uv-vec2(0.,uPx.y)).rgb)," +
+    "  lE=lum(texture2D(uS,uv+vec2(uPx.x,0.)).rgb),lW=lum(texture2D(uS,uv-vec2(uPx.x,0.)).rgb);" +
+    " float mn=min(lM,min(min(lN,lS),min(lE,lW))),mx=max(lM,max(max(lN,lS),max(lE,lW)));vec3 c=cM;" +
+    " if(mx-mn>max(.04,mx*.12)){vec2 dir=normalize(vec2(lS-lN,lE-lW)+1e-5)*uPx;c=(texture2D(uS,uv+dir*.5).rgb+texture2D(uS,uv-dir*.5).rgb+cM*2.)*.25;}" +
+    // a little colour fringing towards the corners
+    " vec2 ca=d*r2*.010;c.r=mix(c.r,texture2D(uS,uv+ca).r,.6);c.b=mix(c.b,texture2D(uS,uv-ca).b,.6);" +
+    " c+=texture2D(uB,uv).rgb*mix(.28,.45,1.-uDay);" +   // bloom
+    // film grade: gentle S-curve, cool shadows and warm highlights in sun, a touch richer colour
+    " c=mix(c,c*c*(3.-2.*c),.22);float l=lum(c);c=mix(c,c*vec3(.94,1.,1.07),(1.-smoothstep(.0,.45,l))*.35);" +
+    " c=mix(c,c*vec3(1.05,1.,.92),smoothstep(.45,1.,l)*.45*uSunK);c=mix(vec3(l),c,1.06-.12*uStorm);" +
+    " c*=1.-.30*pow(r2*2.,1.15);" +   // vignette
+    " c+=(hh(uv*vec2(1733.,977.)+fract(uT*7.)*91.)-.5)*.030*(1.-l*.6);" +   // grain
+    " gl_FragColor=vec4(clamp(c,0.,1.),1.);}";
 
   // ------------------------------------------------------------------ helpers
   function compile(gl, vs, fs) {
@@ -475,14 +518,18 @@
     var ver = "?v=" + encodeURIComponent(meta.built || "");   // a rebuilt scene is fetched again
     var both = await Promise.all([fetchGz(this.base + "buildings.bin.gz" + ver), fetchGz(this.base + "trees.bin.gz" + ver)]);
     this.meta = meta;
-    if (meta.signs) {                                // shop signs with their real names (realistic_shops.py)
-      try {
-        var im = new Image(); im.src = this.base + "signs.png" + ver; await im.decode();
-        this.signTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.signTex);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im); gl.generateMipmap(gl.TEXTURE_2D);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-        [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T].forEach(function (k) { gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE); });
-      } catch (e) { this.signTex = null; }
+    if (meta.signs) {                                // shop signs with their real names (realistic_shops.py); loaded on
+      var im = new Image(), self0 = this;            // the side: an image that never finishes must not hold up the view
+      im.onload = function () {
+        try {
+          var t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im); gl.generateMipmap(gl.TEXTURE_2D);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+          [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T].forEach(function (k) { gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE); });
+          self0.signTex = t;
+        } catch (e) { self0.signTex = null; }
+      };
+      im.src = this.base + "signs.png" + ver;
     }
     var B = both[0], T = both[1];
     this.nB = B.length / 12; this.tiles = meta.tiles || [[0, 0, 0, this.nB]]; this.dtiles = meta.detail_tiles || [];
@@ -504,6 +551,7 @@
       tree: compile(gl, TREE_VS, CITY_FS), water: compile(gl, WATER_VS, WATER_FS), rain: compile(gl, RAIN_VS, RAIN_FS),
       lvInit: compile(gl, LV_VS, LV_INIT), lvDil: compile(gl, LV_VS, LV_DIL),
     };
+    if (!MOBILE) { this.P.ppB = compile(gl, PP_VS, PP_BRIGHT); this.P.ppBl = compile(gl, PP_VS, PP_BLUR); this.P.ppC = compile(gl, PP_VS, PP_COMP); }
     if (!MOBILE) { this.P.shBld = compile(gl, BLD_VS, SH_FS); this.P.shTree = compile(gl, TREE_VS, SH_FS); }
     this.lvCache = [];                               // [{src: flood frame texture, tex: its level field}]
     this.lvFB = gl.createFramebuffer();
@@ -874,7 +922,8 @@
       this._scene(S, Object.assign({}, U, { mvp: mvpR, iv: ivR, eyeW: eW2, eyeM: [eyeM[0], 2 * lvl - eyeM[1], eyeM[2]], clip: lvl - .05, mirror: true }));
       hasR = true;
     }
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, S.cw, S.ch);
+    var film = this.P.ppC && this.quality >= 1 && this._filmTargets(S.cw, S.ch);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, film ? this.pp.fb : null); gl.viewport(0, 0, S.cw, S.ch);
     gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.disable(gl.BLEND);
     this._scene(S, U);
@@ -917,8 +966,47 @@
       });
       off(gl, a, ext); gl.depthMask(true); gl.disable(gl.BLEND);
     }
+    if (film) this._film(S, U);
     this._watch(now);
     return true;
+  };
+
+  Realistic.prototype._filmTargets = function (w, h) {
+    var gl = this.v.gl, pp = this.pp;
+    if (pp && pp.w === w && pp.h === h) return true;
+    if (pp) { [pp.tex, pp.b1, pp.b2].forEach(function (t) { gl.deleteTexture(t); }); gl.deleteRenderbuffer(pp.rb); [pp.fb, pp.f1, pp.f2].forEach(function (f) { gl.deleteFramebuffer(f); }); }
+    var bw = Math.max(16, w >> 2), bh = Math.max(16, h >> 2);
+    pp = this.pp = { w: w, h: h, bw: bw, bh: bh, tex: newTex(gl, w, h, gl.LINEAR), b1: newTex(gl, bw, bh, gl.LINEAR), b2: newTex(gl, bw, bh, gl.LINEAR) };
+    pp.rb = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, pp.rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, w, h);
+    pp.fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, pp.fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, pp.tex, 0);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, pp.rb);
+    var ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    pp.f1 = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, pp.f1); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, pp.b1, 0);
+    pp.f2 = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, pp.f2); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, pp.b2, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    if (!ok) { this.P.ppC = null; return false; }
+    return true;
+  };
+  Realistic.prototype._film = function (S, U) {
+    var gl = this.v.gl, pp = this.pp, ext = this.inst, self = this;
+    gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
+    function pass(p, fb, w, h, tex, set) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.viewport(0, 0, w, h); gl.useProgram(p);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(p.u("uS"), 0);
+      set(p);
+      gl.bindBuffer(gl.ARRAY_BUFFER, self.quadBuf); var l = [attr(gl, p, "a_pos", 2, 0, 0, false, ext)];
+      gl.drawArrays(gl.TRIANGLES, 0, 6); off(gl, l, ext);
+    }
+    pass(this.P.ppB, pp.f1, pp.bw, pp.bh, pp.tex, function (p) { gl.uniform2f(p.u("uPx"), 1 / pp.w, 1 / pp.h); });
+    pass(this.P.ppBl, pp.f2, pp.bw, pp.bh, pp.b1, function (p) { gl.uniform2f(p.u("uD"), 1 / pp.bw, 0); });
+    pass(this.P.ppBl, pp.f1, pp.bw, pp.bh, pp.b2, function (p) { gl.uniform2f(p.u("uD"), 0, 1 / pp.bh); });
+    pass(this.P.ppC, null, S.cw, S.ch, pp.tex, function (p) {
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, pp.b1); gl.uniform1i(p.u("uB"), 1);
+      gl.uniform2f(p.u("uPx"), 1 / pp.w, 1 / pp.h); gl.uniform1f(p.u("uT"), U.T);
+      gl.uniform1f(p.u("uDay"), U.day); gl.uniform1f(p.u("uSunK"), U.sunK); gl.uniform1f(p.u("uStorm"), U.storm);
+    });
+    gl.enable(gl.DEPTH_TEST);
   };
 
   // too slow: drop the mirror, then switch off. Median frame time over ~3 s windows; loading stalls

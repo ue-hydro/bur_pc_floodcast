@@ -132,6 +132,8 @@ def style(name, kind, seed):
         return b[0], b[1], "sans"
     if kind == "pharmacy":
         return (0, 130, 64), (255, 255, 255), "sans"
+    if kind == "marketplace":                    # green MERCADO lettering (photographs)
+        return (240, 238, 230), (20, 110, 50), "sans"
     if kind == "post_office":
         return (210, 20, 20), (255, 255, 255), "sans"
     if KIND.get(kind) in (CAFE, REST):
@@ -251,7 +253,7 @@ def shopfront(tri, M, atlas, W, t, kind, nm, seed, terrace_ok):
     # awning
     pa_ = 0 if kind == "supermarket" else {CAFE: .80, REST: .75, FOOD: .6, CLOTH: .3, SHOP: .25}.get(kd, .1)
     if _h(nm + "aw") < pa_:
-        pal = [(.12, .30, .18), (.46, .09, .08), (.10, .14, .32), (.84, .80, .68), (.70, .34, .10), (.14, .14, .14)]
+        pal = [(.12, .30, .18), (.46, .09, .08), (.52, .08, .07), (.10, .14, .32), (.84, .80, .68), (.70, .34, .10), (.14, .14, .14)]
         col = pal[int(_h(nm + "c") * len(pal)) % len(pal)]
         stripes = 10.0 if _h(nm + "s") < .4 else 0.0
         out = 1.35 if kd in (CAFE, REST) else 1.0
@@ -273,7 +275,7 @@ def shopfront(tri, M, atlas, W, t, kind, nm, seed, terrace_ok):
         k = max(1, min(3, int(w / 1.7)))
         chair = [(.62, .62, .64), (.90, .90, .88), (.30, .20, .12)][int(_h(nm + "ch") * 3) % 3]
         parasol = _h(nm + "p") < .5
-        pcol = [(.92, .90, .84), (.62, .10, .10), (.14, .30, .20)][int(_h(nm + "pc") * 3) % 3]
+        pcol = [(.62, .10, .10), (.62, .10, .10), (.92, .90, .84), (.14, .30, .20)][int(_h(nm + "pc") * 4) % 4]   # red is the most common (photos)
         for j in range(k):
             c2 = pa + u * (w * (j + .5) / k) + n * 1.9
             gy = float(W_ground(c2, n * 0))
@@ -311,18 +313,62 @@ CAR_COLS = [(.55, .56, .58)] * 6 + [(.86, .86, .85)] * 5 + [(.05, .05, .06)] * 4
            [(.55, .06, .06)] * 2 + [(.30, .32, .30), (.45, .40, .30)]
 
 
-def car(M, c2, u, v, gy, col):
-    """a parked car, length along v"""
+# side profiles (metres from the front bumper): (x, hood/belt line, roof line); greenhouse where roof > belt
+CAR_TYPES = {
+    "hatch": (4.0, 1.72, [(0, .62, .62), (.15, .82, .82), (.95, .98, .98), (1.75, 1.02, 1.46), (3.35, 1.04, 1.46),
+                          (3.85, 1.02, 1.18), (4.0, .92, .92)]),
+    "sedan": (4.6, 1.78, [(0, .60, .60), (.18, .80, .80), (1.20, .95, .95), (1.95, .99, 1.42), (3.05, 1.00, 1.42),
+                          (3.70, .99, 1.02), (4.45, .98, .98), (4.6, .85, .85)]),
+    "suv": (4.45, 1.84, [(0, .70, .70), (.18, .95, .95), (1.05, 1.10, 1.10), (1.70, 1.14, 1.66), (3.95, 1.16, 1.66),
+                         (4.35, 1.14, 1.40), (4.45, 1.00, 1.00)]),
+    "van": (4.8, 1.86, [(0, .70, .70), (.2, .95, .95), (.75, 1.08, 1.08), (1.35, 1.12, 1.92), (4.7, 1.12, 1.92), (4.8, 1.0, 1.0)]),
+}
+
+
+def car(M, c2, u, v, gy, col, kind="hatch"):
+    """a parked car, front along +v: a body lofted from its side profile, glass all round the cabin, wheels"""
+    L, W, prof = CAR_TYPES[kind]
+    u3, v3 = np.array([u[0], 0, u[1]], float), np.array([v[0], 0, v[1]], float)
+    base = np.array([c2[0], gy, c2[1]], float) + v3 * (L / 2)
+    y0 = .26
+
+    def ring(x, yb, yr):
+        w2, t2 = W / 2, W / 2 * (.80 if yr > yb + .05 else 1.0)
+        c = base - v3 * x
+        return [c + u3 * -w2 + [0, y0, 0], c + u3 * w2 + [0, y0, 0], c + u3 * w2 + [0, yb, 0], c + u3 * t2 + [0, yr, 0],
+                c + u3 * -t2 + [0, yr, 0], c + u3 * -w2 + [0, yb, 0]]
+    R = [ring(*p) for p in prof]
+    glass = np.array([.03, .035, .04])
+    for k in range(len(R) - 1):
+        A, B = R[k], R[k + 1]
+        cabin = prof[k][2] > prof[k][1] + .05 or prof[k + 1][2] > prof[k + 1][1] + .05
+        for e in range(6):
+            q = [A[e], A[(e + 1) % 6], B[(e + 1) % 6], B[e]]
+            side_glass = cabin and e in (2, 4)                          # windows from belt to roof
+            screen = cabin and e == 3 and abs(prof[k][2] - prof[k + 1][2]) > .15   # sloping windscreen / rear window
+            M.mat = 9 if (side_glass or screen) else 8
+            M.quad(q, glass if M.mat == 9 else col, out=base - v3 * (L / 2) + [0, .8, 0])
     M.mat = 8
-    box(M, c2, u, v, .86, 2.12, gy + .30, gy + .92, col)
-    box(M, c2 - v * .15, u, v, .80, 1.12, gy + 1.38, gy + 1.44, col)
-    M.mat = 9
-    box(M, c2 - v * .15, u, v, .78, 1.10, gy + .92, gy + 1.38, (.03, .035, .04), top=False)
+    for Rr in (R[0], R[-1]):                     # bumpers / ends
+        M.quad([Rr[0], Rr[1], Rr[2], Rr[5]], col, out=base - v3 * (L / 2) + [0, .5, 0])
     M.mat = 2
-    for su in (-1, 1):
-        for sv in (-1.32, 1.36):
-            q = c2 + u * su * .80 + v * sv
-            M.cyl(P3(q - u * .1, gy + .31), P3(q + u * .1, gy + .31), .31, (.04, .04, .045), sides=6, cap=False)
+    fr, rr = base, base - v3 * L
+    for sd in (-1, 1):                           # lights: white at the front, red at the back
+        M.quad([fr + u3 * sd * .55 + [0, .66, 0] + v3 * .01, fr + u3 * sd * .80 + [0, .66, 0] + v3 * .01,
+                fr + u3 * sd * .80 + [0, .78, 0] + v3 * .01, fr + u3 * sd * .55 + [0, .78, 0] + v3 * .01], (.85, .85, .80), out=fr - v3)
+        M.quad([rr + u3 * sd * .55 + [0, .80, 0] - v3 * .01, rr + u3 * sd * .82 + [0, .80, 0] - v3 * .01,
+                rr + u3 * sd * .82 + [0, .92, 0] - v3 * .01, rr + u3 * sd * .55 + [0, .92, 0] - v3 * .01], (.55, .04, .04), out=rr + v3)
+    for sv in (.78, L - .80):                    # wheels: tyre and a light rim
+        for su in (-1, 1):
+            q = base - v3 * sv + u3 * su * (W / 2 - .12)
+            M.cyl(q - u3 * .10 + [0, .31, 0], q + u3 * .10 + [0, .31, 0], .31, (.035, .035, .04), sides=6, cap=False)
+            o = q + u3 * su * .105 + [0, .31, 0]
+            M.quad([o - v3 * .17 - [0, .17, 0], o + v3 * .17 - [0, .17, 0], o + v3 * .17 + [0, .17, 0], o - v3 * .17 + [0, .17, 0]],
+                   (.55, .56, .58), out=q)
+
+
+def car_kind(r):
+    return "hatch" if r < .48 else "sedan" if r < .70 else "suv" if r < .88 else "van"
 
 
 def lantern(M, p2, n, y):
@@ -521,10 +567,29 @@ def build(tri, M, pois, ways, utm2, ground, B, tree, tops, out_dir):
             for j in np.arange(-L, L, 11.0):
                 for row in (0, 1):
                     c = c0 + u * i + v * (j + row * 5.0)
-                    if not inner.contains(Point(*c)) or not free(c, 1.8) or rng.random() > .50:
+                    if not inner.contains(Point(*c)) or not free(c, 1.8) or rng.random() > .30:
                         continue
-                    car(M, c, u, v * (1 if row else -1), float(ground(*c)), CAR_COLS[int(rng.random() * len(CAR_COLS))])
+                    car(M, c, u, v * (1 if row else -1), float(ground(*c)), CAR_COLS[int(rng.random() * len(CAR_COLS))], car_kind(rng.random()))
                     stats["cars"] += 1
+    # cars parked along the kerb of the town's ordinary streets (not pedestrian ones), where the street is wide enough
+    for tg, ln in lines:
+        if tg.get("highway") not in ("residential", "tertiary", "unclassified", "secondary") or tg.get("name") in river:
+            continue
+        for s in np.arange(4.0, ln.length - 4, 5.6):
+            if rng.random() > .22 or stats["cars"] > 800:
+                continue
+            c = np.array(ln.interpolate(s).coords[0])
+            a_, b_ = np.array(ln.interpolate(max(0, s - 1)).coords[0]), np.array(ln.interpolate(min(ln.length, s + 1)).coords[0])
+            uu = (b_ - a_) / (np.hypot(*(b_ - a_)) or 1)
+            nn = np.array([uu[1], -uu[0]])
+            sd = 1 if rng.random() < .5 else -1
+            q = c + nn * sd * 2.4
+            if not free(q, 1.3):
+                continue
+            if not free(c, 2.2):                 # street narrower than ~5 m: no parking
+                continue
+            car(M, q, nn, uu * sd, float(ground(*q)), CAR_COLS[int(rng.random() * len(CAR_COLS))], car_kind(rng.random()))
+            stats["cars"] += 1
     M.mat = 2
     stats["signs"] = len(atlas.cells)
     atlas.save(Path(out_dir) / "signs.png")
