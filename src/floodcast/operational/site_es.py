@@ -230,7 +230,7 @@ ES = {
     "about_data_h": "Datos y créditos",
     "credits": "Proyecto BUR_PC (INTERREG-POCTEP), Universidad de Évora y socios. Datos meteorológicos: ECMWF Open Data (IFS), "
                "licencia CC-BY-4.0, © ECMWF. Modelos: SUMMA, mizuRoute y FLUXOS (con el visor 3D FLUXOS y su capa de calles). "
-               "Mapa base, calles, edificios y equipamientos: © colaboradores de OpenStreetMap (ODbL). Uso del suelo: COS 2025, Direção-Geral do Território. "
+               "Mapa base, calles, edificios y equipamientos: © colaboradores de OpenStreetMap (ODbL). Contornos de edificios que faltaban: Microsoft (ODbL). Uso del suelo: COS 2025, Direção-Geral do Território. "
                "Este sitio no usa cookies ni seguimiento.",
     "kpi_range": "intervalo {lo}–{hi} {u}",
     "kpi_worst": "Escenario superior (peor plausible)",
@@ -354,6 +354,22 @@ ES = {
     "imp_m_bld": "<b>Edificios:</b> se comprueba el agua en los vértices y el centro de cada edificio; cuenta como «con agua» si alguno de esos puntos tiene ≥ 0,10 m, y «con más de 0,5 m» si tiene ≥ 0,50 m. Los edificios no están en el terreno del modelo (el agua puede ocupar su celda), así que indica exposición, no agua dentro.",
     "imp_m_road": "<b>Carreteras:</b> puntos cada 10 m a lo largo del eje de cada carretera; longitud «inundada» con ≥ 0,10 m e «intransitable» con ≥ 0,30 m (límite de la norma australiana ARR 2019 para vehículos ligeros). Una carretera con nombre o número aparece como «cortada» si algún tramo es intransitable. Puentes y túneles se excluyen (el terreno del modelo no los representa).",
     "imp_m_fac": "<b>Equipamientos:</b> los de OSM en esta área — escuelas y guarderías, centros de salud, farmacias, bomberos, policía, ayuntamiento, mercados, gasolineras, lugares de culto, subestaciones eléctricas, depuradora y estaciones de bombeo — con ≥ 0,10 m en algún punto; se indica la peligrosidad ARR máxima (H1–H6).",
+    "bu_h": 'Edificios con agua por uso',
+    "bu_c_use": 'Uso probable',
+    "bu_c_wet": 'Con agua',
+    "bu_c_deep": 'Con más de 0,5 m',
+    "bu_homes": 'Vivienda',
+    "bu_shops_services": 'Comercio y servicios',
+    "bu_public": 'Escuelas, salud, culto y otros equipamientos',
+    "bu_industry": 'Industria y almacenes',
+    "bu_tourism": 'Turismo',
+    "bu_farm": 'Instalaciones agrícolas',
+    "bu_rural": 'Aislados en zona rural (casa o uso agrícola)',
+    "bu_annex": 'Anexos y garajes',
+    "bu_unknown": 'Sin información',
+    "bu_shop": 'En {n} de los edificios de vivienda hay comercio o servicios en el mismo edificio.',
+    "bu_note": 'El uso es una estimación hecha con mapas, no un registro oficial, y no se ha comprobado sobre el terreno.',
+    "imp_m_bldsrc": '<b>Edificios que faltaban y uso:</b> los huecos de OpenStreetMap se rellenaron con contornos detectados en imágenes de satélite (Microsoft Global ML Building Footprints, ODbL). El uso viene de OpenStreetMap cuando existe; si no, del mapa COS 2025. Aún faltan algunos edificios, sobre todo en el casco antiguo.',
     "lu_h": 'Superficie con agua por uso del suelo',
     "lu_c_use": 'Uso del suelo',
     "lu_c_wet": 'Con agua',

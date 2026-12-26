@@ -249,6 +249,38 @@ T: dict[str, tuple[str, str]] = {
                    "<b>Roads:</b> points every 10 m along each road's centre line; length «flooded» with ≥ 0.10 m and «impassable» with ≥ 0.30 m (Australian ARR 2019 limit for small vehicles). A named or numbered road is listed as «cut» if any stretch is impassable. Bridges and tunnels are excluded (the model terrain does not represent them)."),
     "imp_m_fac": ("<b>Equipamentos:</b> os do OSM nesta área — escolas e jardins de infância, centros de saúde, farmácias, bombeiros, polícia, câmara municipal, mercados, postos de combustível, locais de culto, subestações elétricas, ETAR e estações elevatórias — com ≥ 0,10 m em algum ponto; indica-se a perigosidade ARR máxima (H1–H6).",
                   "<b>Facilities:</b> those in OSM for this area — schools and kindergartens, clinics, pharmacies, fire and police stations, town hall, markets, fuel stations, places of worship, electrical substations, wastewater and pumping stations — with ≥ 0.10 m at any point; the maximum ARR hazard (H1–H6) is shown."),
+    "bu_h": ('Edifícios com água por utilização',
+        'Buildings with water by use'),
+    "bu_c_use": ('Utilização provável',
+        'Likely use'),
+    "bu_c_wet": ('Com água',
+        'With water'),
+    "bu_c_deep": ('Com mais de 0,5 m',
+        'Deeper than 0.5 m'),
+    "bu_homes": ('Habitação',
+        'Homes'),
+    "bu_shops_services": ('Comércio e serviços',
+        'Shops and services'),
+    "bu_public": ('Escolas, saúde, culto e outros equipamentos',
+        'Schools, health, worship and other public buildings'),
+    "bu_industry": ('Indústria e armazéns',
+        'Industry and warehouses'),
+    "bu_tourism": ('Turismo',
+        'Tourism'),
+    "bu_farm": ('Instalações agrícolas',
+        'Farm buildings'),
+    "bu_rural": ('Isolados em zona rural (casa ou apoio agrícola)',
+        'Isolated in the countryside (house or farm building)'),
+    "bu_annex": ('Anexos e garagens',
+        'Garages and sheds'),
+    "bu_unknown": ('Sem informação',
+        'Not known'),
+    "bu_shop": ('Em {n} dos edifícios de habitação há comércio ou serviços no mesmo edifício.',
+        '{n} of the homes have a shop or service in the same building.'),
+    "bu_note": ('A utilização é uma estimativa feita com mapas, não um registo oficial, e não foi verificada no local.',
+        'The use is an estimate made from maps, not an official register, and has not been checked on site.'),
+    "imp_m_bldsrc": ('<b>Edifícios em falta e utilização:</b> as falhas do OpenStreetMap foram preenchidas com contornos detetados em imagens de satélite (Microsoft Global ML Building Footprints, ODbL). A utilização vem do OpenStreetMap quando existe, senão da carta COS 2025. Continuam a faltar alguns edifícios, sobretudo no centro histórico.',
+        "<b>Missing buildings and use:</b> gaps in OpenStreetMap were filled with outlines detected on satellite images (Microsoft Global ML Building Footprints, ODbL). The use comes from OpenStreetMap where recorded, otherwise from the COS 2025 map. Some buildings are still missing, above all in the old town."),
     "lu_h": ('Área com água por uso do solo',
         'Area with water by land use'),
     "lu_c_use": ('Uso do solo',
@@ -625,11 +657,11 @@ T: dict[str, tuple[str, str]] = {
     "credits": (
         "Projeto BUR_PC (INTERREG-POCTEP), Universidade de Évora e parceiros. "
         "Dados meteorológicos: ECMWF Open Data (IFS), licença CC-BY-4.0, © ECMWF. "
-        "Modelos: SUMMA, mizuRoute e FLUXOS (com o visualizador 3D FLUXOS e a sua camada de ruas). Mapa de base, ruas, edifícios e equipamentos: © contribuidores do OpenStreetMap (ODbL). Uso do solo: COS 2025, Direção-Geral do Território. "
+        "Modelos: SUMMA, mizuRoute e FLUXOS (com o visualizador 3D FLUXOS e a sua camada de ruas). Mapa de base, ruas, edifícios e equipamentos: © contribuidores do OpenStreetMap (ODbL). Contornos de edifícios em falta: Microsoft (ODbL). Uso do solo: COS 2025, Direção-Geral do Território. "
         "Este sítio não utiliza cookies nem ferramentas de seguimento.",
         "BUR_PC project (INTERREG-POCTEP), University of Évora and partners. "
         "Weather data: ECMWF Open Data (IFS), CC-BY-4.0 licence, © ECMWF. "
-        "Models: SUMMA, mizuRoute and FLUXOS (with the FLUXOS 3-D viewer and its street layer). Base map, streets, buildings and facilities: © OpenStreetMap contributors (ODbL). Land use: COS 2025, Direção-Geral do Território. "
+        "Models: SUMMA, mizuRoute and FLUXOS (with the FLUXOS 3-D viewer and its street layer). Base map, streets, buildings and facilities: © OpenStreetMap contributors (ODbL). Missing building outlines: Microsoft (ODbL). Land use: COS 2025, Direção-Geral do Território. "
         "This site uses no cookies and no tracking.",
     ),
 }
@@ -1592,6 +1624,22 @@ def _short_t(iso) -> str:
     return f'<time class="short" datetime="{ts.strftime("%Y-%m-%dT%H:%M:%SZ")}">{ts.strftime("%d/%m %H:%M")} UTC</time>' if ts else "–"
 
 
+BUILDING_USES = ("homes", "shops_services", "public", "tourism", "industry", "farm", "rural", "annex", "unknown")
+
+
+def _building_uses(i18n: _I18n, uses: dict | None) -> str:
+    """Flooded buildings per likely use (impacts.compute, buildings_by_use); nothing when none is flooded."""
+    if not uses:
+        return ""
+    rows = "".join(
+        f'<tr><td>{i18n.raw("bu_" + u)}</td><td class="num">{uses[u]["flooded"]}</td><td class="num">{uses[u]["deep"]}</td></tr>'
+        for u in BUILDING_USES if u in uses)
+    shops = uses.get("homes", {}).get("shop_below", 0)
+    return (f'<div class="landuse blduse"><h3>{i18n.raw("bu_h")}</h3><div class="imptable"><table><thead><tr><th>{i18n.raw("bu_c_use")}</th>'
+            f'<th>{i18n.raw("bu_c_wet")}</th><th>{i18n.raw("bu_c_deep")}</th></tr></thead>'
+            f'<tbody>{rows}</tbody></table></div><p class="muted">{i18n.raw("bu_shop", n=shops) + " " if shops else ""}{i18n.raw("bu_note")}</p></div>')
+
+
 def _landuse_table(i18n: _I18n, lu: dict | None, fine: bool) -> str:
     """Flooded hectares per land-use group (impacts.landuse); nothing for forecasts made before it."""
     if not lu:
@@ -1658,11 +1706,11 @@ def _impacts_section(i18n: _I18n, scenarios: list[dict], prefix: str, data_rel: 
             f'<span><b>{im.get("buildings_deep", 0)}</b> {i18n.raw("imp_bld_deep")}</span>'
             f'<span><b>{_num(im.get("roads_flooded_km"), 1)} km</b> {i18n.raw("imp_road")}</span>'
             f'<span><b>{_num(im.get("roads_impassable_km"), 1)} km</b> {i18n.raw("imp_road_imp")}</span></div>'
-            f'{table}{_landuse_table(i18n, im.get("landuse"), fine)}</div>')
+            f'{table}{_building_uses(i18n, im.get("buildings_by_use"))}{_landuse_table(i18n, im.get("landuse"), fine)}</div>')
     note = "" if timed else f'<p class="notice">{i18n.raw("imp_notiming")}</p>'
     method = "<ul>" + "".join(
         f"<li>{i18n.raw(k, g=2 if fine else 20) if k == 'imp_m_depth' else i18n.raw(k)}</li>" for k in
-        ("imp_m_src", "imp_m_depth", "imp_m_bld", "imp_m_road", "imp_m_fac", "imp_m_land", "imp_m_time", "imp_m_snap",
+        ("imp_m_src", "imp_m_depth", "imp_m_bld", "imp_m_bldsrc", "imp_m_road", "imp_m_fac", "imp_m_land", "imp_m_time", "imp_m_snap",
          "imp_m_lim2" if fine else "imp_m_lim")) + "</ul>"
     return (f'<section class="card" id="impacts"><h2><span class="num">5</span>{i18n.raw("imp_h")}</h2>'
             f'<p class="muted">{i18n.raw("imp_p")}</p>{_scn_buttons(i18n, "imp-scn", available={names[k] for k in byname if k in names})}'

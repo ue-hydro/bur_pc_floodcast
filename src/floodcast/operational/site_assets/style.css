@@ -651,7 +651,7 @@ svg.chart .hoverl{stroke:var(--ink);stroke-width:1;stroke-dasharray:3 3;opacity:
 .landuse .imptable td.num,.landuse .imptable th:not(:first-child){text-align:right}
 .landuse .lu-total td{font-weight:700;border-bottom:0}
 .landuse .imptable th{white-space:normal;vertical-align:bottom}
-@media (max-width:600px){.landuse .imptable table{font-size:.82rem}.landuse .imptable th,.landuse .imptable td{padding:6px 4px}.landuse .imptable th:last-child,.landuse .imptable td:last-child{display:none}}
+@media (max-width:600px){.landuse .imptable table{font-size:.82rem}.landuse .imptable th,.landuse .imptable td{padding:6px 4px}.landuse:not(.blduse) .imptable th:last-child,.landuse:not(.blduse) .imptable td:last-child{display:none}}
 .imptable time.short{white-space:nowrap}
 .imptable .hz{display:inline-block;margin-left:4px;padding:0 5px;border-radius:2px;background:var(--alert-bg,#fde2e1);color:var(--alert-ink,#7f1d1d);font-size:.78rem;font-weight:700}
 .snapbtn{border:1px solid var(--line);background:var(--surface);border-radius:2px;padding:3px 7px;cursor:pointer;font-size:1rem}

@@ -195,9 +195,12 @@ def compute(scn_dir: Path, domain_root: Path, info: dict, crs: str, sim_start: d
         return out
 
     # buildings: a building is flooded if any sampled point (vertices + centre) is wet
+    # buildings.geojson = OSM with its gaps filled, plus use and floors (build_buildings.py)
     b_flooded = b_deep = 0
     named = []
-    for f in json.loads((imp / "osm_buildings.geojson").read_text())["features"]:
+    b_file = imp / "buildings.geojson"
+    by_use: dict[str, dict] = {}
+    for f in json.loads((b_file if b_file.is_file() else imp / "osm_buildings.geojson").read_text())["features"]:
         g = f["geometry"]
         pts = g["coordinates"][0] if g["type"] == "Polygon" else g["coordinates"]
         lon = np.array([p[0] for p in pts] + [np.mean([p[0] for p in pts])])
@@ -209,6 +212,13 @@ def compute(scn_dir: Path, domain_root: Path, info: dict, crs: str, sim_start: d
         if d >= FLOODED_M:
             b_flooded += 1
             b_deep += d >= DEEP_M
+            pr = f["properties"]
+            if pr.get("use"):
+                u = by_use.setdefault(pr["use"], {"flooded": 0, "deep": 0, "shop_below": 0, "floors": {}})
+                u["flooded"] += 1
+                u["deep"] += int(d >= DEEP_M)
+                u["shop_below"] += int(bool(pr.get("ground")))
+                u["floors"][pr["floors_cls"]] = u["floors"].get(pr["floors_cls"], 0) + 1
             nm = f["properties"].get("name")
             if nm:
                 named.append({"name": nm, "max_depth_m": round(d, 2),
@@ -273,6 +283,7 @@ def compute(scn_dir: Path, domain_root: Path, info: dict, crs: str, sim_start: d
         land = None
     return {
         "landuse": land,
+        "buildings_by_use": by_use if b_file.is_file() else None,
         "buildings_flooded": int(b_flooded), "buildings_deep": int(b_deep),
         "named_buildings": sorted(named, key=lambda r: -r["max_depth_m"])[:15],
         "roads_flooded_km": round(flooded_km, 2), "roads_impassable_km": round(impass_km, 2),
@@ -280,5 +291,6 @@ def compute(scn_dir: Path, domain_root: Path, info: dict, crs: str, sim_start: d
         "facilities": pois[:20],
         "thresholds_m": {"flooded": FLOODED_M, "impassable": IMPASSABLE_M, "deep": DEEP_M},
         "has_timing": peak is not None and dry is not None,
-        "source": "© OpenStreetMap contributors (ODbL)",
+        "source": "© OpenStreetMap contributors (ODbL)" + (
+            "; buildings also Microsoft Global ML Building Footprints (ODbL), INE Censos 2021, DGT COS 2025" if b_file.is_file() else ""),
     }

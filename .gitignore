@@ -23,3 +23,4 @@ domains/*/_cache/
 node_modules/
 .dev.vars
 .wrangler/
+/reports_local/
