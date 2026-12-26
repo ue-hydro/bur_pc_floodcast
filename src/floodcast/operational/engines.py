@@ -234,8 +234,9 @@ class SummaMizuEngine:
 
     def _dams(self, cycle: datetime, hours: np.ndarray, q: np.ndarray, runoff: list[dict]) -> np.ndarray:
         """Release cases of the dams (dams.py) -> self.last_dams; the outlet flow to use in the forecast."""
-        from . import dams
+        from . import dams, gauges
 
+        gauges.ACCESS_FILE = self.states.root / "snirh_access.json"   # same pause after errors as the river gauge
         h, mdir = self.config.hydrology, self.domain.mizuroute_dir
         past = dams.measured_storage(dams.load(mdir), self.states.root.parent / "dam_storage.json", now_utc(), cycle)
         res = dams.forecast(mdir, hours, {s: np.stack([r[s] for r in runoff]) for s in runoff[0]}, q, cycle, past,
