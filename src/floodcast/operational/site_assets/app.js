@@ -322,10 +322,14 @@
     if (!dismissed) { btn.classList.add("pulse"); setTimeout(function () { btn.classList.remove("pulse"); }, 12000); }
   }
 
-  // ---- 3-D view lock: locked by default so scrolling the page never zooms the model
+  // ---- 3-D view lock. 26 Dec 2026: open (unlocked) at start on computers, where the page still scrolls with the
+  // mouse wheel (the viewer zooms only with Ctrl + wheel); locked on phones, where one finger must scroll the page
   Array.prototype.forEach.call(document.querySelectorAll(".webglwrap"), function (wrap) {
     var b = wrap.querySelector(".viewlock");  // inside .viewctl, still within the wrapper
     if (!b) return;
+    if (Math.min(window.innerWidth, window.innerHeight) < 600 || (navigator.maxTouchPoints > 1 && window.innerWidth < 900)) {
+      wrap.classList.add("locked"); b.setAttribute("aria-pressed", "true");
+    }
     b.addEventListener("click", function () {
       var locked = !wrap.classList.contains("locked");
       wrap.classList.toggle("locked", locked);

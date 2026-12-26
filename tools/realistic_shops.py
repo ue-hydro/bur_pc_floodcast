@@ -552,6 +552,47 @@ def build(tri, M, pois, ways, utm2, ground, B, tree, tops, out_dir):
             M.cyl(P3(xy, gy), P3(xy, gy + 2.7), .04, (.55, .56, .58), sides=6)
             box(M, np.asarray(xy) + [0, .05], (1, 0), (0, 1), .25, .02, gy + 2.2, gy + 2.7, (.10, .30, .65))
             stats["bus_stops"] += 1
+        elif t.get("highway") == "crossing" and t.get("crossing") != "unmarked" and lines:   # zebra crossing on the road
+            P_ = Point(*xy)
+            tg_, ln_ = min(lines, key=lambda r: r[1].distance(P_))
+            if ln_.distance(P_) > 3 or tg_.get("highway") in ("footway", "path", "steps", "pedestrian", "track"):
+                continue
+            s_ = ln_.project(P_)
+            a_, b_ = np.array(ln_.interpolate(max(0, s_ - 1)).coords[0]), np.array(ln_.interpolate(min(ln_.length, s_ + 1)).coords[0])
+            uu = (b_ - a_) / (np.hypot(*(b_ - a_)) or 1); nn = np.array([uu[1], -uu[0]])
+            c = np.array(ln_.interpolate(s_).coords[0])
+            hw = {"primary": 4.5, "secondary": 4.0, "tertiary": 3.5, "trunk": 5.0}.get(tg_.get("highway"), 2.8)
+            for o in np.arange(-hw + .35, hw - .2, 1.0):
+                q = c + nn * o
+                gq = float(ground(*q)) + .11
+                M.quad([P3(q - uu * 1.5 - nn * .25, gq), P3(q + uu * 1.5 - nn * .25, gq), P3(q + uu * 1.5 + nn * .25, gq), P3(q - uu * 1.5 + nn * .25, gq)],
+                       (.84, .84, .80), out=np.array(P3(q, gq - 1)))
+            stats.setdefault("crossings", 0); stats["crossings"] += 1
+        elif t.get("highway") in ("stop", "give_way") and lines:   # the sign on a post, facing the traffic
+            u, n = along(xy)
+            gy = float(ground(*xy)); p0 = np.asarray(xy) + n * 2.2
+            M.cyl(P3(p0, gy), P3(p0, gy + 2.3), .035, (.55, .56, .58), sides=6)
+            ctr = np.array(P3(p0, gy + 2.1)) + np.array([u[0], 0, u[1]]) * .04
+            ux, uy = np.array([n[0], 0, n[1]]), np.array([0, 1.0, 0])
+            if t["highway"] == "stop":
+                ring = [ctr + (ux * np.cos(a) + uy * np.sin(a)) * .36 for a in np.linspace(np.pi / 8, 2 * np.pi + np.pi / 8, 9)[:-1]]
+                col = (.70, .06, .07)
+            else:
+                ring = [ctr + (ux * np.cos(a) + uy * np.sin(a)) * .42 for a in (-np.pi / 2, np.pi / 2 + 2 * np.pi / 3, np.pi / 2 - 2 * np.pi / 3)][::-1]
+                ring = [ctr + uy * .05 + (r - ctr) for r in ring]
+                col = (.75, .08, .08)
+            fn = np.array([u[0], 0, u[1]])
+            for k in range(len(ring)):
+                M.tri([ctr + fn * .005, ring[k], ring[(k + 1) % len(ring)]], fn, np.zeros((3, 2)), 2, col)
+                M.tri([ctr - fn * .005, ring[(k + 1) % len(ring)], ring[k]], -fn, np.zeros((3, 2)), 2, (.6, .6, .6))
+            if t["highway"] == "give_way":            # white inner triangle
+                inner = [ctr + uy * .05 + (r - ctr - uy * .05) * .62 + fn * .01 for r in ring]
+                M.tri(inner, fn, np.zeros((3, 2)), 2, (.88, .88, .86))
+            stats.setdefault("signs_road", 0); stats["signs_road"] += 1
+        elif t.get("barrier") == "bollard":
+            gy = float(ground(*xy))
+            M.cyl(P3(xy, gy), P3(xy, gy + .9), .07, (.13, .17, .14), sides=8)
+            stats.setdefault("bollards", 0); stats["bollards"] += 1
         elif am in ("drinking_water", "fountain"):
             gy = float(ground(*xy))
             box(M, xy, (1, 0), (0, 1), .18, .18, gy, gy + .95, STONE)

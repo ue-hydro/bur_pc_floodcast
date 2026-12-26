@@ -451,8 +451,8 @@ T: dict[str, tuple[str, str]] = {
     "anim_r": ("Chuva (mm/h)", "Rain (mm/h)"),
     "anim_now": ("Instante da animação", "Animation time"),
     "lock_on": ("Vista bloqueada — clique para explorar", "View locked — click to explore"),
-    "wg_hint": ("🖱 Arraste para deslocar o mapa · Shift + arrastar para rodar e inclinar · roda do rato para aproximar · clique para parar a rotação",
-                "🖱 Drag to move the map · Shift + drag to rotate and tilt · scroll to zoom · click to stop the rotation"),
+    "wg_hint": ("🖱 Arraste para deslocar o mapa · Shift + arrastar para rodar e inclinar · Ctrl + roda do rato para aproximar · clique para parar a rotação",
+                "🖱 Drag to move the map · Shift + drag to rotate and tilt · Ctrl + scroll to zoom · click to stop the rotation"),
     "rain_lbl": ("Chuva prevista", "Forecast rain"),
     "exag_lbl": ("Exagero vertical", "Vertical exaggeration"),
     "vc_tip": ("Controlos da animação 3D", "3-D animation controls"),
@@ -1874,7 +1874,7 @@ def _animation_block(i18n: _I18n, scenarios: list[dict], prefix: str, data_rel: 
         f'{switch}<script type="application/json" class="anim-views">{data}</script>'
         f'{"" if strips_out is not None else strips}'
         f'<script type="application/json" class="anim-forcing">{json.dumps({"start": (first.get("_forcing") or {}).get("sim_start_utc"), "inflow": (first.get("_forcing") or {}).get("inflow", []), "rain": (first.get("_forcing") or {}).get("rain", [])}).replace("</", "<\\/")}</script>'
-        f'<div class="webglwrap locked"><div class="clockbadge wg"></div><div class="wg-hint">{i18n.raw("wg_hint")}</div><div class="outsim" hidden>{i18n.raw("out_sim")}</div><iframe src="{_esc(src)}" title="{_esc(i18n.plain("anim_h"))}" loading="lazy" '
+        f'<div class="webglwrap"><div class="clockbadge wg"></div><div class="wg-hint">{i18n.raw("wg_hint")}</div><div class="outsim" hidden>{i18n.raw("out_sim")}</div><iframe src="{_esc(src)}" title="{_esc(i18n.plain("anim_h"))}" loading="lazy" '
         f'allowfullscreen></iframe>'
         f'<button type="button" class="wgfs" title="{_esc(i18n.plain("fs_tip"))}" aria-label="{_esc(i18n.plain("fs_tip"))}">'
         f'<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" '
@@ -1885,7 +1885,7 @@ def _animation_block(i18n: _I18n, scenarios: list[dict], prefix: str, data_rel: 
         f'<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/></g>'
         f'<circle cx="16" cy="6" r="2.2" fill="currentColor"/><circle cx="10" cy="12" r="2.2" fill="currentColor"/>'
         f'<circle cx="18" cy="18" r="2.2" fill="currentColor"/></svg></button>'
-        f'<button type="button" class="viewlock" aria-pressed="true">'
+        f'<button type="button" class="viewlock" aria-pressed="false">'
         f'<svg class="lk-closed" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M17 9h-1V7a4 4 0 10-8 0v2H7a2 2 0 00-2 2v8a2 2 0 002 2h10a2 2 0 002-2v-8a2 2 0 00-2-2zm-7-2a2 2 0 114 0v2h-4V7z"/></svg>'
         f'<svg class="lk-open" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M17 9h-7V7a2 2 0 013.9-.6l1.9-.6A4 4 0 008 7v2H7a2 2 0 00-2 2v8a2 2 0 002 2h10a2 2 0 002-2v-8a2 2 0 00-2-2z"/></svg>'
         f'<span class="lk-t-locked">{i18n.raw("lock_on")}</span><span class="lk-t-open">{i18n.raw("lock_off")}</span></button>'

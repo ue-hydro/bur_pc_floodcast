@@ -143,7 +143,7 @@ ES = {
               "no medidos. Desbloquee la vista para girar (arrastrar) y acercar (rueda del ratón).",
     "lock_on": "Vista bloqueada — haga clic para explorar",
     "lock_off": "Bloquear vista",
-    "wg_hint": "🖱 Arrastre para girar · rueda del ratón para acercar · Mayús + arrastrar para desplazar · clic para detener la rotación",
+    "wg_hint": "🖱 Arrastre para desplazar el mapa · Mayús + arrastrar para girar e inclinar · Ctrl + rueda del ratón para acercar · clic para detener la rotación",
     "rain_lbl": "Lluvia prevista",
     "exag_lbl": "Exageración vertical",
     "vc_tip": "Controles de la animación 3D",

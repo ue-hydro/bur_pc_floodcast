@@ -1176,3 +1176,6 @@ html.wg-fs-on,html.wg-fs-on body{overflow:hidden}
 @media (max-width:600px){
   .flood3 .viz-pair.main3d #anim-card .webglwrap:not(.wg-fs){height:clamp(320px,62vh,560px)!important}
 }
+
+/* the 3-D view's mouse hint moves to the right: the depth map inset now sits bottom-left */
+.flood3 .viz-pair.main3d .wg-hint{left:auto;right:64px;bottom:14px;max-width:42%}

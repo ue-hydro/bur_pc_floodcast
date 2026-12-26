@@ -1,5 +1,5 @@
 {
-"source": "© OpenStreetMap contributors (ODbL), Overpass API extract 2026-12-26; shops, cafés, services, market, benches, recycling, bus stops; points (ways as centres) in UTM 29N (EPSG:32629)",
+"source": "© OpenStreetMap contributors (ODbL), Overpass API extract 2026-12-26; shops, cafés, services, market, benches, recycling, bus stops, crossings, stop and give-way signs, bollards; points (ways as centres) in UTM 29N (EPSG:32629)",
 "pois": [
 {
 "id": "n339741299",
@@ -3581,6 +3581,894 @@
 "utm": [
 543554.17,
 4246836.81
+]
+},
+{
+"id": "n196094653",
+"tags": {
+"crossing": "uncontrolled",
+"crossing:markings": "zebra",
+"highway": "crossing"
+},
+"utm": [
+542916.63,
+4246950.2
+]
+},
+{
+"id": "n196108597",
+"tags": {
+"crossing": "uncontrolled",
+"crossing:markings": "zebra",
+"highway": "crossing"
+},
+"utm": [
+542808.83,
+4247597.19
+]
+},
+{
+"id": "n196109919",
+"tags": {
+"crossing": "marked",
+"crossing:markings": "yes",
+"crossing_ref": "zebra",
+"highway": "crossing"
+},
+"utm": [
+543111.06,
+4247005.9
+]
+},
+{
+"id": "n1027172952",
+"tags": {
+"crossing": "uncontrolled",
+"crossing:markings": "zebra",
+"highway": "crossing"
+},
+"utm": [
+543606.61,
+4246954.78
+]
+},
+{
+"id": "n1027173142",
+"tags": {
+"crossing": "uncontrolled",
+"crossing:markings": "zebra",
+"highway": "crossing"
+},
+"utm": [
+543468.25,
+4246954.56
+]
+},
+{
+"id": "n1490186632",
+"tags": {
+"crossing": "uncontrolled",
+"crossing:markings": "zebra",
+"highway": "crossing"
+},
+"utm": [
+543482.33,
+4247864.03
+]
+},
+{
+"id": "n1490191549",
+"tags": {
+"highway": "stop"
+},
+"utm": [
+541574.99,
+4248156.01
+]
+},
+{
+"id": "n1490196413",
+"tags": {
+"highway": "crossing"
+},
+"utm": [
+542465.77,
+4247625.85
+]
+},
+{
+"id": "n1490202599",
+"tags": {
+"crossing": "uncontrolled",
+"crossing:markings": "zebra",
+"highway": "crossing"
+},
+"utm": [
+541824.45,
+4247084.47
+]
+},
+{
+"id": "n1490746302",
+"tags": {
+"highway": "crossing"
+},
+"utm": [
+542811.64,
+4247326.72
+]
+},
+{
+"id": "n1490783803",
+"tags": {
+"crossing": "uncontrolled",
+"crossing:markings": "zebra",
+"highway": "crossing"
+},
+"utm": [
+544043.25,
+4247513.5
+]
+},
+{
+"id": "n1557366429",
+"tags": {
+"highway": "crossing"
+},
+"utm": [
+542239.95,
+4247340.98
+]
+},
+{
+"id": "n1558328727",
+"tags": {
+"crossing": "uncontrolled",
+"crossing:markings": "zebra",
+"highway": "crossing",
+"traffic_calming": "table"
+},
+"utm": [
+543309.89,
+4246907.81
+]
+},
+{
+"id": "n1574276619",
+"tags": {
+"crossing": "uncontrolled",
+"crossing:markings": "zebra",
+"highway": "crossing"
+},
+"utm": [
+543300.5,
+4246923.78
+]
+},
+{
+"id": "n1711551889",
+"tags": {
+"highway": "crossing"
+},
+"utm": [
+542833.37,
+4247587.53
+]
+},
+{
+"id": "n2951622417",
+"tags": {
+"highway": "stop"
+},
+"utm": [
+542489.61,
+4245897.23
+]
+},
+{
+"id": "n2951622428",
+"tags": {
+"highway": "give_way"
+},
+"utm": [
+542486.22,
+4245876.32
+]
+},
+{
+"id": "n2966291719",
+"tags": {
+"highway": "crossing"
+},
+"utm": [
+543168.8,
+4247015.13
+]
+},
+{
+"id": "n3005943418",
+"tags": {
+"crossing": "uncontrolled",
+"crossing:markings": "yes",
+"highway": "crossing"
+},
+"utm": [
+542626.83,
+4246566.52
+]
+},
+{
+"id": "n3005956801",
+"tags": {
+"highway": "give_way"
+},
+"utm": [
+542283.96,
+4245946.02
+]
+},
+{
+"id": "n5607781164",
+"tags": {
+"crossing": "marked",
+"crossing:markings": "yes",
+"highway": "crossing"
+},
+"utm": [
+542996.72,
+4246972.3
+]
+},
+{
+"id": "n6806372963",
+"tags": {
+"highway": "stop"
+},
+"utm": [
+542290.17,
+4245943.03
+]
+},
+{
+"id": "n7061751105",
+"tags": {
+"crossing": "uncontrolled",
+"crossing:island": "no",
+"crossing:markings": "zebra",
+"highway": "crossing",
+"tactile_paving": "no"
+},
+"utm": [
+542137.68,
+4247095.51
+]
+},
+{
+"id": "n7788325978",
+"tags": {
+"crossing": "marked",
+"crossing:markings": "yes",
+"highway": "crossing",
+"tactile_paving": "no"
+},
+"utm": [
+543145.88,
+4247077.16
+]
+},
+{
+"id": "n7788325982",
+"tags": {
+"highway": "give_way"
+},
+"utm": [
+543138.84,
+4247056.38
+]
+},
+{
+"id": "n7788325985",
+"tags": {
+"crossing": "marked",
+"crossing:markings": "yes",
+"highway": "crossing",
+"tactile_paving": "no"
+},
+"utm": [
+543152.17,
+4247076.79
+]
+},
+{
+"id": "n7788325996",
+"tags": {
+"highway": "give_way"
+},
+"utm": [
+543118.38,
+4247045.71
+]
+},
+{
+"id": "n8262919106",
+"tags": {
+"highway": "give_way"
+},
+"utm": [
+543134.27,
+4247021.15
+]
+},
+{
+"id": "n9398056410",
+"tags": {
+"crossing": "uncontrolled",
+"crossing:markings": "zebra",
+"highway": "crossing"
+},
+"utm": [
+543051.61,
+4247168.65
+]
+},
+{
+"id": "n10725823089",
+"tags": {
+"highway": "stop"
+},
+"utm": [
+541540.75,
+4248162.33
+]
+},
+{
+"id": "n10725823090",
+"tags": {
+"highway": "stop"
+},
+"utm": [
+541360.41,
+4248216.23
+]
+},
+{
+"id": "n10725823091",
+"tags": {
+"highway": "give_way"
+},
+"utm": [
+541331.42,
+4248215.16
+]
+},
+{
+"id": "n11936853143",
+"tags": {
+"highway": "crossing"
+},
+"utm": [
+542685.13,
+4247361.62
+]
+},
+{
+"id": "n11936912071",
+"tags": {
+"highway": "crossing"
+},
+"utm": [
+542246.29,
+4247348.08
+]
+},
+{
+"id": "n11936974994",
+"tags": {
+"highway": "crossing"
+},
+"utm": [
+542484.14,
+4247549.01
+]
+},
+{
+"id": "n11936975003",
+"tags": {
+"highway": "crossing"
+},
+"utm": [
+542363.57,
+4247532.1
+]
+},
+{
+"id": "n11936975004",
+"tags": {
+"highway": "crossing"
+},
+"utm": [
+542370.05,
+4247513.18
+]
+},
+{
+"id": "n11936975005",
+"tags": {
+"highway": "crossing"
+},
+"utm": [
+542378.81,
+4247520.91
+]
+},
+{
+"id": "n11936975006",
+"tags": {
+"highway": "crossing"
+},
+"utm": [
+542356.5,
+4247520.81
+]
+},
+{
+"id": "n11937020839",
+"tags": {
+"highway": "crossing"
+},
+"utm": [
+542490.25,
+4247562.27
+]
+},
+{
+"id": "n11937020840",
+"tags": {
+"highway": "crossing"
+},
+"utm": [
+542400.24,
+4247790.48
+]
+},
+{
+"id": "n11937329848",
+"tags": {
+"highway": "crossing"
+},
+"utm": [
+542415.43,
+4247595.53
+]
+},
+{
+"id": "n12017409363",
+"tags": {
+"highway": "crossing"
+},
+"utm": [
+542398.39,
+4247069.79
+]
+},
+{
+"id": "n12479622625",
+"tags": {
+"highway": "crossing"
+},
+"utm": [
+543911.38,
+4247569.69
+]
+},
+{
+"id": "n12479622628",
+"tags": {
+"highway": "crossing"
+},
+"utm": [
+544127.18,
+4247533.9
+]
+},
+{
+"id": "n12588224963",
+"tags": {
+"crossing:markings": "yes",
+"highway": "crossing"
+},
+"utm": [
+542590.49,
+4248801.81
+]
+},
+{
+"id": "n12588239449",
+"tags": {
+"crossing": "uncontrolled",
+"highway": "crossing"
+},
+"utm": [
+542665.6,
+4246592.62
+]
+},
+{
+"id": "n12588239455",
+"tags": {
+"crossing": "uncontrolled",
+"highway": "crossing"
+},
+"utm": [
+542660.88,
+4246593.83
+]
+},
+{
+"id": "n12588239486",
+"tags": {
+"highway": "crossing"
+},
+"utm": [
+542649.46,
+4246528.05
+]
+},
+{
+"id": "n12588239497",
+"tags": {
+"highway": "crossing"
+},
+"utm": [
+542645.17,
+4246528.66
+]
+},
+{
+"id": "n12588239500",
+"tags": {
+"highway": "crossing"
+},
+"utm": [
+542672.2,
+4246515.95
+]
+},
+{
+"id": "n12588277809",
+"tags": {
+"crossing:island": "no",
+"crossing:markings": "yes",
+"crossing:signals": "no",
+"highway": "crossing"
+},
+"utm": [
+542597.97,
+4248816.97
+]
+},
+{
+"id": "n12588277826",
+"tags": {
+"crossing:island": "no",
+"crossing:markings": "yes",
+"crossing:signals": "no",
+"highway": "crossing"
+},
+"utm": [
+542596.89,
+4248769.71
+]
+},
+{
+"id": "n12592877716",
+"tags": {
+"crossing:markings": "no",
+"highway": "crossing"
+},
+"utm": [
+542283.18,
+4247036.92
+]
+},
+{
+"id": "n12895130823",
+"tags": {
+"crossing": "uncontrolled",
+"crossing:markings": "zebra",
+"highway": "crossing"
+},
+"utm": [
+543672.93,
+4247723.7
+]
+},
+{
+"id": "n12895130824",
+"tags": {
+"crossing": "uncontrolled",
+"crossing:markings": "zebra",
+"highway": "crossing"
+},
+"utm": [
+543724.78,
+4247573.47
+]
+},
+{
+"id": "n12895130825",
+"tags": {
+"crossing": "uncontrolled",
+"crossing:markings": "zebra",
+"highway": "crossing"
+},
+"utm": [
+543789.81,
+4247561.57
+]
+},
+{
+"id": "n12895130835",
+"tags": {
+"crossing": "uncontrolled",
+"crossing:markings": "zebra",
+"highway": "crossing"
+},
+"utm": [
+542098.59,
+4247124.25
+]
+},
+{
+"id": "n12895130868",
+"tags": {
+"crossing": "uncontrolled",
+"crossing:markings": "zebra",
+"highway": "crossing"
+},
+"utm": [
+542527.45,
+4248637.35
+]
+},
+{
+"id": "n12895130882",
+"tags": {
+"crossing": "uncontrolled",
+"crossing:markings": "zebra",
+"highway": "crossing"
+},
+"utm": [
+543689.66,
+4247581.75
+]
+},
+{
+"id": "n12895135305",
+"tags": {
+"crossing": "uncontrolled",
+"crossing:markings": "zebra",
+"highway": "crossing"
+},
+"utm": [
+543457.76,
+4247864.24
+]
+},
+{
+"id": "n12895135377",
+"tags": {
+"crossing": "uncontrolled",
+"crossing:markings": "zebra",
+"highway": "crossing"
+},
+"utm": [
+542755.96,
+4247653.04
+]
+},
+{
+"id": "n12895135416",
+"tags": {
+"crossing": "uncontrolled",
+"crossing:markings": "zebra",
+"highway": "crossing"
+},
+"utm": [
+542723.1,
+4247679.43
+]
+},
+{
+"id": "n12895135434",
+"tags": {
+"crossing": "uncontrolled",
+"crossing:markings": "zebra",
+"highway": "crossing"
+},
+"utm": [
+542771.98,
+4247626.67
+]
+},
+{
+"id": "n12895135447",
+"tags": {
+"crossing": "uncontrolled",
+"crossing:markings": "zebra",
+"highway": "crossing"
+},
+"utm": [
+542805.54,
+4247594.71
+]
+},
+{
+"id": "n12895135496",
+"tags": {
+"crossing": "uncontrolled",
+"crossing:markings": "zebra",
+"highway": "crossing"
+},
+"utm": [
+543328.18,
+4246912.25
+]
+},
+{
+"id": "n12895135497",
+"tags": {
+"crossing": "uncontrolled",
+"crossing:markings": "zebra",
+"highway": "crossing"
+},
+"utm": [
+543332.33,
+4246903.92
+]
+},
+{
+"id": "n12895135504",
+"tags": {
+"crossing": "uncontrolled",
+"crossing:markings": "zebra",
+"highway": "crossing"
+},
+"utm": [
+543445.2,
+4246907.13
+]
+},
+{
+"id": "n12895135505",
+"tags": {
+"crossing": "uncontrolled",
+"crossing:markings": "zebra",
+"highway": "crossing"
+},
+"utm": [
+543468.87,
+4246928.78
+]
+},
+{
+"id": "n12895135507",
+"tags": {
+"crossing": "uncontrolled",
+"crossing:markings": "zebra",
+"highway": "crossing"
+},
+"utm": [
+543544.87,
+4246961.37
+]
+},
+{
+"id": "n12895135509",
+"tags": {
+"crossing": "uncontrolled",
+"crossing:markings": "zebra",
+"highway": "crossing"
+},
+"utm": [
+543665.74,
+4247263.48
+]
+},
+{
+"id": "n12895135510",
+"tags": {
+"crossing": "uncontrolled",
+"crossing:markings": "zebra",
+"highway": "crossing"
+},
+"utm": [
+543721.17,
+4247280.53
+]
+},
+{
+"id": "n12895135511",
+"tags": {
+"crossing": "uncontrolled",
+"crossing:markings": "zebra",
+"highway": "crossing"
+},
+"utm": [
+543743.76,
+4247272.85
+]
+},
+{
+"id": "n12895135512",
+"tags": {
+"crossing": "uncontrolled",
+"crossing:markings": "zebra",
+"highway": "crossing"
+},
+"utm": [
+543657.41,
+4247253.42
+]
+},
+{
+"id": "n12895135514",
+"tags": {
+"crossing": "uncontrolled",
+"crossing:markings": "zebra",
+"highway": "crossing"
+},
+"utm": [
+543594.29,
+4246970.74
+]
+},
+{
+"id": "n12895135515",
+"tags": {
+"crossing": "uncontrolled",
+"crossing:markings": "zebra",
+"highway": "crossing"
+},
+"utm": [
+543631.32,
+4246929.86
+]
+},
+{
+"id": "n13137874617",
+"tags": {
+"crossing": "uncontrolled",
+"crossing:markings": "yes",
+"highway": "crossing"
+},
+"utm": [
+543419.32,
+4247078.93
+]
+},
+{
+"id": "n13137874636",
+"tags": {
+"crossing": "uncontrolled",
+"crossing:markings": "yes",
+"highway": "crossing"
+},
+"utm": [
+543483.51,
+4247108.63
+]
+},
+{
+"id": "n13137874639",
+"tags": {
+"crossing": "uncontrolled",
+"crossing:markings": "yes",
+"highway": "crossing"
+},
+"utm": [
+543479.42,
+4247141.05
 ]
 }
 ]

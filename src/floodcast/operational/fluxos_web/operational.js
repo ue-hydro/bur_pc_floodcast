@@ -316,9 +316,24 @@
   }
 
   // slow automatic rotation around the area; any click / touch / wheel on the 3-D view stops it
+  // the view fills (most of) the screen: full screen on the page, or the viewer opened on its own
+  function bigView() { return !CTRL || window.innerWidth > screen.width * .85 || window.innerHeight > screen.height * .8; }
+  var whT = 0;
+  function wheelHint() {
+    var now = performance.now(); if (now - whT < 2500) return; whT = now;
+    var d = document.getElementById("fc-wheel-hint");
+    if (!d) {
+      d = document.createElement("div"); d.id = "fc-wheel-hint";
+      d.style.cssText = "position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:40;background:rgba(5,8,20,.78);color:#fff;" +
+        "padding:10px 16px;border-radius:6px;font:600 14px -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;pointer-events:none;transition:opacity .4s";
+      document.body.appendChild(d);
+    }
+    d.textContent = txt("Ctrl + roda do rato para aproximar", "Ctrl + scroll to zoom", "Ctrl + rueda del ratón para acercar");
+    d.style.opacity = "1"; clearTimeout(d._t); d._t = setTimeout(function () { d.style.opacity = "0"; }, 1400);
+  }
   function autoRotate() {
     var on = true, last = 0;
-    function stop(e) { if (e.target && e.target.tagName === "CANVAS") on = false; }
+    function stop(e) { if (e.target && e.target.tagName === "CANVAS" && (e.type !== "wheel" || e.ctrlKey || e.metaKey || bigView())) on = false; }
     ["mousedown", "touchstart", "wheel"].forEach(function (ev) { window.addEventListener(ev, stop, { capture: true, passive: true }); });
     window.addEventListener("message", function (ev) {
       var d = ev.data; if (d && d.type === "fluxos-rotate") on = !!d.on;
@@ -326,7 +341,7 @@
     function step(now) {
       var dt = last ? Math.min(100, now - last) : 0; last = now;
       if (on && viewer.camera.ground) on = false;   // never turn the head of someone standing at eye level
-      if (on && !LOCKED) { try { viewer.camera._anim = null; viewer.camera.theta += dt * 0.00006; } catch (e) {} }   // ~1 turn / 105 s
+      if (on) { try { viewer.camera._anim = null; viewer.camera.theta += dt * 0.00006; } catch (e) {} }   // ~1 turn / 105 s, also while locked
       requestAnimationFrame(step);
     }
     setTimeout(function () { requestAnimationFrame(step); }, 3500);   // after the default 3D view is set
@@ -701,6 +716,9 @@
     // mouse wheel / trackpad: zoom toward the cursor (the template zooms toward the screen centre)
     var wA = null, wAt = 0, wXY = [0, 0];
     cv.addEventListener("wheel", function (e) {
+      if (!e.ctrlKey && !e.metaKey && !bigView()) {           // in the page: the wheel scrolls the page; Ctrl + wheel zooms
+        e.stopImmediatePropagation(); wheelHint(); return;
+      }
       if (cam.ground) return;                                 // eye level keeps the template's lens zoom
       stopIt(e); stopGlide(); cam._anim = null;
       var now = performance.now();
