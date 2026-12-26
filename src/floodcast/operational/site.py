@@ -281,6 +281,18 @@ T: dict[str, tuple[str, str]] = {
         'The use is an estimate made from maps, not an official register, and has not been checked on site.'),
     "imp_m_bldsrc": ('<b>Edifícios em falta e utilização:</b> as falhas do OpenStreetMap foram preenchidas com contornos detetados em imagens de satélite (Microsoft Global ML Building Footprints, ODbL). A utilização vem do OpenStreetMap quando existe, senão da carta COS 2025. Continuam a faltar alguns edifícios, sobretudo no centro histórico.',
         "<b>Missing buildings and use:</b> gaps in OpenStreetMap were filled with outlines detected on satellite images (Microsoft Global ML Building Footprints, ODbL). The use comes from OpenStreetMap where recorded, otherwise from the COS 2025 map. Some buildings are still missing, above all in the old town."),
+    "bo_box": ('Edifícios',
+        'Buildings'),
+    "bo_0": ('sem água',
+        'no water'),
+    "bo_1": ('0,1–0,5 m',
+        '0.1–0.5 m'),
+    "bo_2": ('0,5–1 m',
+        '0.5–1 m'),
+    "bo_3": ('> 1 m',
+        '> 1 m'),
+    "imp_m_out": ('<strong>Edifícios no mapa 4.1.</strong> A caixa «Edifícios» desenha os contornos. Cada um muda de cor à hora em que o modelo põe pelo menos 0,1 m de água num dos seus vértices ou no centro.',
+        '<strong>Buildings on map 4.1.</strong> The “Buildings” box draws the outlines. Each one changes colour at the hour the model puts at least 0.1 m of water at one of its corners or its centre.'),
     "pp_h": ('Pessoas que podem ser afetadas',
         'People who may be affected'),
     "pp_internal": ('<b>Uso interno.</b> Estimativa por validar pela ANEPC. Não publicar.',
@@ -1751,7 +1763,7 @@ def _impacts_section(i18n: _I18n, scenarios: list[dict], prefix: str, data_rel: 
     note = "" if timed else f'<p class="notice">{i18n.raw("imp_notiming")}</p>'
     method = "<ul>" + "".join(
         f"<li>{i18n.raw(k, g=2 if fine else 20) if k == 'imp_m_depth' else i18n.raw(k)}</li>" for k in
-        ("imp_m_src", "imp_m_depth", "imp_m_bld", "imp_m_bldsrc", "imp_m_road", "imp_m_fac", "imp_m_land", "imp_m_time", "imp_m_snap",
+        ("imp_m_src", "imp_m_depth", "imp_m_bld", *(["imp_m_out"] if any(sc.get("building_frames") for sc in scenarios) else []), "imp_m_bldsrc", "imp_m_road", "imp_m_fac", "imp_m_land", "imp_m_time", "imp_m_snap",
          "imp_m_lim2" if fine else "imp_m_lim")) + "</ul>"
     return (f'<section class="card" id="impacts"><h2><span class="num">5</span>{i18n.raw("imp_h")}</h2>'
             f'<p class="muted">{i18n.raw("imp_p")}</p>{_scn_buttons(i18n, "imp-scn", available={names[k] for k in byname if k in names})}'
@@ -1784,6 +1796,11 @@ def _hydraulics_block(i18n: _I18n, scenarios: list[dict], status: dict, prefix: 
                                 for fr in sc.get("frames") or [] if fr.get("time_utc")],
                      "area": sc.get("flooded_area_km2"), "depth": sc.get("max_depth_m"), "q": sc.get("inflow_peak_m3s"),
                      "layers": {k: f"{base}{sid}/{v}" for k, v in (sc.get("layers") or {}).items()}}
+            if sc.get("building_frames"):
+                entry["buildings"] = f"{base}{sid}/{sc['building_frames']}"
+                cfg["outlines"] = f"{prefix}geometry/buildings.json"
+                cfg["bldText"] = {k: i18n.raw(k) for k in ("bo_box", "bo_0", "bo_1", "bo_2", "bo_3")}
+                cfg["bldUse"] = {u: i18n.raw("bu_" + u) for u in BUILDING_USES}
             cfg["scenarios"].append(entry)
         except (KeyError, TypeError, ValueError):
             continue

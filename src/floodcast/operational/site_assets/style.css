@@ -751,6 +751,8 @@ svg.chart .hoverl{stroke:var(--ink);stroke-width:1;stroke-dasharray:3 3;opacity:
 
 /* map furniture layout: time top-right on every map; nothing overlapping */
 .leaflet-top.leaflet-right .clockbadge{margin-top:10px;margin-right:10px}
+.reftoggles .bk{width:14px;height:11px;border:1px solid #3a0010;border-radius:1px}
+.reftoggles .bk0{background:#fff;border-color:#6b7680}
 .leaflet-bottom.leaflet-right .reftoggles{margin-bottom:4px;margin-right:10px}
 .webglwrap .clockbadge.wg{top:10px;bottom:auto;right:10px}
 .webglwrap .viewctl{max-width:calc(100% - 210px)}

@@ -1262,6 +1262,80 @@
     if (d.scenarios) scnSwitch(box, function (k) { if (d.scenarios[k]) { MM = d.scenarios[k].mm; draw(); } });
   }
 
+  // Building outlines on the flood map (tick box): each one takes the colour of the water depth the
+  // model has there at the time shown. Outlines load once, on the first tick; colours per scenario.
+  var BLD_COL = [null, "#ffe45c", "#ff9100", "#e0004d"];
+  function buildingLayer(map, cfg) {
+    var CREDIT = "© OpenStreetMap, Microsoft (ODbL)";
+    var L = window.L, T = cfg.bldText, on = false, geo = null, polys = null, group = null, cache = {}, want = null, last = [];
+    map.createPane("bld"); map.getPane("bld").style.zIndex = 450;   // above the water images
+    var canvas = L.canvas({ pane: "bld", padding: 0.3 });
+    var box = L.control({ position: "bottomright" });
+    box.onAdd = function () {
+      var div = L.DomUtil.create("div", "reftoggles bldtoggle");
+      div.innerHTML = '<label><input type="checkbox"><i class="bk bk0"></i><span>' + T.bo_box + "</span></label>";
+      L.DomEvent.disableClickPropagation(div); L.DomEvent.disableScrollPropagation(div);
+      return div;
+    };
+    box.addTo(map);
+    var cb = box.getContainer().querySelector("input"), key = document.createElement("div");   // colour key: under the map
+    key.className = "depthlegend bldkey"; key.hidden = true;
+    key.innerHTML = "<strong>" + T.bo_box + ":</strong>" + [1, 2, 3, 0].map(function (c) {
+      return '<span><i style="background:' + (BLD_COL[c] || "#fff") + '"></i>' + T["bo_" + c] + "</span>"; }).join("");
+    var after = document.querySelector("#map-card .depthlegend.dp");
+    if (after) after.parentNode.insertBefore(key, after.nextSibling);
+    function dry() {   // light lines on the satellite picture, dark ones on the street maps
+      var sat = true;
+      try { sat = /^Sat/.test(sessionStorage.getItem("fc-basemap-v2") || "Sat"); } catch (e) {}
+      var near = map.getZoom() >= 15.5;   // whole town in view: faint, so the flooded ones stand out
+      return { color: sat ? "#ffffff" : "#37424d", weight: near ? 0.9 : 0.5, opacity: near ? 0.8 : 0.35, fill: true, fillOpacity: 0 };
+    }
+    function style(c) { var near = map.getZoom() >= 15.5; return c ? { color: near ? "#3a0010" : BLD_COL[c], weight: near ? 1 : 2, opacity: 0.95, fill: true, fillColor: BLD_COL[c], fillOpacity: 0.9 } : dry(); }
+    function get(url) { return fetch(url).then(function (r) { if (!r.ok) throw new Error(url); return r.json(); }); }
+    function build() {
+      group = L.layerGroup();
+      polys = geo.b.map(function (b, i) {
+        var pts = [];
+        for (var k = 0; k + 1 < b[1].length; k += 2) pts.push([b[1][k], b[1][k + 1]]);
+        last[i] = 0;
+        var p = L.polygon(pts, Object.assign({ renderer: canvas, pane: "bld", smoothFactor: 0.5 }, dry()));
+        p.bindPopup(function () { return "<strong>" + (cfg.bldUse[b[0]] || cfg.bldUse.unknown) + "</strong><br>" + T["bo_" + last[i]]; });
+        return p.addTo(group);
+      });
+    }
+    function paint(all) {
+      if (!on || !polys || !want) return;
+      var d = want.url ? cache[want.url] : null;
+      if (want.url && !d) return;
+      var cls = {}, k = want.frame;
+      if (d && d.v === geo.v && k !== "none") Object.keys(d.b).forEach(function (i) { cls[i] = k === "max" ? d.b[i][0] : +(d.b[i][1].charAt(k) || 0); });
+      polys.forEach(function (p, i) {
+        var c = cls[i] || 0;
+        if (c === last[i] && !all) return;
+        last[i] = c; p.setStyle(style(c)); if (c) p.bringToFront();
+      });
+    }
+    function load() {
+      if (!on) return;
+      var jobs = [];
+      if (!geo) jobs.push(get(cfg.outlines).then(function (g) { if (!geo) { geo = g; build(); } }));
+      if (want && want.url && !cache[want.url]) { var u = want.url; jobs.push(get(u).then(function (d) { cache[u] = d; })); }
+      Promise.all(jobs).then(function () { if (on && !map.hasLayer(group)) { group.addTo(map); map.attributionControl.addAttribution(CREDIT); } paint(false); })
+        .catch(function () { cb.checked = on = false; key.hidden = true; });
+    }
+    cb.addEventListener("change", function () {
+      on = cb.checked; key.hidden = !on;
+      if (on) load(); else if (group) { map.removeLayer(group); map.attributionControl.removeAttribution(CREDIT); }
+    });
+    map.on("baselayerchange", function () { setTimeout(function () { paint(true); }, 0); });
+    var wasNear = null;
+    map.on("zoomend", function () { var n = map.getZoom() >= 15.5; if (n !== wasNear) { wasNear = n; paint(true); } });
+    return function (url, frame) {   // frame number, "max" or "none"
+      want = { url: url || null, frame: frame };
+      if (on) { if (geo && (!url || cache[url])) paint(false); else load(); }
+    };
+  }
+
   function initMap(cfg) {
     var fb = document.getElementById("map-fallback"); if (fb) fb.style.display = "none";
     var L = window.L; if (!L) return;
@@ -1316,6 +1390,7 @@
       if (!current) { fit(bb); findFocus(src, bb); }
       current = bb;
     }
+    var bld = cfg.outlines ? buildingLayer(map, cfg) : function () {};
     var layer = "depth", lgLy = card.querySelectorAll(".depthlegend.ly");
     function showLegend() {
       if (lgDepth) lgDepth.hidden = layer !== "depth" || mode === "lk";
@@ -1324,6 +1399,7 @@
     function show() {
       if (!scn) return;
       sendLayer(mode === "lk" ? "likelihood" : layer);
+      bld(scn.buildings, mode === "max" || layer !== "depth" || !scn.frames.length ? "max" : card._outside ? "none" : Math.max(0, frame));
       if (layer !== "depth" && scn.layers && scn.layers[layer]) {   // static decision layer
         setImage(scn.layers[layer], scn); anim.hidden = true; showLegend();
         if (overlay) overlay.setOpacity(0.85);
@@ -1347,7 +1423,7 @@
     function select(id) {
       if (lkBtn) lkBtn.setAttribute("aria-pressed", id === "likelihood" ? "true" : "false");
       if (id === "likelihood" && cfg.likelihood) {
-        mode = "lk"; shownSrc = null; setImage(cfg.likelihood.image, cfg.likelihood); sendLayer("likelihood");
+        mode = "lk"; shownSrc = null; setImage(cfg.likelihood.image, cfg.likelihood); sendLayer("likelihood"); bld(null, "none");
         anim.hidden = true; if (lgLk) lgLk.hidden = false; if (lgDepth) lgDepth.hidden = true;
         return;
       }

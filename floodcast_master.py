@@ -111,6 +111,8 @@ def export_map_geometry(domain, dest: Path) -> None:
         text = re.sub(r"(-?\d+\.\d{5})\d+", r"\1", text)  # ~1 m precision is plenty
         (dest / out).write_text(text)
     # whole-basin outline (all sub-basins merged) for the default reference layer on the maps
+    from floodcast.operational import impacts
+    impacts.export_outlines(domain.root, dest / impacts.OUTLINES)   # building outlines of the flood map
     if domain.hrus_geojson.is_file():
         from shapely.ops import unary_union
 

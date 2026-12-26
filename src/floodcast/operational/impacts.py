@@ -9,6 +9,7 @@ and the flooded hectares per land-use class (COS 2025, when the domain has the l
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 from datetime import datetime, timedelta
@@ -86,6 +87,81 @@ def _sampler(info: dict, crs: str):
         ok = (ix >= 0) & (ix < nx) & (iy >= 0) & (iy < ny)
         return np.clip(iy, 0, ny - 1), np.clip(ix, 0, nx - 1), ok
     return cells, tf, cs
+
+
+def building_features(domain_root: Path) -> list[dict]:
+    """buildings.geojson (OSM with its gaps filled, use and floors: build_buildings.py), else plain OSM."""
+    imp = Path(domain_root) / "impact"
+    f = imp / "buildings.geojson"
+    f = f if f.is_file() else imp / "osm_buildings.geojson"
+    return json.loads(f.read_text())["features"] if f.is_file() else []
+
+
+def _outline(f: dict) -> tuple[np.ndarray, np.ndarray]:
+    """Points of a building where the depth is sampled: vertices + centre."""
+    g = f["geometry"]
+    pts = g["coordinates"][0] if g["type"] == "Polygon" else g["coordinates"]
+    return (np.array([p[0] for p in pts] + [np.mean([p[0] for p in pts])]),
+            np.array([p[1] for p in pts] + [np.mean([p[1] for p in pts])]))
+
+
+OUTLINES = "buildings.json"            # geometry/: outlines for the flood map (once per site)
+BUILDING_FRAMES = "building_frames.json"   # one per scenario: depth class of every building with water
+BUILDING_CLASSES_M = (FLOODED_M, DEEP_M, 1.0)   # class 1, 2, 3 (0 = no water)
+
+
+def _outline_version(feats: list[dict]) -> str:
+    return hashlib.sha1(json.dumps([f["geometry"] for f in feats]).encode()).hexdigest()[:10]
+
+
+def export_outlines(domain_root: Path, dest: Path) -> Path | None:
+    """Light copy of the building outlines for the map: [use, [lat, lon, lat, lon, ...]] in file order."""
+    feats = building_features(domain_root)
+    if not feats:
+        return None
+    rows = [[f["properties"].get("use") or "unknown",
+             [round(float(v), 6) for p in (f["geometry"]["coordinates"][0] if f["geometry"]["type"] == "Polygon" else [])
+              for v in (p[1], p[0])]] for f in feats]
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_text(json.dumps({"v": _outline_version(feats), "b": rows}, separators=(",", ":")))
+    return dest
+
+
+class BuildingFrames:
+    """Depth class of every building at every map frame, sampled like the building counts of ``compute``.
+
+    ``add`` each frame's depth (rows south-first, river cells 0), then ``write``: {"v": version of the
+    outlines, "t": [s from start], "b": {building index: [class at the maximum, "0012..." per frame]}},
+    only for buildings that get water."""
+
+    def __init__(self, domain_root: Path, info: dict, crs: str) -> None:
+        feats = building_features(domain_root)
+        self.version = _outline_version(feats) if feats else ""
+        pts = [_outline(f) for f in feats]
+        self.n, self.t, self.frames = len(feats), [], []
+        if feats:
+            cells, _, _ = _sampler(info, crs)
+            iy, ix, ok = cells(np.concatenate([p[0] for p in pts]), np.concatenate([p[1] for p in pts]))
+            own = np.repeat(np.arange(self.n), [len(p[0]) for p in pts])
+            self.iy, self.ix, self.own = iy[ok], ix[ok], own[ok]
+
+    def classes(self, depth: np.ndarray) -> np.ndarray:
+        d = np.zeros(self.n)
+        np.maximum.at(d, self.own, depth[self.iy, self.ix])
+        return np.digitize(d, BUILDING_CLASSES_M)
+
+    def add(self, t_s: int, depth: np.ndarray) -> None:
+        if self.n:
+            self.t.append(int(t_s))
+            self.frames.append(self.classes(depth))
+
+    def write(self, path: Path, max_depth: np.ndarray) -> bool:
+        if not self.n or not self.t:
+            return False
+        top, fr = self.classes(max_depth), np.stack(self.frames)
+        path.write_text(json.dumps({"v": self.version, "t": self.t, "b": {
+            int(i): [int(top[i]), "".join(map(str, fr[:, i]))] for i in np.flatnonzero(top)}}, separators=(",", ":")))
+        return True
 
 
 def _densify(coords, tf, step_m: float):
@@ -200,13 +276,10 @@ def compute(scn_dir: Path, domain_root: Path, info: dict, crs: str, sim_start: d
     named = []
     b_file = imp / "buildings.geojson"
     by_use: dict[str, dict] = {}
-    b_feats = json.loads((b_file if b_file.is_file() else imp / "osm_buildings.geojson").read_text())["features"]
+    b_feats = building_features(domain_root)
     b_wet: dict[int, dict] = {}
     for b_i, f in enumerate(b_feats):
-        g = f["geometry"]
-        pts = g["coordinates"][0] if g["type"] == "Polygon" else g["coordinates"]
-        lon = np.array([p[0] for p in pts] + [np.mean([p[0] for p in pts])])
-        lat = np.array([p[1] for p in pts] + [np.mean([p[1] for p in pts])])
+        lon, lat = _outline(f)
         iy, ix, ok = cells(lon, lat)
         if not ok.any():
             continue

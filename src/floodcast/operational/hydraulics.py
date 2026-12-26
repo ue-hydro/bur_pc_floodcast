@@ -625,6 +625,11 @@ class FluxosEngine:
         # maps, but not counted as flooding (area, arrival, duration, hazard, impacts)
         river = impacts.permanent_water(self.domain.root, fluxos_dir=self.fdir)
         land = ~river if river is not None and river.shape == (ny, nx) else np.ones((ny, nx), bool)
+        try:       # depth class of every building at each frame (outlines on the flood map)
+            bld = impacts.BuildingFrames(self.domain.root, info, self.domain.fluxos.get("crs", "EPSG:32629"))
+        except Exception as exc:  # noqa: BLE001  (the forecast goes out without them)
+            log.warning("building outlines not produced: %s", exc)
+            bld = None
         prev_vol = None
         for k, (t_s, g, gv) in enumerate(steps):
             vol = float(g.sum())
@@ -653,6 +658,8 @@ class FluxosEngine:
             if t_s % every_s == 0 or k == n_steps - 1:  # depth snapshot for the time slider
                 name = f"frames/depth_{t_s:07d}.png"
                 _depth_png(g, outdir / name)
+                if bld is not None:
+                    bld.add(t_s, np.where(land, g, 0.0))
                 frames.append({"t_s": t_s, "image": name, "flooded_km2": round(float(wet.sum() * cs * cs / 1e6), 3)})
             rows.append((t_s, float(wet.sum() * cs * cs / 1e6), float(g.max()), float(g.sum() * cs * cs)))
         if keep_t:
@@ -686,8 +693,10 @@ class FluxosEngine:
         east, north = tf.transform(xll + nx * cs, yll + ny * cs)
         flooded = (maxh >= MIN_FLOODED_DEPTH_M) & land
         haz_area = {f"H{k}": round(float((hazard == k).sum() * cs * cs / 1e6), 3) for k in range(1, 7)}
+        has_bld = bld is not None and bld.write(outdir / impacts.BUILDING_FRAMES, np.where(land, maxh, 0.0))
         return {
             "frames": frames,
+            "building_frames": impacts.BUILDING_FRAMES if has_bld else None,
             "layers": {"arrival": "arrival.png", "hazard": "hazard.png", "duration": "duration.png"},
             "hazard_area_km2": haz_area,
             "max_velocity_ms": round(float(vmax.max()), 2),
