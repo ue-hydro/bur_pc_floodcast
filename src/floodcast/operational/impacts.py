@@ -276,9 +276,7 @@ def compute(scn_dir: Path, domain_root: Path, info: dict, crs: str, sim_start: d
     named = []
     b_file = imp / "buildings.geojson"
     by_use: dict[str, dict] = {}
-    b_feats = building_features(domain_root)
-    b_wet: dict[int, dict] = {}
-    for b_i, f in enumerate(b_feats):
+    for f in building_features(domain_root):
         lon, lat = _outline(f)
         iy, ix, ok = cells(lon, lat)
         if not ok.any():
@@ -287,10 +285,6 @@ def compute(scn_dir: Path, domain_root: Path, info: dict, crs: str, sim_start: d
         if d >= FLOODED_M:
             b_flooded += 1
             b_deep += d >= DEEP_M
-            k = int(np.argmax(depth[iy[ok], ix[ok]]))
-            pk = float(peak[iy[ok][k], ix[ok][k]]) if peak is not None else float("nan")
-            b_wet[b_i] = {"depth": d, "peak": sim_start + timedelta(hours=pk) if np.isfinite(pk) else None,
-                          "hazard": int(hazard[iy[ok], ix[ok]].max()) if hazard is not None else None}
             pr = f["properties"]
             if pr.get("use"):
                 u = by_use.setdefault(pr["use"], {"flooded": 0, "deep": 0, "shop_below": 0, "floors": {}})
@@ -302,13 +296,6 @@ def compute(scn_dir: Path, domain_root: Path, info: dict, crs: str, sim_start: d
             if nm:
                 named.append({"name": nm, "max_depth_m": round(d, 2),
                               **timing(iy[ok], ix[ok], lon[ok], lat[ok], depth[iy[ok], ix[ok]] >= FLOODED_M)})
-
-    if b_file.is_file():      # people: internal file, not part of the published summary (see people.py)
-        from . import people
-        try:
-            people.write(scn_dir, domain_root, [f["properties"] for f in b_feats], b_wet)
-        except Exception as exc:  # noqa: BLE001
-            log.warning("people estimate not produced: %s", exc)
 
     # roads: length flooded / impassable, and the roads cut with their first flooding time
     flooded_km = impass_km = 0.0
