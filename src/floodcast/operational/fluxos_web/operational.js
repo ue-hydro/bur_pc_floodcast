@@ -393,13 +393,7 @@
       clearTimeout(exagTimer);   // the mesh rebuild is heavy: once the slider settles
       exagTimer = setTimeout(function () { try { viewer.rebuildTerrainMesh(); } catch (e) {} }, 60);
     }
-    apply(REAL);
-    window.addEventListener("message", function (ev) {
-      var d = ev.data;
-      if (!d || d.type !== "fluxos-exag" || (CTRL && ev.source !== CTRL)) return;
-      if (d.extra != null) apply(REAL * (1 + Math.max(0, Math.min(10, +d.extra || 0))));
-      else apply(EXAG0 * Math.max(0.25, Math.min(10, +d.factor || 1)));
-    });
+    apply(REAL);   // 26 Dec 2026: no exaggeration control any more; always the real proportions
   }
 
   // Street layer (template's real-city panel): page language and real clock times. The template

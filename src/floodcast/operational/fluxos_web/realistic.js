@@ -142,7 +142,7 @@
     "float bx(vec2 p,vec2 a,vec2 b,vec2 f){vec2 s=smoothstep(a-f,a+f,p)*(1.-smoothstep(b-f,b+f,p));return s.x*s.y;}" +
     "float lev(vec3 p){vec2 t=vec2(p.x/uSpan.x+.5,p.z/uSpan.y+.5);vec4 a=texture2D(uVel,t),b=texture2D(uVel2,t);" +
     " float dp=mix(a.b*step(.5,a.a),b.b*step(.5,b.a),uFrac)*uHmax;if(dp<.02)return -1e4;vec4 h=texture2D(uHm,t);return uZmin+(h.r+h.g/256.)*uZr+dp;}" +
-    "void main(){if(w.y<uClip)discard;vec3 n=normalize(N),v=normalize(uEye-w);vec3 c,em=vec3(0.);float glass=0.,ao=1.,wet=.06,wrap=0.;float dE=distance(w,uEye);vec4 sg=texture2D(uSign,clamp(q,0.,1.));vec2 ou=(w.xz-uOrBox.xy)/(uOrBox.zw-uOrBox.xy);float ok=uHasOr*smoothstep(0.,.02,min(min(ou.x,1.-ou.x),min(ou.y,1.-ou.y)));vec3 orc=lin(texture2D(uOr,clamp(ou,0.,1.)).rgb);vec3 dpx=dFdx(w),dpy=dFdy(w);vec2 dux=dFdx(q),duy=dFdy(q);" +
+    "void main(){if(w.y<uClip)discard;vec3 n=normalize(N),v=normalize(uEye-w);vec3 c,em=vec3(0.);float glass=0.,ao=1.,wet=.06,wrap=0.;float dE=distance(w,uEye);vec4 sg=texture2D(uSign,clamp(q,0.,1.));vec2 ou=(w.xz-uOrBox.xy)/(uOrBox.zw-uOrBox.xy);float ok=uHasOr*smoothstep(0.,.02,min(min(ou.x,1.-ou.x),min(ou.y,1.-ou.y)));vec3 orc=lin(texture2D(uOr,clamp(ou,0.,1.)).rgb);vec3 dpx=dFdx(w),dpy=dFdy(w);vec2 dux=dFdx(q),duy=dFdy(q);vec3 Tg=normalize(dpx*duy.y-dpy*dux.y+1e-6);" +
     " if(mt<.5){" +   // plastered wall (Alcacer photos: mostly bright white; trims painted; iron balconies), weathered
     "  float nb=floor(tf.x+.01),fl=fract(tf.x+.01)>.25?1.:0.,hs=tf.y,H=floor(tf.z/1000.+.0001)/10.,L=mod(tf.z,1000.),x=q.x*L,y=q.y;vec2 fw=vec2(fwidth(x),fwidth(y))*.6+.004;" +
     "  float age=fract(hs*7.13),wear=.22+.78*age*age;" +   // 0 freshly painted .. 1 old and worn, per house
@@ -180,13 +180,15 @@
     "     float sl=bx(vec2(cx,fy),vec2(-hw-.12,A.y-.20),vec2(hw+.12,A.y-.12),fw);c=mix(c,vec3(.76,.74,.70)*(.80+.25*a)*(1.-.15*wear),sl);" +   // stone sill
     "     c*=1.-.30*bx(vec2(cx,fy),vec2(-hw-.10,A.y-.34),vec2(hw+.10,A.y-.20),fw);}" +
     "    float fr=bx(vec2(cx,fy),A-vec2(.14,door?0.:.14),B+.14,fw),in_=bx(vec2(cx,fy),A,B,fw);" +
+    // the glass sits 16 cm back in the wall: seen at an angle, the side and top of the opening show
+    "    vec2 shv=clamp(vec2(dot(-v,Tg),-v.y)/max(dot(v,n),.15)*.16,-.3,.3);float inG=bx(vec2(cx,fy)+shv,A,B,fw)*in_,rv=in_-inG;" +
     "    vec3 fc=fl>.5?vec3(.60,.58,.54):tc2;" +
     "    c=mix(c,fc,fr*.92);float mull=(1.-smoothstep(.03,.03+fw.x*1.5,abs(cx)-.02))+(1.-smoothstep(.03,.03+fw.y*1.5,abs(fy-(B.y-.55))-.015));vec3 gc=vec3(.030,.034,.038);" +
     "    if(door){gc=r2<.4?vec3(.13,.065,.035):r2<.7?vec3(.05,.11,.075):vec3(.26,.25,.24);gc*=.85+.3*vn(vec2(cx*9.,fy*2.));glass=0.;}" +
     "    else if(r2<.28){gc=jc*(.80+.20*step(.5,fract(fy*9.)))*(.85+.3*vn(vec2(cx*7.,fy*3.)));}" +   // closed shutters, flaking
-    "    else{glass=in_*.9;float cu=step(.45,fract(r*7.3))*(1.-smoothstep(hw*.25,hw*.45,abs(cx)-hw*.35));gc=mix(gc,vec3(.40,.38,.34)*(.8+.3*vn(vec2(cx*25.,0.))),cu*.6);glass*=1.-cu*.5;" +   // net curtains
+    "    else{glass=inG*.9;float cu=step(.45,fract(r*7.3))*(1.-smoothstep(hw*.25,hw*.45,abs(cx)-hw*.35));gc=mix(gc,vec3(.40,.38,.34)*(.8+.3*vn(vec2(cx*25.,0.))),cu*.6);glass*=1.-cu*.5;" +   // net curtains
     "     gc=mix(gc,jc,clamp(mull,0.,1.)*.85);if(r>.90||(r>.55&&uDay<.5))gc+=vec3(.75,.44,.17)*.85*smoothstep(-.4,.9,fy-1.1)*(1.+2.5*(1.-uDay));}" +
-    "    c=mix(c,gc,in_);c*=1.-.45*in_*smoothstep(B.y-.28,B.y,fy);" +
+    "    c=mix(c,gc,inG);c=mix(c,c*vec3(.60,.59,.57),rv);c*=1.-.45*inG*smoothstep(B.y-.28,B.y,fy);" +
     "    if(bal){float rb=bx(vec2(cx,fy),vec2(-hw-.18,0.),vec2(hw+.18,1.02),fw);float bars=1.-smoothstep(.012,.012+fw.x,abs(fract(cx/.11)-.5)*.11);" +   // iron balcony
     "     float rail=1.-smoothstep(.03,.03+fw.y,abs(fy-1.)),low=1.-smoothstep(.03,.03+fw.y,abs(fy-.12));float iron=rb*clamp(bars*step(.12,fy)+rail+low,0.,1.);" +
     "     c=mix(c,vec3(.05,.05,.055),iron*.95);glass*=1.-iron;c=mix(c,vec3(.72,.71,.68),bx(vec2(cx,fy),vec2(-hw-.26,-.07),vec2(hw+.26,.07),fw));" +
@@ -296,6 +298,31 @@
     "  w.x+=.07*g*sin(uT*1.9+w.x*.35+w.z*.2)*(a_q.y+.3);w.z+=.05*g*sin(uT*2.3+w.z*.4)*(a_q.x+.3);}" +
     " else{float wd=(.13+.035*r)*(1.-.45*o.y);w=a_i.xyz+vec3(o.x*wd,-.5+o.y*(hg+.5),o.z*wd);mt=2.;tc=vec3(.115,.095,.080);}" +
     " N=nn;q=a_q;tf=vec3(0.);gl_Position=proj(w);}";
+
+  // grass near the eye (computers): tufts of blades on a grid that follows the camera, kept only where the picture
+  // from above shows vegetation; height from the terrain; swaying; lit and shadowed like the rest
+  var GRASS_VS = "attribute vec3 a_c; attribute vec2 a_g;" + TOWORLD +
+    "uniform vec2 uC,uSpan,uWH; uniform float uSp,uR,uZmin,uZr,uT,uGust,uHasOr; uniform vec3 uEye; uniform vec4 uOrBox; uniform sampler2D uHm,uSat,uOr;" +
+    "varying vec3 w; varying vec2 bq; varying vec3 gcol; varying float gk;" +
+    "float h1(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}" +
+    "float hz(vec2 t){vec4 h=texture2D(uHm,t);return uZmin+(h.r+h.g/256.)*uZr;}" +
+    "void main(){vec2 cell=uC+a_g,j=vec2(h1(cell*.731),h1(cell*1.37+3.))-.5,p=cell+j*uSp*.95;" +
+    " float d=length(p-uEye.xz),fade=1.-smoothstep(uR*.55,uR,d);" +
+    " vec2 t=vec2(p.x/uSpan.x+.5,p.y/uSpan.y+.5),tp=t*uWH-.5,i=floor(tp),f=fract(tp);vec2 e=1./uWH;vec2 t0=(i+.5)*e;" +
+    " float gz=mix(mix(hz(t0),hz(t0+vec2(e.x,0.)),f.x),mix(hz(t0+vec2(0.,e.y)),hz(t0+e),f.x),f.y);" +
+    " vec3 col=texture2D(uSat,t).rgb;vec2 ou=(p-uOrBox.xy)/(uOrBox.zw-uOrBox.xy);" +
+    " if(uHasOr>.5&&ou.x>0.&&ou.y>0.&&ou.x<1.&&ou.y<1.)col=texture2D(uOr,ou).rgb;" +
+    " float g=clamp((col.g-max(col.r,col.b))/max(col.g,.05)*6.,0.,1.)*(1.-smoothstep(.55,.75,col.g)),k=fade*smoothstep(.06,.35,g);" +
+    " if(k<.03){gl_Position=vec4(2.,2.,2.,1.);gk=0.;return;}" +
+    " float an=h1(cell*2.1)*3.1416+a_c.z*1.5708;vec2 dr=vec2(cos(an),sin(an));float hg=(.22+.36*h1(cell*5.3))*(.5+.5*k);" +
+    " vec3 pos=vec3(p.x+dr.x*a_c.x*.24,gz+a_c.y*hg,p.y+dr.y*a_c.x*.24);" +
+    " pos.xz+=vec2(.05,.035)*a_c.y*a_c.y*sin(uT*1.7+p.x*.4+p.y*.3)*(1.+1.5*uGust);" +
+    " w=pos;bq=vec2(a_c.x*.5+.5,a_c.y);gcol=col;gk=k;gl_Position=proj(pos);}";
+  var GRASS_FS = FHEAD + HQ + COMMON + "varying vec3 w; varying vec2 bq; varying vec3 gcol; varying float gk;" +
+    "void main(){if(w.y<uClip)discard;float bi=floor(bq.x*8.),fb=fract(bq.x*8.)-.5+(h1(vec2(bi,gk*17.))-.5)*.3*bq.y;" +
+    " if(abs(fb)>.46*(1.-bq.y*.92))discard;" +
+    " vec3 c=lin(gcol)*1.25*(.45+.75*bq.y)*(.80+.4*h1(vec2(bi,3.)));c=mix(c,c*vec3(1.15,1.05,.62),.35*step(.7,h1(vec2(bi,9.)))*bq.y);" +
+    " vec3 n=vec3(0.,1.,0.);float sh=shad(w,n)*cshad(w);c*=lit(n,sh,.6+.4*bq.y,1.);gl_FragColor=vec4(outc(haze(c,w)),1.);}";
 
   // sun shadow maps: depth packed into RGBA (any WebGL); leaves cut out as in the drawn crowns
   var SH_FS = FHEAD + "varying vec3 tc; varying vec2 q; varying float mt;" +
@@ -581,7 +608,16 @@
       lvInit: compile(gl, LV_VS, LV_INIT), lvDil: compile(gl, LV_VS, LV_DIL),
     };
     if (!MOBILE) { this.P.ppB = compile(gl, PP_VS, PP_BRIGHT); this.P.ppBl = compile(gl, PP_VS, PP_BLUR); this.P.ppC = compile(gl, PP_VS, PP_COMP); this.P.ppAO = compile(gl, PP_VS, PP_AO); this.depthTexExt = gl.getExtension("WEBGL_depth_texture"); }
-    if (!MOBILE) { this.P.shBld = compile(gl, BLD_VS, SH_FS); this.P.shTree = compile(gl, TREE_VS, SH_FS); }
+    if (!MOBILE) {
+      this.P.shBld = compile(gl, BLD_VS, SH_FS); this.P.shTree = compile(gl, TREE_VS, SH_FS);
+      this.P.grass = compile(gl, GRASS_VS, GRASS_FS);
+      var gc = [], gi = [], R = 30, SP = .34;                 // one tuft: two crossed quads; instances on a 60 m grid
+      [0, 1].forEach(function (qd) { [[-1, 0], [1, 0], [1, 1], [-1, 0], [1, 1], [-1, 1]].forEach(function (c) { gc.push(c[0], c[1], qd); }); });
+      for (var gy = -R; gy <= R; gy += SP) for (var gx = -R; gx <= R; gx += SP) if (gx * gx + gy * gy <= R * R) gi.push(gx, gy);
+      this.grass = { R: R, SP: SP, n: gi.length / 2, cb: gl.createBuffer(), ib: gl.createBuffer() };
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.grass.cb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(gc), gl.STATIC_DRAW);
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.grass.ib); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(gi), gl.STATIC_DRAW);
+    }
     this.lvCache = [];                               // [{src: flood frame texture, tex: its level field}]
     this.lvFB = gl.createFramebuffer();
     this.quadBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, this.quadBuf);
@@ -856,6 +892,21 @@
       gl.drawElements(gl.TRIANGLES, v.terrainMesh.nIndices, v.terrainMesh.useUint32 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, 0);
     }
     off(gl, ls, ext);
+    // grass near the eye (main view only, close to the ground)
+    if (!U.mirror && U.grass && this.P.grass) {
+      var G = this.grass; p = this.P.grass; this._common(p, U);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, v.heightmapTex); gl.uniform1i(p.u("uHm"), 0);
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, v.satelliteTex || v.hillshadeTex); gl.uniform1i(p.u("uSat"), 1);
+      this._bindOr(p, 2);
+      gl.uniform2f(p.u("uC"), Math.round(U.eyeM[0] / G.SP) * G.SP, Math.round(U.eyeM[2] / G.SP) * G.SP);
+      gl.uniform2f(p.u("uSpan"), m.width * m.cellsize, m.height * m.cellsize); gl.uniform2f(p.u("uWH"), m.width, m.height);
+      gl.uniform1f(p.u("uSp"), G.SP); gl.uniform1f(p.u("uR"), G.R); gl.uniform1f(p.u("uZmin"), m.z_min); gl.uniform1f(p.u("uZr"), m.z_max - m.z_min);
+      gl.bindBuffer(gl.ARRAY_BUFFER, G.cb); var gls = [attr(gl, p, "a_c", 3, 0, 0, false, ext)];
+      gl.bindBuffer(gl.ARRAY_BUFFER, G.ib); gls.push(attr(gl, p, "a_g", 2, 0, 0, true, ext));
+      gl.disable(gl.CULL_FACE);
+      ext.drawArraysInstancedANGLE(gl.TRIANGLES, 0, 12, G.n);
+      off(gl, gls, ext);
+    }
     // buildings
     p = this.P.bld; this._common(p, U); this._cityTex(p, S);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.bBuf);
@@ -948,6 +999,8 @@
       U.lv = Object.assign({ a: la, b: lb }, this.lvInfo);
     }
     U.sm = this.quality >= 1 ? this._shadows(S, U, eyeM, fw) : null;
+    var ge = sampleHeight(v.heightData, m.width, m.height, eyeM[0] / (m.width * m.cellsize) + .5, eyeM[2] / (m.height * m.cellsize) + .5);
+    U.grass = this.quality >= 1 && ge && ge.valid !== false && eyeM[1] - (m.z_min + ge.z * (m.z_max - m.z_min)) < 45;
     // mirror of the town in the water near the eye
     if (lvl !== null && this.quality >= 2 && v.showWater && eyeM[1] > lvl + .2) {
       var rw = Math.max(64, S.cw >> 1), rh = Math.max(64, S.ch >> 1);
