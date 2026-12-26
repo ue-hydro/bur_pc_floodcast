@@ -632,6 +632,10 @@ def _impact(b: _B) -> None:
     b.p(f"Edifícios, estradas e equipamentos do {_a('https://www.openstreetmap.org/copyright', 'OpenStreetMap')} são cruzados com a profundidade máxima: inundado a partir de 0.10 m, estrada intransitável a partir de 0.30 m, água funda a partir de 0.50 m. O rio e 20 m de margem não contam como inundação.",
         f"Buildings, roads and facilities from {_a('https://www.openstreetmap.org/copyright', 'OpenStreetMap')} are crossed with the maximum depth: flooded from 0.10 m, road impassable from 0.30 m, deep water from 0.50 m. The river and 20 m of bank do not count as flooding.",
         f"Edificios, carreteras y equipamientos de {_a('https://www.openstreetmap.org/copyright', 'OpenStreetMap')} se cruzan con la profundidad máxima: inundado desde 0.10 m, carretera intransitable desde 0.30 m, agua profunda desde 0.50 m. El río y 20 m de orilla no cuentan como inundación.")
+    cos = _a("https://www.dgterritorio.gov.pt/", "DGT")
+    b.p(f"A área com água é também repartida por uso do solo, com a carta COS 2025 da {cos}: cada célula do modelo recebe a classe do seu centro. Os arrozais têm linha própria, porque são alagados de propósito durante parte do ano.",
+        f"The area with water is also split by land use, with the COS 2025 map of {cos}: each model cell takes the class at its centre. Rice fields have their own row, because they are flooded on purpose for part of the year.",
+        f"La superficie con agua se reparte también por uso del suelo, con el mapa COS 2025 de la {cos}: cada celda del modelo toma la clase de su centro. Los arrozales tienen fila propia, porque se inundan a propósito durante parte del año.")
     b.close()
 
 

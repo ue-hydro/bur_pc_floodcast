@@ -3,16 +3,20 @@
 Inputs: the per-cell rasters written by the hydraulics post-processing (max depth, first-flooding
 time, ARR hazard class) and the OSM extract stored with the domain (``impact/osm_*.geojson``).
 Outputs counts and named lists that a civil-protection officer can act on: flooded buildings,
-flooded / impassable road length, roads cut (with first flooding time) and key facilities affected.
+flooded / impassable road length, roads cut (with first flooding time) and key facilities affected,
+and the flooded hectares per land-use class (COS 2025, when the domain has the land-use grid).
 """
 
 from __future__ import annotations
 
 import json
+import logging
 from datetime import datetime, timedelta
 from pathlib import Path
 
 import numpy as np
+
+log = logging.getLogger(__name__)
 
 FLOODED_M = 0.10      # building/road considered flooded
 IMPASSABLE_M = 0.30   # roads unsafe for ordinary vehicles (ARR H2 limit is 0.3 m for small cars)
@@ -99,6 +103,57 @@ def _densify(coords, tf, step_m: float):
             out_lon.append(lon[i - 1] + f * (lon[i] - lon[i - 1]))
             out_lat.append(lat[i - 1] + f * (lat[i] - lat[i - 1]))
     return np.array(out_lon), np.array(out_lat), length
+
+
+# COS 2025 level-4 codes -> rows of the page (first matching prefix wins). Rice is on its own: the
+# paddies are flooded on purpose for much of the year, so water there is not damage by itself.
+LANDUSE_GROUPS = (
+    ("rice", ("2.1.1.2",)),
+    ("crops", ("2.",)),
+    ("pasture", ("3.",)),
+    ("farm_buildings", ("1.2.3.",)),
+    ("urban", ("1.1.", "1.2.", "1.3.", "1.8.")),
+    ("infrastructure", ("1.",)),
+    ("agroforestry", ("4.",)),
+    ("forest", ("5.", "6.", "7.")),
+    ("wetland", ("8.", "9.")),
+)
+
+
+def landuse_group(code: str) -> str | None:
+    return next((g for g, pre in LANDUSE_GROUPS if code.startswith(pre)), None)
+
+
+def landuse(depth: np.ndarray, river: np.ndarray | None, domain_root: Path, fluxos_dir: str) -> dict | None:
+    """Flooded hectares per land-use class (``impact/landuse_<grid>.npz``, build_landuse.py). The
+    river and its bank margin count neither as flooded nor as area of a class. None when the domain
+    has no land-use file for this grid."""
+    path = Path(domain_root) / "impact" / f"landuse_{fluxos_dir}.npz"
+    if not path.is_file():
+        return None
+    with np.load(path) as z:
+        code, classes, cs, source = z["code"], z["classes"], float(z["cellsize"]), str(z["source"])
+    if code.shape != depth.shape:
+        raise ValueError(f"{path.name} is {code.shape}, the flood map is {depth.shape}: rebuild it with build_landuse.py")
+    ha = cs * cs / 1e4
+    land = np.ones(code.shape, bool) if river is None or river.shape != code.shape else ~river
+
+    def count(mask):
+        return np.bincount(code[mask & land], minlength=len(classes) + 1) * ha
+    area, wet, deep = count(np.ones_like(land)), count(depth >= FLOODED_M), count(depth >= DEEP_M)
+    groups = []
+    for key, _ in LANDUSE_GROUPS:
+        idx = [i for i, (c, _n) in enumerate(classes, 1) if landuse_group(str(c)) == key]
+        if not idx or area[idx].sum() <= 0:
+            continue
+        groups.append({
+            "group": key, "area_ha": round(float(area[idx].sum()), 1),
+            "flooded_ha": round(float(wet[idx].sum()), 2), "deep_ha": round(float(deep[idx].sum()), 2),
+            "classes": [{"code": str(classes[i - 1][0]), "name": str(classes[i - 1][1]),
+                         "flooded_ha": round(float(wet[i]), 2), "deep_ha": round(float(deep[i]), 2)}
+                        for i in sorted(idx, key=lambda i: -wet[i]) if wet[i] > 0]})
+    return {"flooded_ha": round(float(wet.sum()), 2), "area_ha": round(float(area.sum()), 1),
+            "unclassified_ha": round(float(wet[0]), 2), "box_km": round(code.shape[1] * cs / 1000), "groups": groups, "source": source}
 
 
 def compute(scn_dir: Path, domain_root: Path, info: dict, crs: str, sim_start: datetime,
@@ -211,7 +266,13 @@ def compute(scn_dir: Path, domain_root: Path, info: dict, crs: str, sim_start: d
                      "first_utc": when(float(np.nanmin(a)) if a is not None and np.isfinite(a).any() else None),
                      **timing(iy[ok], ix[ok], plon[ok], plat[ok], depth[iy[ok], ix[ok]] >= FLOODED_M)})
     pois.sort(key=lambda r: (r["first_utc"] or "9", -r["max_depth_m"]))
+    try:
+        land = landuse(depth, river, domain_root, fluxos_dir)
+    except Exception as exc:  # noqa: BLE001  (the building and road counts must not be lost with it)
+        log.warning("land-use areas not produced: %s", exc)
+        land = None
     return {
+        "landuse": land,
         "buildings_flooded": int(b_flooded), "buildings_deep": int(b_deep),
         "named_buildings": sorted(named, key=lambda r: -r["max_depth_m"])[:15],
         "roads_flooded_km": round(flooded_km, 2), "roads_impassable_km": round(impass_km, 2),

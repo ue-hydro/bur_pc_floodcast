@@ -249,6 +249,44 @@ T: dict[str, tuple[str, str]] = {
                    "<b>Roads:</b> points every 10 m along each road's centre line; length «flooded» with ≥ 0.10 m and «impassable» with ≥ 0.30 m (Australian ARR 2019 limit for small vehicles). A named or numbered road is listed as «cut» if any stretch is impassable. Bridges and tunnels are excluded (the model terrain does not represent them)."),
     "imp_m_fac": ("<b>Equipamentos:</b> os do OSM nesta área — escolas e jardins de infância, centros de saúde, farmácias, bombeiros, polícia, câmara municipal, mercados, postos de combustível, locais de culto, subestações elétricas, ETAR e estações elevatórias — com ≥ 0,10 m em algum ponto; indica-se a perigosidade ARR máxima (H1–H6).",
                   "<b>Facilities:</b> those in OSM for this area — schools and kindergartens, clinics, pharmacies, fire and police stations, town hall, markets, fuel stations, places of worship, electrical substations, wastewater and pumping stations — with ≥ 0.10 m at any point; the maximum ARR hazard (H1–H6) is shown."),
+    "lu_h": ('Área com água por uso do solo',
+        'Area with water by land use'),
+    "lu_c_use": ('Uso do solo',
+        'Land use'),
+    "lu_c_wet": ('Com água',
+        'With water'),
+    "lu_c_deep": ('Com mais de 0,5 m',
+        'Deeper than 0.5 m'),
+    "lu_c_share": ('Parte da classe no mapa',
+        'Share of the class on the map'),
+    "lu_total": ('Total',
+        'Total'),
+    "lu_none": ('Sem água fora do rio neste cenário.',
+        'No water outside the river in this scenario.'),
+    "lu_rice": ('Arrozais',
+        'Rice fields'),
+    "lu_crops": ('Culturas, vinha, pomares e olival',
+        'Crops, vineyards, orchards and olive groves'),
+    "lu_pasture": ('Pastagens',
+        'Pasture'),
+    "lu_farm_buildings": ('Instalações agrícolas e pecuárias',
+        'Farm buildings and yards'),
+    "lu_urban": ('Habitação, comércio, serviços e espaços verdes',
+        'Housing, businesses, services and parks'),
+    "lu_infrastructure": ('Estradas, caminho de ferro e outras infraestruturas',
+        'Roads, railway and other infrastructure'),
+    "lu_agroforestry": ('Montado e outras áreas agroflorestais',
+        'Montado and other agroforestry'),
+    "lu_forest": ('Floresta e matos',
+        'Forest and scrub'),
+    "lu_wetland": ('Sapais, pauis e águas interiores',
+        'Marshes and inland waters'),
+    "lu_note": ('Os arrozais são alagados de propósito durante parte do ano: água ali não significa, por si só, prejuízo. A conta é só para o mapa do modelo ({km} km × {km} km); há mais terrenos agrícolas fora dele.',
+        'Rice fields are flooded on purpose for part of the year: water there does not by itself mean damage. The figures cover only the model map ({km} km × {km} km); there is more farmland outside it.'),
+    "lu_coarse": ("<b>Atenção:</b> esta previsão usa o terreno de 20 m, que não representa os diques dos campos. A área com água, sobretudo nos arrozais, está provavelmente exagerada.",
+        "<b>Caution:</b> this forecast uses the 20 m terrain, which does not represent the field dikes. The area with water, above all in the rice fields, is probably too large."),
+    "imp_m_land": ('<b>Uso do solo:</b> Carta de Uso e Ocupação do Solo COS 2025 da Direção-Geral do Território. Cada célula do modelo recebe a classe do seu centro e conta como «com água» com ≥ 0,10 m. O rio e 20 m de margem ficam de fora.',
+        '<b>Land use:</b> the COS 2025 land-use map of the Portuguese Directorate-General for Territory (DGT). Each model cell takes the class at its centre and counts as «with water» with ≥ 0.10 m. The river and 20 m of bank are left out.'),
     "imp_m_time": ("<b>Horas:</b> o FLUXOS grava a água a cada 15 min. «Começa a ter água» = primeira gravação com ≥ 0,10 m em algum ponto do local; «Água mais alta» = instante da profundidade máxima no ponto mais fundo; «Fica seco» = primeira gravação depois da última com água em todos os pontos do local; se ainda houver água no fim da previsão, indica-se «ainda com água no fim da previsão». Horas de Lisboa; precisão ±15 min.",
                    "<b>Times:</b> FLUXOS saves the water every 15 min. «Water arrives» = first save with ≥ 0.10 m at any point of the place; «Highest water» = time of the maximum depth at the deepest point; «Dry again» = first save after the last one with water at all points of the place; if there is still water at the end of the forecast, «still wet at the end of the forecast» is shown. Lisbon time; ±15 min."),
     "imp_m_snap": ("<b>Imagem:</b> o botão 📷 abre o mapa de satélite centrado no ponto mais fundo do local, com a profundidade máxima simulada por cima.",
@@ -587,11 +625,11 @@ T: dict[str, tuple[str, str]] = {
     "credits": (
         "Projeto BUR_PC (INTERREG-POCTEP), Universidade de Évora e parceiros. "
         "Dados meteorológicos: ECMWF Open Data (IFS), licença CC-BY-4.0, © ECMWF. "
-        "Modelos: SUMMA, mizuRoute e FLUXOS (com o visualizador 3D FLUXOS e a sua camada de ruas). Mapa de base, ruas, edifícios e equipamentos: © contribuidores do OpenStreetMap (ODbL). "
+        "Modelos: SUMMA, mizuRoute e FLUXOS (com o visualizador 3D FLUXOS e a sua camada de ruas). Mapa de base, ruas, edifícios e equipamentos: © contribuidores do OpenStreetMap (ODbL). Uso do solo: COS 2025, Direção-Geral do Território. "
         "Este sítio não utiliza cookies nem ferramentas de seguimento.",
         "BUR_PC project (INTERREG-POCTEP), University of Évora and partners. "
         "Weather data: ECMWF Open Data (IFS), CC-BY-4.0 licence, © ECMWF. "
-        "Models: SUMMA, mizuRoute and FLUXOS (with the FLUXOS 3-D viewer and its street layer). Base map, streets, buildings and facilities: © OpenStreetMap contributors (ODbL). "
+        "Models: SUMMA, mizuRoute and FLUXOS (with the FLUXOS 3-D viewer and its street layer). Base map, streets, buildings and facilities: © OpenStreetMap contributors (ODbL). Land use: COS 2025, Direção-Geral do Território. "
         "This site uses no cookies and no tracking.",
     ),
 }
@@ -1554,6 +1592,30 @@ def _short_t(iso) -> str:
     return f'<time class="short" datetime="{ts.strftime("%Y-%m-%dT%H:%M:%SZ")}">{ts.strftime("%d/%m %H:%M")} UTC</time>' if ts else "–"
 
 
+def _landuse_table(i18n: _I18n, lu: dict | None, fine: bool) -> str:
+    """Flooded hectares per land-use group (impacts.landuse); nothing for forecasts made before it."""
+    if not lu:
+        return ""
+    head = f'<h3>{i18n.raw("lu_h")}</h3>'
+    groups = sorted((g for g in lu["groups"] if g["flooded_ha"] >= 0.05), key=lambda g: -g["flooded_ha"])
+    if not groups:
+        return f'<div class="landuse">{head}<p class="muted">{i18n.raw("lu_none")}</p></div>'
+
+    def ha(v):
+        return "0" if v <= 0 else ("< 0.1" if v < 0.05 else _num(v, 1))
+    rows = "".join(
+        f'<tr><td>{i18n.raw("lu_" + g["group"])}</td><td class="num">{ha(g["flooded_ha"])} ha</td>'
+        f'<td class="num">{ha(g["deep_ha"])} ha</td><td class="num">{_num(100 * g["flooded_ha"] / g["area_ha"], 1)} %</td></tr>'
+        for g in groups)
+    deep = sum(g["deep_ha"] for g in lu["groups"])
+    rows += (f'<tr class="lu-total"><td>{i18n.raw("lu_total")}</td><td class="num">{ha(lu["flooded_ha"])} ha</td>'
+             f'<td class="num">{ha(deep)} ha</td><td class="num">–</td></tr>')
+    return (f'<div class="landuse">{head}<div class="imptable"><table><thead><tr><th>{i18n.raw("lu_c_use")}</th>'
+            f'<th>{i18n.raw("lu_c_wet")}</th><th>{i18n.raw("lu_c_deep")}</th><th>{i18n.raw("lu_c_share")}</th></tr></thead>'
+            f'<tbody>{rows}</tbody></table></div><p class="muted">{i18n.raw("lu_note", km=lu["box_km"])}</p>'
+            + ("" if fine else f'<p class="notice">{i18n.raw("lu_coarse")}</p>') + '</div>')
+
+
 def _impacts_section(i18n: _I18n, scenarios: list[dict], prefix: str, data_rel: str, sub: str = "hydraulics") -> str:
     fine = sub != "hydraulics"
     """Section 4: exposure per scenario (the page-wide scenario switch picks which one shows), every
@@ -1596,11 +1658,11 @@ def _impacts_section(i18n: _I18n, scenarios: list[dict], prefix: str, data_rel: 
             f'<span><b>{im.get("buildings_deep", 0)}</b> {i18n.raw("imp_bld_deep")}</span>'
             f'<span><b>{_num(im.get("roads_flooded_km"), 1)} km</b> {i18n.raw("imp_road")}</span>'
             f'<span><b>{_num(im.get("roads_impassable_km"), 1)} km</b> {i18n.raw("imp_road_imp")}</span></div>'
-            f'{table}</div>')
+            f'{table}{_landuse_table(i18n, im.get("landuse"), fine)}</div>')
     note = "" if timed else f'<p class="notice">{i18n.raw("imp_notiming")}</p>'
     method = "<ul>" + "".join(
         f"<li>{i18n.raw(k, g=2 if fine else 20) if k == 'imp_m_depth' else i18n.raw(k)}</li>" for k in
-        ("imp_m_src", "imp_m_depth", "imp_m_bld", "imp_m_road", "imp_m_fac", "imp_m_time", "imp_m_snap",
+        ("imp_m_src", "imp_m_depth", "imp_m_bld", "imp_m_road", "imp_m_fac", "imp_m_land", "imp_m_time", "imp_m_snap",
          "imp_m_lim2" if fine else "imp_m_lim")) + "</ul>"
     return (f'<section class="card" id="impacts"><h2><span class="num">5</span>{i18n.raw("imp_h")}</h2>'
             f'<p class="muted">{i18n.raw("imp_p")}</p>{_scn_buttons(i18n, "imp-scn", available={names[k] for k in byname if k in names})}'
