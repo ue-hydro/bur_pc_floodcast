@@ -42,6 +42,7 @@ import realistic_bridges as RB  # noqa: E402  (tools/, next to this script)
 import realistic_landmarks as RL  # noqa: E402
 import realistic_roads as RR  # noqa: E402
 import realistic_shops as RS  # noqa: E402
+import realistic_ortho as RO  # noqa: E402
 
 Image.MAX_IMAGE_PIXELS = None
 
@@ -70,6 +71,9 @@ def main() -> None:
     ap.add_argument("--dem", default="dem_channel.asc", help="DEM of that grid used by the viewer (dem_banks.asc for 20 m)")
     ap.add_argument("--sat-grid", help="take tree positions and roof colours from another grid's sharper satellite picture")
     ap.add_argument("--sat-data", type=Path, help="viewer data/ folder of --sat-grid (satellite.jpg)")
+    ap.add_argument("--ortho-box", default=None,
+                    help="x0,z0,x1,z1 (viewer metres): DGT 25 cm aerial photograph of the town for ground, streets and roofs "
+                         "(default on the 2 m grid: the old town and the riverside)")
     a = ap.parse_args()
     t00 = time.time()
     rng = np.random.default_rng(7)
@@ -377,6 +381,14 @@ def main() -> None:
     write_gz(a.out / "trees.bin.gz", T.tobytes())
     print(f"trees {len(T)}, {time.time() - t00:.1f} s")
 
+    ortho = None
+    obox = a.ortho_box or ("-760,-640,1288,384" if a.grid == "fluxos_2m" else None)   # 2048 x 1024 m: 8192 x 4096 px
+    if obox:
+        try:
+            ortho = RO.build(a.domain, info, tuple(float(v) for v in obox.split(",")), a.out)
+            print("aerial photograph:", ortho["size"], "px at", ortho["res_m"], "m")
+        except Exception as e:  # noqa: BLE001 - the scene works without it
+            print("aerial photograph not built:", e)
     meta = {
         "frame": "metres from the grid centre: X east, Z south; Y = heightmap elevation (DEM datum)",
         "tile_m": TILE, "tiles": tiles,   # [centre x, centre z, first vertex, vertex count]
@@ -386,7 +398,7 @@ def main() -> None:
         "sources": {"terrain": info.get("source", ""), "buildings": city.get("source", "OpenStreetMap"),
                     "trees": "positions from the satellite picture; shapes drawn",
                     "shops": "© OpenStreetMap contributors (ODbL): which business, its name and place; shopfronts drawn"},
-        "shops": shops, "signs": bool(shops.get("signs")),
+        "shops": shops, "signs": bool(shops.get("signs")), "ortho": ortho,
         "built": time.strftime("%Y-%m-%d %H:%M"),
         # the viewer loads the scene only on this grid (the 20 m backup viewer covers another area)
         "grid": {k: json.loads((a.viewer_data / "metadata.json").read_text()).get(k) for k in ("width", "height", "cellsize", "bbox")}

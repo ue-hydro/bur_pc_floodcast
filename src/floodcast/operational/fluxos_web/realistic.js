@@ -103,12 +103,15 @@
     "varying vec3 w; varying vec2 uv;" +
     "void main(){uv=a_texcoord;w=vec3(a_position.x/u_m2w,a_position.y/u_ky+u_zmin,a_position.z/u_m2w);gl_Position=u_mvp*vec4(a_position,1.);}";
   var TER_FS = FHEAD + HQ + COMMON + LVDEC +
-    "varying vec3 w; varying vec2 uv; uniform sampler2D uSat,uHm,uLa,uLb; uniform vec2 uTx,uSatTx,uGWH; uniform float uZr,uZmin,uCell,uHasSat,uHasL,uFrac,uMs;" +
+    "varying vec3 w; varying vec2 uv; uniform sampler2D uSat,uHm,uLa,uLb,uOr; uniform vec2 uTx,uSatTx,uGWH; uniform vec4 uOrBox; uniform float uZr,uZmin,uCell,uHasSat,uHasL,uFrac,uMs,uHasOr;" +
     "float hgt(vec2 t){vec4 h=texture2D(uHm,t);return uZmin+(h.r+h.g/256.)*uZr;}" +
     "void main(){if(w.y<uClip)discard;float d=distance(w,uEye);float near=1.-smoothstep(25.,240.,d);" +
     // the satellite picture, its pixels broken up near the eye so it does not look like enlarged squares
     " vec2 jt=(vec2(vn(w.xz*.7),vn(w.zx*.7+5.3))-.5)*uSatTx*1.6*near;" +
     " vec3 c=uHasSat>.5?texture2D(uSat,uv+jt).rgb:vec3(.45,.44,.40);" +
+    // the town: the 2023 DGT picture from above (25 cm), faded in over the coarser one inside its box
+    " vec2 ou=(w.xz-uOrBox.xy)/(uOrBox.zw-uOrBox.xy);float ok=uHasOr*smoothstep(0.,.02,min(min(ou.x,1.-ou.x),min(ou.y,1.-ou.y)));" +
+    " vec3 oc=texture2D(uOr,clamp(ou,0.,1.)).rgb;c=mix(c,oc,ok);near*=1.-.65*ok;" +
     " float gr=clamp((c.g-max(c.r,c.b)*.96)*9.,0.,1.),br=clamp((c.r-c.b)*5.,0.,1.)*(1.-gr);" +   // vegetation / bare soil
     " c=lin(c);float l=dot(c,vec3(.3,.59,.11));c=mix(vec3(l),c,.72);c=c/(1.+.9*l)*1.02;" +   // sunny picture under a grey sky
     " c+=.045*(1.-smoothstep(0.,.06,l))*vec3(.9,1.,1.05)*(1.-uSunK*.5);" +                   // lift the baked sun shadows
@@ -135,11 +138,11 @@
   // buildings and trees share one fragment shader (material: 0 wall, 1 tiles, 1.5 flat roof, 2 trunk/eave, 3 leaves)
   var CITY_FS_BODY =
     "varying vec3 w,N,tc,tf; varying vec2 q; varying float mt;" +
-    "uniform sampler2D uVel,uVel2,uHm,uSign; uniform float uFrac,uHmax,uZr,uZmin; uniform vec2 uSpan;" +
+    "uniform sampler2D uVel,uVel2,uHm,uSign,uOr; uniform float uFrac,uHmax,uZr,uZmin,uHasOr; uniform vec2 uSpan; uniform vec4 uOrBox;" +
     "float bx(vec2 p,vec2 a,vec2 b,vec2 f){vec2 s=smoothstep(a-f,a+f,p)*(1.-smoothstep(b-f,b+f,p));return s.x*s.y;}" +
     "float lev(vec3 p){vec2 t=vec2(p.x/uSpan.x+.5,p.z/uSpan.y+.5);vec4 a=texture2D(uVel,t),b=texture2D(uVel2,t);" +
     " float dp=mix(a.b*step(.5,a.a),b.b*step(.5,b.a),uFrac)*uHmax;if(dp<.02)return -1e4;vec4 h=texture2D(uHm,t);return uZmin+(h.r+h.g/256.)*uZr+dp;}" +
-    "void main(){if(w.y<uClip)discard;vec3 n=normalize(N),v=normalize(uEye-w);vec3 c,em=vec3(0.);float glass=0.,ao=1.,wet=.06,wrap=0.;float dE=distance(w,uEye);vec4 sg=texture2D(uSign,clamp(q,0.,1.));vec3 dpx=dFdx(w),dpy=dFdy(w);vec2 dux=dFdx(q),duy=dFdy(q);" +
+    "void main(){if(w.y<uClip)discard;vec3 n=normalize(N),v=normalize(uEye-w);vec3 c,em=vec3(0.);float glass=0.,ao=1.,wet=.06,wrap=0.;float dE=distance(w,uEye);vec4 sg=texture2D(uSign,clamp(q,0.,1.));vec2 ou=(w.xz-uOrBox.xy)/(uOrBox.zw-uOrBox.xy);float ok=uHasOr*smoothstep(0.,.02,min(min(ou.x,1.-ou.x),min(ou.y,1.-ou.y)));vec3 orc=lin(texture2D(uOr,clamp(ou,0.,1.)).rgb);vec3 dpx=dFdx(w),dpy=dFdy(w);vec2 dux=dFdx(q),duy=dFdy(q);" +
     " if(mt<.5){" +   // plastered wall (Alcacer photos: mostly bright white; trims painted; iron balconies), weathered
     "  float nb=floor(tf.x+.01),fl=fract(tf.x+.01)>.25?1.:0.,hs=tf.y,H=floor(tf.z/1000.+.0001)/10.,L=mod(tf.z,1000.),x=q.x*L,y=q.y;vec2 fw=vec2(fwidth(x),fwidth(y))*.6+.004;" +
     "  float age=fract(hs*7.13),wear=.22+.78*age*age;" +   // 0 freshly painted .. 1 old and worn, per house
@@ -198,8 +201,9 @@
     "  float rd=.5+.5*cos(q.x/.24*2.*PI),nn=smoothstep(.05,.55,-n.z);c*=mix(1.,.55+.62*rd,kf);c*=mix(1.,.78+.30*fract(qy/.40),1.-smoothstep(.06,.30,fu));c*=.86;wet=.30*uStorm+.25*uWet;" +
     "  float lc=smoothstep(.70,.78,vn(w.xz*2.9+7.))*.6+smoothstep(.74,.80,vn(w.xz*6.3+2.))*.6;c=mix(c,lin(vec3(.62,.60,.50)),clamp(lc,0.,1.)*.22);" +
     "  c=mix(c,vec3(.045,.055,.025),(1.-rd)*kf*nn*.55*smoothstep(.35,.65,fbm(w.xz*.7+1.)));" +
+    "  c=mix(c,orc*1.25*mix(1.,.80+.36*rd,kf*.7),.55*ok*smoothstep(.03,.12,orc.r-orc.b));" +   // the roof as photographed (DGT 2023), where the picture shows tiles
     "  n=normalize(n+vec3(vn(w.xz*5.)-.5,0.,vn(w.zx*5.)-.5)*.10);" +
-    " }else if(mt<1.75){c=lin(tc)*.8;c*=.75+.5*fbm(w.xz*.6);c=mix(c,c*vec3(.70,.74,.66),smoothstep(.55,.75,fbm(w.xz*.25+9.))*.6);wet=.5*max(uStorm,uWet);float pd=smoothstep(.5,.62,fbm(w.xz*.35+3.))*max(uStorm,uWet);wet+=.4*pd;c*=1.-.35*pd;" +
+    " }else if(mt<1.75){c=lin(tc)*.8;c*=.75+.5*fbm(w.xz*.6);c=mix(c,c*vec3(.70,.74,.66),smoothstep(.55,.75,fbm(w.xz*.25+9.))*.6);wet=.5*max(uStorm,uWet);float pd=smoothstep(.5,.62,fbm(w.xz*.35+3.))*max(uStorm,uWet);wet+=.4*pd;c*=1.-.35*pd;c=mix(c,orc*1.1,.75*ok);" +
     " }else if(mt<2.5){c=tc*(.84+.16*n.y);ao=.92;wet=.1;" +
     " }else if(mt<2.9){float yy=w.y,hz=dot(w.xz,vec2(.71,.71))+dot(w.xz,vec2(.71,-.71))*.6,cr=fract(yy/.85);" +   // masonry: rammed-earth courses, weathering
     "  c=tc*(.80+.30*fbm(vec2(hz*.8,yy*1.6)));c*=1.-.20*(1.-smoothstep(0.,.07,cr));c*=1.-.16*smoothstep(.55,.8,fbm(vec2(hz*2.2,yy*.25)));ao=.85;wet=.08;" +
@@ -231,6 +235,7 @@
     // raindrops splashing on the street near the eye
     "  if(uRainNow>.01&&dE<45.){vec2 g=w.xz*3.,id=floor(g),f=fract(g)-.5;float ph=fract(uT*1.7+h1(id)*7.);float on=step(.55,h1(id+floor(uT*1.7+h1(id)*7.)*3.1));" +
     "   float rr=length(f-(h2(id)-.5)*.5);c+=vec3(.22)*on*(1.-ph)*(1.-smoothstep(.0,.035,abs(rr-ph*.32)))*uRainNow*(1.-smoothstep(20.,45.,dE));}" +
+    "  c=mix(c,orc*1.05*(.85+.3*(c.r+c.g+c.b)),.40*ok*(1.-smoothstep(25.,0.,dE)*.6));" +   // the real street surface, less close up (cars in it)
      "}else if(mt<5.5){float hf=floor(tc.x/100.)/10.,W=mod(tc.x,100.),kd=floor(tc.y+.01),hs=tc.z,x=q.x,y=q.y;vec2 fw=vec2(fwidth(x),fwidth(y))*.6+.003;" +   // shopfront (realistic_shops.py)
     "  vec3 fr=hs<.2?vec3(.09,.20,.13):hs<.38?vec3(.30,.07,.06):hs<.52?vec3(.05,.05,.055):hs<.66?vec3(.34,.21,.11):hs<.82?vec3(.84,.83,.79):vec3(.52,.53,.55);if(kd>3.5&&kd<4.5)fr=vec3(.55,.56,.58);" +
     "  c=fr*(.82+.28*fb3(vec2(x*2.3,y*3.1)+hs*9.));c*=1.-.18*(1.-smoothstep(0.,.35,y));float rs=.50;" +
@@ -387,7 +392,15 @@
   var PP_BLUR = FHEAD + "varying vec2 uv;uniform sampler2D uS;uniform vec2 uD;" +
     "void main(){vec3 c=texture2D(uS,uv).rgb*.227;c+=(texture2D(uS,uv+uD*1.385).rgb+texture2D(uS,uv-uD*1.385).rgb)*.316;" +
     " c+=(texture2D(uS,uv+uD*3.231).rgb+texture2D(uS,uv-uD*3.231).rgb)*.070;gl_FragColor=vec4(c,1.);}";
-  var PP_COMP = FHEAD + "varying vec2 uv;uniform sampler2D uS,uB;uniform vec2 uPx;uniform float uT,uDay,uSunK,uStorm;" +
+  // ambient occlusion from the depth of each pixel: corners, eaves and the foot of walls get less sky light
+  var PP_AO = FHEAD + "varying vec2 uv;uniform sampler2D uS;uniform vec2 uPx;uniform float uN,uF,uFoc,uR;" +
+    "float ld(vec2 p){float d=texture2D(uS,p).r*2.-1.;return 2.*uN*uF/(uF+uN-d*(uF-uN));}" +
+    "void main(){float d0=texture2D(uS,uv).r;if(d0>.99999){gl_FragColor=vec4(1.);return;}float z=ld(uv);" +
+    " float rp=clamp(uR*uFoc/z,3.,60.),ao=0.,ang=fract(sin(dot(uv,vec2(12.9898,78.233)))*43758.5453)*6.2832;" +
+    " for(int i=0;i<12;i++){float f=(float(i)+.5)/12.;float a=ang+float(i)*2.4;vec2 o=vec2(cos(a),sin(a))*rp*f*uPx;" +
+    "  float dz=z-ld(uv+o);ao+=smoothstep(uR*.02,uR*.25,dz)*(1.-smoothstep(uR*.8,uR*1.6,dz));}" +
+    " gl_FragColor=vec4(vec3(1.-ao/12.),1.);}";
+  var PP_COMP = FHEAD + "varying vec2 uv;uniform sampler2D uS,uB,uAO;uniform float uHasAO;uniform vec2 uPx;uniform float uT,uDay,uSunK,uStorm;" +
     "float lum(vec3 c){return dot(c,vec3(.3,.59,.11));}" +
     "float hh(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}" +
     "void main(){vec2 d=uv-.5;float r2=dot(d,d);" +
@@ -398,6 +411,7 @@
     " if(mx-mn>max(.04,mx*.12)){vec2 dir=normalize(vec2(lS-lN,lE-lW)+1e-5)*uPx;c=(texture2D(uS,uv+dir*.5).rgb+texture2D(uS,uv-dir*.5).rgb+cM*2.)*.25;}" +
     // a little colour fringing towards the corners
     " vec2 ca=d*r2*.010;c.r=mix(c.r,texture2D(uS,uv+ca).r,.6);c.b=mix(c.b,texture2D(uS,uv-ca).b,.6);" +
+    " if(uHasAO>.5){float ao=(texture2D(uAO,uv).r*2.+texture2D(uAO,uv+uPx*vec2(2.,1.)).r+texture2D(uAO,uv-uPx*vec2(1.,2.)).r)*.25;c*=mix(1.,ao,.55);}" +
     " c+=texture2D(uB,uv).rgb*mix(.28,.45,1.-uDay);" +   // bloom
     // film grade: gentle S-curve, cool shadows and warm highlights in sun, a touch richer colour
     " c=mix(c,c*c*(3.-2.*c),.22);float l=lum(c);c=mix(c,c*vec3(.94,1.,1.07),(1.-smoothstep(.0,.45,l))*.35);" +
@@ -531,6 +545,21 @@
       };
       im.src = this.base + "signs.png" + ver;
     }
+    if (meta.ortho) {                                // the town from above (realistic_ortho.py), loaded on the side
+      var oim = new Image(), self1 = this, big = !MOBILE && gl.getParameter(gl.MAX_TEXTURE_SIZE) >= 8192;
+      oim.onload = function () {
+        try {
+          var t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, oim); gl.generateMipmap(gl.TEXTURE_2D);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+          [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T].forEach(function (k) { gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE); });
+          var af = gl.getExtension("EXT_texture_filter_anisotropic");
+          if (af) gl.texParameterf(gl.TEXTURE_2D, af.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(af.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+          self1.orTex = t;
+        } catch (e) { self1.orTex = null; }
+      };
+      oim.src = this.base + (big ? "ortho.jpg" : "ortho_s.jpg") + ver;
+    }
     var B = both[0], T = both[1];
     this.nB = B.length / 12; this.tiles = meta.tiles || [[0, 0, 0, this.nB]]; this.dtiles = meta.detail_tiles || [];
     this.bBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, this.bBuf); gl.bufferData(gl.ARRAY_BUFFER, B, gl.STATIC_DRAW);
@@ -551,7 +580,7 @@
       tree: compile(gl, TREE_VS, CITY_FS), water: compile(gl, WATER_VS, WATER_FS), rain: compile(gl, RAIN_VS, RAIN_FS),
       lvInit: compile(gl, LV_VS, LV_INIT), lvDil: compile(gl, LV_VS, LV_DIL),
     };
-    if (!MOBILE) { this.P.ppB = compile(gl, PP_VS, PP_BRIGHT); this.P.ppBl = compile(gl, PP_VS, PP_BLUR); this.P.ppC = compile(gl, PP_VS, PP_COMP); }
+    if (!MOBILE) { this.P.ppB = compile(gl, PP_VS, PP_BRIGHT); this.P.ppBl = compile(gl, PP_VS, PP_BLUR); this.P.ppC = compile(gl, PP_VS, PP_COMP); this.P.ppAO = compile(gl, PP_VS, PP_AO); this.depthTexExt = gl.getExtension("WEBGL_depth_texture"); }
     if (!MOBILE) { this.P.shBld = compile(gl, BLD_VS, SH_FS); this.P.shTree = compile(gl, TREE_VS, SH_FS); }
     this.lvCache = [];                               // [{src: flood frame texture, tex: its level field}]
     this.lvFB = gl.createFramebuffer();
@@ -662,6 +691,13 @@
       gl.uniformMatrix4fv(p.u("uLM0"), false, sm[0].lm); gl.uniformMatrix4fv(p.u("uLM1"), false, sm[1].lm);
       gl.uniform4f(p.u("uSMb"), sm[0].bias, sm[1].bias, sm[0].nofs, sm[1].nofs); gl.uniform2f(p.u("uSMr"), sm[0].res, sm[1].res);
     }
+  };
+  Realistic.prototype._bindOr = function (p, unit) {
+    var gl = this.v.gl, o = this.meta && this.meta.ortho;
+    gl.uniform1f(p.u("uHasOr"), this.orTex && o ? 1 : 0);
+    if (!this.orTex || !o) return;
+    gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, this.orTex); gl.uniform1i(p.u("uOr"), unit);
+    gl.uniform4f(p.u("uOrBox"), o.box[0], o.box[1], o.box[2], o.box[3]);
   };
   // the level fields of the two flood frames shown (terrain: wet banks; water: its surface)
   Realistic.prototype._bindLv = function (p, U) {
@@ -809,6 +845,7 @@
     gl.uniform1f(p.u("uHasSat"), v.satelliteTex && v.useSatellite ? 1 : 0);
     gl.uniform2f(p.u("uSatTx"), 1 / (m.width * m.cellsize), 1 / (m.height * m.cellsize));   // uv per metre
     this._bindLv(p, U);
+    this._bindOr(p, 2);
     gl.bindBuffer(gl.ARRAY_BUFFER, v.terrainVBO);
     ls = [attr(gl, p, "a_position", 3, 20, 0, false, ext), attr(gl, p, "a_texcoord", 2, 20, 12, false, ext)];
     if (U.mirror && this._coarse()) {            // the mirror is blurred by the ripples: a coarse terrain is enough
@@ -867,6 +904,7 @@
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, S.velTexNext); gl.uniform1i(p.u("uVel2"), 1);
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, v.heightmapTex); gl.uniform1i(p.u("uHm"), 2);
     gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, this.signTex || v.heightmapTex); gl.uniform1i(p.u("uSign"), 3);
+    this._bindOr(p, 4);
     gl.uniform1f(p.u("uFrac"), v.timeFrac || 0); gl.uniform1f(p.u("uHmax"), m.h_max || 0);
     gl.uniform1f(p.u("uZr"), m.z_max - m.z_min); gl.uniform1f(p.u("uZmin"), m.z_min);
     gl.uniform2f(p.u("uSpan"), m.width * m.cellsize, m.height * m.cellsize);
@@ -974,14 +1012,31 @@
   Realistic.prototype._filmTargets = function (w, h) {
     var gl = this.v.gl, pp = this.pp;
     if (pp && pp.w === w && pp.h === h) return true;
-    if (pp) { [pp.tex, pp.b1, pp.b2].forEach(function (t) { gl.deleteTexture(t); }); gl.deleteRenderbuffer(pp.rb); [pp.fb, pp.f1, pp.f2].forEach(function (f) { gl.deleteFramebuffer(f); }); }
+    if (pp) { [pp.tex, pp.b1, pp.b2, pp.dt, pp.ao].forEach(function (t) { if (t) gl.deleteTexture(t); }); if (pp.rb) gl.deleteRenderbuffer(pp.rb); [pp.fb, pp.f1, pp.f2, pp.fa].forEach(function (f) { if (f) gl.deleteFramebuffer(f); }); }
     var bw = Math.max(16, w >> 2), bh = Math.max(16, h >> 2);
     pp = this.pp = { w: w, h: h, bw: bw, bh: bh, tex: newTex(gl, w, h, gl.LINEAR), b1: newTex(gl, bw, bh, gl.LINEAR), b2: newTex(gl, bw, bh, gl.LINEAR) };
-    pp.rb = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, pp.rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, w, h);
     pp.fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, pp.fb);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, pp.tex, 0);
-    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, pp.rb);
-    var ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    var ok = false;
+    if (this.depthTexExt && this.P.ppAO) {           // depth as a texture: the ambient occlusion reads it
+      pp.dt = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, pp.dt);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT, w, h, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
+      [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER].forEach(function (k) { gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST); });
+      [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T].forEach(function (k) { gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE); });
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, pp.dt, 0);
+      ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+      if (!ok) { gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, null, 0); gl.deleteTexture(pp.dt); pp.dt = null; }
+      else {
+        pp.aw = Math.max(16, w >> 1); pp.ah = Math.max(16, h >> 1); pp.ao = newTex(gl, pp.aw, pp.ah, gl.LINEAR);
+        pp.fa = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, pp.fa); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, pp.ao, 0);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, pp.fb);
+      }
+    }
+    if (!ok) {
+      pp.rb = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, pp.rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, w, h);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, pp.rb);
+      ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    }
     pp.f1 = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, pp.f1); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, pp.b1, 0);
     pp.f2 = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, pp.f2); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, pp.b2, 0);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -1001,8 +1056,14 @@
     pass(this.P.ppB, pp.f1, pp.bw, pp.bh, pp.tex, function (p) { gl.uniform2f(p.u("uPx"), 1 / pp.w, 1 / pp.h); });
     pass(this.P.ppBl, pp.f2, pp.bw, pp.bh, pp.b1, function (p) { gl.uniform2f(p.u("uD"), 1 / pp.bw, 0); });
     pass(this.P.ppBl, pp.f1, pp.bw, pp.bh, pp.b2, function (p) { gl.uniform2f(p.u("uD"), 0, 1 / pp.bh); });
+    var cam = this.v.camera;
+    if (pp.dt) pass(this.P.ppAO, pp.fa, pp.aw, pp.ah, pp.dt, function (p) {
+      gl.uniform2f(p.u("uPx"), 1 / pp.aw, 1 / pp.ah); gl.uniform1f(p.u("uN"), cam.near); gl.uniform1f(p.u("uF"), cam.far);
+      gl.uniform1f(p.u("uFoc"), pp.ah * .5 / Math.tan((cam.fov || .785) / 2)); gl.uniform1f(p.u("uR"), 1.6 * U.m2w);   // 1.6 m
+    });
     pass(this.P.ppC, null, S.cw, S.ch, pp.tex, function (p) {
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, pp.b1); gl.uniform1i(p.u("uB"), 1);
+      gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, pp.ao || pp.b1); gl.uniform1i(p.u("uAO"), 2); gl.uniform1f(p.u("uHasAO"), pp.ao ? 1 : 0);
       gl.uniform2f(p.u("uPx"), 1 / pp.w, 1 / pp.h); gl.uniform1f(p.u("uT"), U.T);
       gl.uniform1f(p.u("uDay"), U.day); gl.uniform1f(p.u("uSunK"), U.sunK); gl.uniform1f(p.u("uStorm"), U.storm);
     });
