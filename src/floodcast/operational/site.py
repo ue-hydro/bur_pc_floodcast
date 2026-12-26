@@ -281,6 +281,30 @@ T: dict[str, tuple[str, str]] = {
         'The use is an estimate made from maps, not an official register, and has not been checked on site.'),
     "imp_m_bldsrc": ('<b>Edifícios em falta e utilização:</b> as falhas do OpenStreetMap foram preenchidas com contornos detetados em imagens de satélite (Microsoft Global ML Building Footprints, ODbL). A utilização vem do OpenStreetMap quando existe, senão da carta COS 2025. Continuam a faltar alguns edifícios, sobretudo no centro histórico.',
         "<b>Missing buildings and use:</b> gaps in OpenStreetMap were filled with outlines detected on satellite images (Microsoft Global ML Building Footprints, ODbL). The use comes from OpenStreetMap where recorded, otherwise from the COS 2025 map. Some buildings are still missing, above all in the old town."),
+    "pp_h": ('Pessoas que podem ser afetadas',
+        'People who may be affected'),
+    "pp_internal": ('<b>Uso interno.</b> Estimativa por validar pela ANEPC. Não publicar.',
+        '<b>Internal use.</b> Estimate not yet reviewed by ANEPC. Do not publish.'),
+    "pp_c_when": ('Se a água chegar',
+        'If the water comes'),
+    "pp_c_home": ('Residentes em casa',
+        'Residents at home'),
+    "pp_c_ground": ('Destes, no rés do chão',
+        'Of these, on the ground floor'),
+    "pp_c_deep": ('Destes, com mais de 0,5 m',
+        'Of these, water over 0.5 m'),
+    "pp_night": ('de noite (20–8 h)',
+        'at night (20–8 h)'),
+    "pp_weekday": ('num dia útil (8–20 h)',
+        'on a weekday (8–20 h)'),
+    "pp_weekend": ('ao fim de semana (8–20 h)',
+        'at the weekend (8–20 h)'),
+    "pp_at_peak": ('na hora prevista da água mais alta',
+        'at the forecast time of the highest water'),
+    "pp_vuln": ('Entre os residentes dos edifícios com água: {a} com 65 anos ou mais e {b} com menos de 15 anos.',
+        'Among the residents of the buildings with water: {a} aged 65 or over and {b} under 15.'),
+    "pp_note": ('Residentes: Censos 2021 (INE), por quarteirão, repartidos pelas casas. A parte que está em casa a cada hora é uma suposição, por isso só se dão intervalos. Não inclui quem está em lojas, serviços e escolas, nem turistas, segundas habitações ou eventos.',
+        'Residents: 2021 Census (INE), per block, shared among the homes. The share at home at each hour is an assumption, so only ranges are given. People in shops, services and schools, tourists, second homes and events are not included.'),
     "lu_h": ('Área com água por uso do solo',
         'Area with water by land use'),
     "lu_c_use": ('Uso do solo',
@@ -679,7 +703,7 @@ def _esc(value) -> str:
     return html.escape("" if value is None else str(value), quote=True)
 
 
-from . import site_models  # noqa: E402
+from . import people, site_models  # noqa: E402
 from .site_es import ES, MESSAGES_ES  # noqa: E402
 
 LANGS = ("pt", "es", "en")  # display order of the language toggle
@@ -1640,6 +1664,23 @@ def _building_uses(i18n: _I18n, uses: dict | None) -> str:
             f'<tbody>{rows}</tbody></table></div><p class="muted">{i18n.raw("bu_shop", n=shops) + " " if shops else ""}{i18n.raw("bu_note")}</p></div>')
 
 
+def _people(i18n: _I18n, pp: dict | None) -> str:
+    """People who may be affected (people.py). ``pp`` is only loaded when build_site(show_people=True)."""
+    if not pp or not pp.get("buildings"):
+        return ""
+
+    def r(v):
+        return str(v[0]) if v[0] == v[1] else f"{v[0]}–{v[1]}"
+    lines = ([("at_peak", pp["at_peak"])] if pp.get("at_peak") else []) + list(pp["periods"].items())
+    rows = "".join(f'<tr{" class=lu-total" if k == "at_peak" else ""}><td>{i18n.raw("pp_" + k)}</td>'
+                   + "".join(f'<td class="num">{r(v[c])}</td>' for c in ("at_home", "ground_floor", "deep")) + "</tr>"
+                   for k, v in lines)
+    head = "".join(f'<th>{i18n.raw("pp_c_" + c)}</th>' for c in ("when", "home", "ground", "deep"))
+    return (f'<div class="landuse blduse people"><h3>{i18n.raw("pp_h")}</h3><p class="notice">{i18n.raw("pp_internal")}</p>'
+            f'<div class="imptable"><table><thead><tr>{head}</tr></thead><tbody>{rows}</tbody></table></div>'
+            f'<p>{i18n.raw("pp_vuln", a=r(pp["over_65"]), b=r(pp["under_15"]))}</p><p class="muted">{i18n.raw("pp_note")}</p></div>')
+
+
 def _landuse_table(i18n: _I18n, lu: dict | None, fine: bool) -> str:
     """Flooded hectares per land-use group (impacts.landuse); nothing for forecasts made before it."""
     if not lu:
@@ -1706,7 +1747,7 @@ def _impacts_section(i18n: _I18n, scenarios: list[dict], prefix: str, data_rel: 
             f'<span><b>{im.get("buildings_deep", 0)}</b> {i18n.raw("imp_bld_deep")}</span>'
             f'<span><b>{_num(im.get("roads_flooded_km"), 1)} km</b> {i18n.raw("imp_road")}</span>'
             f'<span><b>{_num(im.get("roads_impassable_km"), 1)} km</b> {i18n.raw("imp_road_imp")}</span></div>'
-            f'{table}{_building_uses(i18n, im.get("buildings_by_use"))}{_landuse_table(i18n, im.get("landuse"), fine)}</div>')
+            f'{table}{_building_uses(i18n, im.get("buildings_by_use"))}{_people(i18n, sc.get("people"))}{_landuse_table(i18n, im.get("landuse"), fine)}</div>')
     note = "" if timed else f'<p class="notice">{i18n.raw("imp_notiming")}</p>'
     method = "<ul>" + "".join(
         f"<li>{i18n.raw(k, g=2 if fine else 20) if k == 'imp_m_depth' else i18n.raw(k)}</li>" for k in
@@ -2310,7 +2351,7 @@ def _promote_main(data: dict, main_model: str) -> dict:
     return data
 
 
-def _load_cycle(op: Path, rel: str, test_layers=(), main_model: str = "") -> dict:
+def _load_cycle(op: Path, rel: str, test_layers=(), main_model: str = "", show_people: bool = False) -> dict:
     """Load everything we know about one cycle directory (``cycles/<id>``)."""
     cdir = op / rel
 
@@ -2322,6 +2363,8 @@ def _load_cycle(op: Path, rel: str, test_layers=(), main_model: str = "") -> dic
                 if summary:
                     summary.setdefault("scenario", sub.name)
                     summary["_forcing"] = _read_json(sub / "forcing.json")
+                    if show_people:      # internal estimate: on the page of a private copy only
+                        summary["people"] = _read_json(sub / people.FILE)
                     out.append(summary)
         return out
 
@@ -2815,11 +2858,14 @@ def build_site(
     test_layers=(),
     test_layer_cycles: int = 4,
     main_model: str = "",
+    show_people: bool = False,
 ) -> list[Path]:
     """Render the static site into ``out_dir`` and return the files written.
 
     The site is built in a sibling temporary directory and swapped into place,
-    so a half-written site is never served. (The swap is two renames; a request
+    so a half-written site is never served. ``show_people`` adds the internal people
+    estimate (people.py) to the latest page: private copies only, no command that
+    builds the public site passes it. (The swap is two renames; a request
     landing between them could briefly see a missing directory, which is
     unavoidable for directory-level swaps on a plain filesystem.)
     """
@@ -2863,7 +2909,7 @@ def build_site(
 
         pages: dict[str, str] = {}
         if latest_rel:
-            data = _load_cycle(op, latest_rel, test_layers if latest_id in test_ids else (), main_model)
+            data = _load_cycle(op, latest_rel, test_layers if latest_id in test_ids else (), main_model, show_people)
             data["webcams"] = list(webcams or [])   # live views: on the latest forecast only
             content = _cycle_content(i18n, latest, data, "", latest_rel, is_latest=True, cycle_id=latest_id)
             updated = (latest or {}).get("updated_at") or data["status"].get("finished_at") or ""
