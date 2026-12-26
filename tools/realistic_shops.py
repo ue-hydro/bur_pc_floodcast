@@ -1,0 +1,531 @@
+"""Shops, cafés, the market and street furniture of the realistic view, from OpenStreetMap.
+
+DOMAIN/osm_pois.json (Overpass extract, points in UTM 29N): every shop, café, restaurant, bank, pharmacy, hotel,
+office and market that OpenStreetMap places in the window gets a shopfront on the wall of the building it stands
+in or next to, with a sign carrying its real name (or, when OpenStreetMap has no name, what it is: CAFÉ, FARMÁCIA,
+CABELEIREIRO ...). Cafés and restaurants get awnings and tables outside where the pavement allows; pharmacies the
+green cross; the Mercado Municipal fronts on all its streets. Benches, recycling bins (ecopontos) and bus stops
+stand where OpenStreetMap has them; cars fill the car parks it maps. Street lamps are not mapped in Alcácer: wall
+lanterns are drawn every ~22 m along the town's streets and lamp posts along the riverside promenade.
+
+What is real: which business, its kind, its name and where it is. What is drawn: how each shopfront looks.
+
+Materials (the viewer's realistic.js): 5 shopfront (uv metres; tint = height*100+width, kind, random),
+6 awning (uv: metres along, 0..1 out [+10 striped]; tint = colour), 7 sign (uv in signs.png; tint.x = glows at
+night), 8 glossy paint (cars), 9 glass, 10 lamp glass (lit at night). Others as realistic_bridges.Mesher (2).
+"""
+from __future__ import annotations
+
+import hashlib
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+from shapely.geometry import LineString, Point, Polygon
+
+from realistic_landmarks import DARK, STONE, WHITE, box
+
+ATLAS, CW, CH = 2048, 408, 64           # signs.png: 5 x 32 cells of 408 x 64 px
+COLS, ROWS = ATLAS // CW, ATLAS // CH
+
+# kind code (the shopfront's interior in the viewer)
+SHOP, CAFE, REST, PHARM, BANK, CLOTH, FOOD, HAIR, CIVIC = range(9)
+KIND = {"cafe": CAFE, "pastry": CAFE, "bakery": CAFE, "bar": CAFE, "pub": CAFE, "ice_cream": CAFE, "fast_food": CAFE,
+        "restaurant": REST, "pharmacy": PHARM, "clinic": PHARM, "optician": PHARM, "dentist": PHARM, "doctors": PHARM,
+        "bank": BANK, "insurance": BANK, "estate_agent": BANK, "post_office": BANK, "architect": BANK, "company": BANK,
+        "government": BANK, "clothes": CLOTH, "shoes": CLOTH, "gift": CLOTH, "watches": CLOTH, "jewelry": CLOTH,
+        "convenience": FOOD, "supermarket": FOOD, "deli": FOOD, "greengrocer": FOOD, "butcher": FOOD,
+        "marketplace": FOOD, "variety_store": FOOD, "hairdresser": HAIR, "laundry": HAIR, "beauty": HAIR,
+        "hotel": CIVIC, "guest_house": CIVIC, "museum": CIVIC, "library": CIVIC, "townhall": CIVIC, "theatre": CIVIC}
+LABEL = {"cafe": "CAFÉ", "restaurant": "RESTAURANTE", "bar": "BAR", "pub": "BAR", "pharmacy": "FARMÁCIA",
+         "bank": "BANCO", "post_office": "CTT CORREIOS", "hairdresser": "CABELEIREIRO", "convenience": "MINIMERCADO",
+         "clothes": "PRONTO A VESTIR", "shoes": "SAPATARIA", "paint": "DROGARIA", "houseware": "DROGARIA",
+         "watches": "OURIVESARIA", "newsagent": "TABACARIA", "optician": "OCULISTA", "funeral_directors": "AGÊNCIA FUNERÁRIA",
+         "laundry": "LAVANDARIA", "lottery": "JOGOS SANTA CASA", "bookmaker": "JOGOS SANTA CASA", "bakery": "PADARIA",
+         "pastry": "PASTELARIA", "variety_store": "BAZAR", "gift": "ARTESANATO", "pet": "ANIMAIS", "insurance": "SEGUROS",
+         "estate_agent": "IMOBILIÁRIA", "architect": "ARQUITETURA", "deli": "MERCEARIA", "clinic": "CLÍNICA",
+         "library": "BIBLIOTECA", "museum": "MUSEU", "hotel": "HOTEL", "guest_house": "RESIDENCIAL",
+         "supermarket": "SUPERMERCADO", "marketplace": "MERCADO", "townhall": "CÂMARA MUNICIPAL", "car": "AUTOMÓVEIS",
+         "ice_cream": "GELADARIA", "fast_food": "SNACK-BAR", "theatre": "CINE-TEATRO", "government": "CONSERVATÓRIA",
+         "information": "TURISMO", "kiosk": "QUIOSQUE", "greengrocer": "FRUTARIA", "butcher": "TALHO"}
+# sign colours of the brands present (board, letters), plain text (no logos)
+BRAND = {"Caixa Geral de Depósitos": ((0, 74, 152), (255, 255, 255)), "Millennium bcp": ((200, 16, 88), (255, 255, 255)),
+         "Novo Banco": ((0, 140, 112), (255, 255, 255)), "Crédito Agrícola": ((0, 118, 70), (255, 255, 255)),
+         "Banco Montepio": ((30, 40, 60), (255, 255, 255)), "Banco Português de Investimento": ((240, 120, 0), (255, 255, 255)),
+         "Lidl": ((0, 75, 160), (255, 222, 0)), "Auchan Supermercado": ((255, 255, 255), (220, 0, 30)),
+         "Intermarché Super": ((220, 20, 30), (255, 255, 255))}
+FONT_DIR = Path("/System/Library/Fonts")
+FONTS = {"serif": [FONT_DIR / "Supplemental/Georgia Bold.ttf"], "sans": [FONT_DIR / "Supplemental/Arial Bold.ttf"],
+         "narrow": [FONT_DIR / "Supplemental/Arial Narrow Bold.ttf"]}
+
+
+def _font(kind, size):
+    for p in FONTS[kind] + FONTS["sans"]:
+        try:
+            return ImageFont.truetype(str(p), size)
+        except OSError:
+            continue
+    return ImageFont.load_default()
+
+
+def _h(s):
+    return int(hashlib.md5(s.encode()).hexdigest()[:8], 16) / 0xFFFFFFFF
+
+
+class Atlas:
+    """signs drawn as text on painted boards, packed in one picture (signs.png)"""
+
+    def __init__(self):
+        self.img = Image.new("RGB", (ATLAS, ATLAS), (40, 40, 40))
+        self.dr = ImageDraw.Draw(self.img)
+        self.cells = {}
+        self.cross = self._cell(("__cross__",), self._draw_cross)
+
+    def _cell(self, key, draw):
+        if key in self.cells:
+            return self.cells[key]
+        k = len(self.cells)
+        if k >= COLS * ROWS:
+            return None
+        x0, y0 = (k % COLS) * CW, (k // COLS) * CH
+        draw(x0, y0)
+        uv = ((x0 + 3) / ATLAS, (y0 + 3) / ATLAS, (x0 + CW - 3) / ATLAS, (y0 + CH - 3) / ATLAS)
+        self.cells[key] = uv
+        return uv
+
+    def _draw_cross(self, x0, y0):           # pharmacy: green cross on a dark square (left square of the cell)
+        d = self.dr
+        d.rectangle([x0, y0, x0 + CW, y0 + CH], fill=(18, 22, 20))
+        c, a, b = (x0 + CH // 2, y0 + CH // 2), 24, 8
+        d.rectangle([c[0] - a, c[1] - b, c[0] + a, c[1] + b], fill=(40, 200, 90))
+        d.rectangle([c[0] - b, c[1] - a, c[0] + b, c[1] + a], fill=(40, 200, 90))
+
+    def sign(self, text, board, ink, font):
+        def draw(x0, y0):
+            d = self.dr
+            d.rectangle([x0, y0, x0 + CW - 1, y0 + CH - 1], fill=board)
+            edge = tuple(int(v * .7) for v in board)
+            d.rectangle([x0 + 2, y0 + 2, x0 + CW - 3, y0 + CH - 3], outline=edge, width=3)
+            for size in range(44, 12, -2):
+                f = _font(font, size)
+                l, t, r, bt = d.textbbox((0, 0), text, font=f)
+                if r - l <= CW - 28 and bt - t <= CH - 18:
+                    break
+            d.text((x0 + (CW - (r - l)) / 2 - l, y0 + (CH - (bt - t)) / 2 - t), text, font=f, fill=ink)
+        return self._cell((text, board, ink, font), draw)
+
+    def save(self, path):
+        self.img.save(path, optimize=True)
+
+
+def kind_of(t):
+    for k in ("shop", "amenity", "tourism", "office", "craft"):
+        if k in t:
+            return t[k]
+    return None
+
+
+def style(name, kind, seed):
+    """board colour, letter colour and font of a sign"""
+    b = BRAND.get(name)
+    if b:
+        return b[0], b[1], "sans"
+    if kind == "pharmacy":
+        return (0, 130, 64), (255, 255, 255), "sans"
+    if kind == "post_office":
+        return (210, 20, 20), (255, 255, 255), "sans"
+    if KIND.get(kind) in (CAFE, REST):
+        pal = [((22, 58, 38), (236, 214, 160)), ((92, 22, 24), (240, 226, 190)), ((20, 20, 22), (230, 200, 120)),
+               ((86, 56, 32), (245, 235, 210)), ((235, 228, 210), (60, 30, 20))]
+        bd, ink = pal[int(seed * len(pal)) % len(pal)]
+        return bd, ink, "serif"
+    if KIND.get(kind) == CIVIC:
+        return (205, 198, 182), (40, 36, 30), "serif"
+    if KIND.get(kind) == HAIR:
+        return (18, 18, 18), (245, 245, 245), "sans"
+    pal = [((245, 243, 236), (20, 34, 80)), ((250, 250, 250), (20, 20, 20)), ((24, 44, 90), (255, 255, 255)),
+           ((150, 20, 30), (255, 255, 255)), ((230, 200, 60), (30, 30, 30))]
+    bd, ink = pal[int(seed * len(pal)) % len(pal)]
+    return bd, ink, "narrow" if seed > .5 else "sans"
+
+
+def sign_text(t, kind):
+    nm = (t.get("name") or t.get("brand") or "").strip()
+    if not nm:
+        return LABEL.get(kind, "")
+    if nm == "Banco Português de Investimento":
+        nm = "BPI"
+    return nm.upper() if len(nm) <= 24 else nm
+
+
+class Walls:
+    """street walls of the buildings: where shopfronts go, with the stretches already taken"""
+
+    def __init__(self, B, tree, tops, ground):
+        self.B, self.tree, self.tops, self.ground = B, tree, tops, ground
+        self.used = {}
+
+    def edges(self, bi):
+        e = np.array(self.B[bi].exterior.coords)[:-1]
+        if not Polygon(e).exterior.is_ccw:
+            e = e[::-1]
+        for q in range(len(e)):
+            a0, b0 = e[q], e[(q + 1) % len(e)]
+            ln = float(np.hypot(*(b0 - a0)))
+            if ln < 2.4:
+                continue
+            u = (b0 - a0) / ln
+            n = np.array([u[1], -u[0]])
+            mid = (a0 + b0) / 2 + n * 1.0
+            if any(i != bi and self.B[i].contains(Point(*mid)) for i in self.tree.query(Point(*mid))):
+                continue                         # party wall
+            yield q, a0, u, n, ln
+
+    def place(self, p2, width, maxd=16.0, only=None):
+        """the nearest free street wall to p2: (building, a0, u, n, s0, s1)"""
+        P = Point(*p2)
+        best = []
+        for bi in (only if only is not None else self.tree.query(P.buffer(maxd))):
+            if bi not in self.tops:
+                continue
+            for q, a0, u, n, ln in self.edges(bi):
+                s = float(np.clip(np.dot(np.asarray(p2) - a0, u), 0, ln))
+                d = float(np.hypot(*(a0 + u * s - p2)))
+                side = float(np.dot(np.asarray(p2) - (a0 + u * s), n))
+                if d <= maxd:
+                    best.append((d + (2.0 if side < -.5 else 0), bi, q, a0, u, n, ln, s))
+        for _, bi, q, a0, u, n, ln, s in sorted(best, key=lambda r: r[0]):
+            w = min(width, ln - .3)
+            if w < 1.8:
+                continue
+            taken = self.used.setdefault((bi, q), [])
+            for c in [s] + [s + k * d for k in range(1, 8) for d in (w * .55, -w * .55)]:
+                s0 = float(np.clip(c - w / 2, .15, ln - .15 - w))
+                if all(s0 + w + .1 <= t0 or s0 >= t1 + .1 for t0, t1 in taken):
+                    taken.append((s0, s0 + w))
+                    return bi, a0, u, n, s0, s0 + w
+        return None
+
+
+def P3(p2, y):
+    return [float(p2[0]), float(y), float(p2[1])]
+
+
+def shopfront(tri, M, atlas, W, t, kind, nm, seed, terrace_ok):
+    """one shopfront on a placed wall stretch W = (building, a0, u, n, s0, s1)"""
+    bi, a0, u, n, s0, s1 = W
+    w = s1 - s0
+    pa, pb = a0 + u * s0, a0 + u * s1
+    g = float(min(W_ground(pa, n), W_ground(pb, n)))
+    top = TOPS[bi]
+    hf = float(np.clip(top - g - .7, 2.4, 3.0))
+    o = n * .035
+    A, Bq = pa + o, pb + o
+    P = [P3(A, g - .25), P3(Bq, g - .25), P3(Bq, g + hf), P3(A, g - .25), P3(Bq, g + hf), P3(A, g + hf)]
+    uv = [[0, -.25], [w, -.25], [w, hf], [0, -.25], [w, hf], [0, hf]]
+    kd = KIND.get(kind, SHOP)
+    tri(P, [n[0], 0, n[1]], np.array(uv), 5, [round(hf * 10) * 100 + w, kd, seed])
+    # sign: on the wall above the front, or on its fascia when the house is low
+    bd, ink, font = style(t.get("brand") or t.get("name"), kind, seed)
+    txt = sign_text(t, kind)
+    cell = atlas.sign(txt, bd, ink, font) if txt else None
+    if cell:
+        y0, y1 = (g + hf + .10, g + hf + .58) if top - (g + hf) > 1.0 else (g + hf - .48, g + hf - .06)
+        sw = min(w - .1, max(1.6, (y1 - y0) * CW / CH * 1.05))
+        c = (pa + pb) / 2 + n * .07
+        L0, L1 = c - u * sw / 2, c + u * sw / 2
+        tri([P3(L0, y0), P3(L1, y0), P3(L1, y1), P3(L0, y0), P3(L1, y1), P3(L0, y1)], [n[0], 0, n[1]],
+            np.array([[cell[2], cell[3]], [cell[0], cell[3]], [cell[0], cell[1]], [cell[2], cell[3]], [cell[0], cell[1]], [cell[2], cell[1]]]),
+            7, [1.0 if kind in ("pharmacy", "hotel", "guest_house", "bar", "pub", "restaurant", "cafe") else .3, 0, 0])
+    if kind == "pharmacy":                       # green cross sticking out from the wall
+        cx = atlas.cross
+        uc = (cx[0], cx[1], cx[0] + (CH - 6) / ATLAS, cx[3])
+        base = pb - u * .35
+        yb = g + hf + .25
+        for sd in (1, -1):
+            nn = u * sd
+            q0, q1 = base + n * .15 + nn * .01, base + n * .85 + nn * .01
+            tri([P3(q0, yb), P3(q1, yb), P3(q1, yb + .7), P3(q0, yb), P3(q1, yb + .7), P3(q0, yb + .7)], [nn[0], 0, nn[1]],
+                np.array([[uc[0], uc[3]], [uc[2], uc[3]], [uc[2], uc[1]], [uc[0], uc[3]], [uc[2], uc[1]], [uc[0], uc[1]]]), 7, [3.0, 0, 0])
+        M.beam(P3(base + n * .02, yb + .35), P3(base + n * .16, yb + .35), .02, .02, DARK)
+    # awning
+    pa_ = 0 if kind == "supermarket" else {CAFE: .80, REST: .75, FOOD: .6, CLOTH: .3, SHOP: .25}.get(kd, .1)
+    if _h(nm + "aw") < pa_:
+        pal = [(.12, .30, .18), (.46, .09, .08), (.10, .14, .32), (.84, .80, .68), (.70, .34, .10), (.14, .14, .14)]
+        col = pal[int(_h(nm + "c") * len(pal)) % len(pal)]
+        stripes = 10.0 if _h(nm + "s") < .4 else 0.0
+        out = 1.35 if kd in (CAFE, REST) else 1.0
+        yt, yo = g + hf - .08, g + hf - .55
+        Ta, Tb = pa - u * .1 + n * .06, pb + u * .1 + n * .06
+        Oa, Ob = Ta + n * out, Tb + n * out
+        nrm = np.array([n[0] * .45, 1.0, n[1] * .45]) / np.hypot(.45, 1)
+        ww = w + .2
+        tri([P3(Ta, yt), P3(Tb, yt), P3(Ob, yo), P3(Ta, yt), P3(Ob, yo), P3(Oa, yo)], nrm,
+            np.array([[0, stripes], [ww, stripes], [ww, 1 + stripes], [0, stripes], [ww, 1 + stripes], [0, 1 + stripes]]), 6, col)
+        tri([P3(Oa, yo), P3(Ob, yo), P3(Ob, yo - .24), P3(Oa, yo), P3(Ob, yo - .24), P3(Oa, yo - .24)], [n[0], 0, n[1]],
+            np.array([[0, 1 + stripes], [ww, 1 + stripes], [ww, 1.24 + stripes], [0, 1 + stripes], [ww, 1.24 + stripes], [0, 1.24 + stripes]]), 6, col)
+        STATS["awnings"] += 1
+        for E, O, sd in ((Ta, Oa, -1), (Tb, Ob, 1)):
+            tri([P3(E, yt), P3(O, yo), P3(O, yo - .24)], [u[0] * sd, 0, u[1] * sd],
+                np.array([[0, stripes], [0, 1 + stripes], [0, 1.24 + stripes]]), 6, col)
+    # tables outside
+    if kd in (CAFE, REST) and terrace_ok(pa, pb, n):
+        k = max(1, min(3, int(w / 1.7)))
+        chair = [(.62, .62, .64), (.90, .90, .88), (.30, .20, .12)][int(_h(nm + "ch") * 3) % 3]
+        parasol = _h(nm + "p") < .5
+        pcol = [(.92, .90, .84), (.62, .10, .10), (.14, .30, .20)][int(_h(nm + "pc") * 3) % 3]
+        for j in range(k):
+            c2 = pa + u * (w * (j + .5) / k) + n * 1.9
+            gy = float(W_ground(c2, n * 0))
+            M.cyl(P3(c2, gy + .72), P3(c2, gy + .76), .36, (.85, .84, .80), sides=12)
+            M.cyl(P3(c2, gy), P3(c2, gy + .72), .03, DARK, sides=6, cap=False)
+            for sd in (-1, 1):
+                cc = c2 + u * sd * .62
+                box(M, cc, u, n, .2, .2, gy + .42, gy + .46, chair)
+                box(M, cc + u * sd * .19, u, n, .02, .2, gy + .46, gy + .86, chair)
+                for lx in (-.17, .17):
+                    for lz in (-.17, .17):
+                        q = cc + u * lx + n * lz
+                        M.beam(P3(q, gy), P3(q, gy + .42), .012, .012, chair, ends=False)
+            if parasol:
+                M.cyl(P3(c2, gy + .76), P3(c2, gy + 2.3), .022, (.80, .80, .78), sides=6, cap=False)
+                cone(M, c2, gy + 2.0, gy + 2.45, 1.15, pcol)
+    return True
+
+
+def cone(M, c2, y0, y1, r, col, sides=8):
+    ap = np.array(P3(c2, y1))
+    an = np.linspace(0, 2 * np.pi, sides + 1)
+    for k in range(sides):
+        a = np.array(P3((c2[0] + r * np.cos(an[k]), c2[1] + r * np.sin(an[k])), y0))
+        b = np.array(P3((c2[0] + r * np.cos(an[k + 1]), c2[1] + r * np.sin(an[k + 1])), y0))
+        nn = np.cross(b - a, ap - a)
+        nn /= np.linalg.norm(nn) or 1
+        if nn[1] < 0:
+            a, b, nn = b, a, -nn
+        M.tri([a, b, ap], nn, np.zeros((3, 2)), M.mat, col)
+        M.tri([b, a, ap], -nn, np.zeros((3, 2)), M.mat, col)
+
+
+CAR_COLS = [(.55, .56, .58)] * 6 + [(.86, .86, .85)] * 5 + [(.05, .05, .06)] * 4 + [(.12, .20, .42)] * 2 + \
+           [(.55, .06, .06)] * 2 + [(.30, .32, .30), (.45, .40, .30)]
+
+
+def car(M, c2, u, v, gy, col):
+    """a parked car, length along v"""
+    M.mat = 8
+    box(M, c2, u, v, .86, 2.12, gy + .30, gy + .92, col)
+    box(M, c2 - v * .15, u, v, .80, 1.12, gy + 1.38, gy + 1.44, col)
+    M.mat = 9
+    box(M, c2 - v * .15, u, v, .78, 1.10, gy + .92, gy + 1.38, (.03, .035, .04), top=False)
+    M.mat = 2
+    for su in (-1, 1):
+        for sv in (-1.32, 1.36):
+            q = c2 + u * su * .80 + v * sv
+            M.cyl(P3(q - u * .1, gy + .31), P3(q + u * .1, gy + .31), .31, (.04, .04, .045), sides=6, cap=False)
+
+
+def lantern(M, p2, n, y):
+    """wall lantern: iron bracket and a lit glass box"""
+    M.mat = 2
+    M.beam(P3(p2 + n * .02, y), P3(p2 + n * .48, y), .018, .018, DARK)
+    c = p2 + n * .48
+    box(M, c, (1, 0), (0, 1), .11, .11, y - .42, y - .38, DARK)
+    M.mat = 10
+    box(M, c, (1, 0), (0, 1), .09, .09, y - .38, y - .08, (.95, .85, .60), top=False)
+    M.mat = 2
+    box(M, c, (1, 0), (0, 1), .13, .13, y - .08, y - .02, DARK)
+
+
+def build(tri, M, pois, ways, utm2, ground, B, tree, tops, out_dir):
+    global TOPS, W_ground, STATS
+    TOPS = tops
+    _g = ground
+
+    def ground(x, z):                            # one point
+        return _g(np.atleast_1d(np.asarray(x, float)), np.atleast_1d(np.asarray(z, float)))[0]
+
+    def W_ground(p2, n):
+        q = np.asarray(p2) + np.asarray(n) * .6
+        return float(ground(q[0], q[1]))
+
+    walls = Walls(B, tree, tops, ground)
+    atlas = Atlas()
+    stats = STATS = dict(shops=0, signs=0, awnings=0, benches=0, ecopontos=0, bus_stops=0, lanterns=0, lamp_posts=0, cars=0)
+
+    def free(p2, r=.4):
+        P = Point(*p2).buffer(r)
+        return not any(B[i].intersects(P) for i in tree.query(P))
+
+    def terrace_ok(pa, pb, n):
+        for f in (.25, .5, .75):
+            m = pa + (pb - pa) * f
+            if not (free(m + n * 1.9, .9) and free(m + n * 3.6, .3)):
+                return False
+        return True
+
+    P2 = [(p, utm2([p["utm"]])[0]) for p in pois]
+    # the market first (fronts on all its street walls), then the shops nearest to their building first
+    market = [x for x in P2 if x[0]["tags"].get("name") == "Mercado Municipal"]
+    for p, xy in market:
+        hit = tree.query(Point(*xy).buffer(25))
+        bi = min(hit, key=lambda i: B[i].distance(Point(*xy))) if len(hit) else None
+        if bi is None:
+            continue
+        first = True
+        for q, a0, u, n, ln in list(walls.edges(bi)):
+            if ln < 3:
+                continue
+            Wp = walls.place(a0 + u * ln / 2, min(ln - .4, 7.0), maxd=1, only=[bi])
+            if Wp:
+                t = dict(p["tags"]) if first else {"shop": "greengrocer"}
+                shopfront(tri, M, atlas, Wp, t if first else {"name": ""}, "marketplace" if first else "greengrocer",
+                          p["id"] + str(q), _h(p["id"] + str(q)), terrace_ok)
+                first = False
+                stats["shops"] += 1
+    shops = []
+    for p, xy in P2:
+        t = p["tags"]
+        k = kind_of(t)
+        if not k or t.get("name") == "Mercado Municipal" or k in ("parking", "bench", "recycling", "waste_basket", "toilets",
+                                                                    "drinking_water", "fountain", "bicycle_parking", "school",
+                                                                    "kindergarten", "artwork", "viewpoint", "picnic_site",
+                                                                    "camp_site", "caravan_site", "attraction", "atm", "post_box",
+                                                                    "telephone", "taxi", "marina", "bird_hide", "playground",
+                                                                    "swimming_pool", "fire_station", "police", "information",
+                                                                    "vending_machine", "ship", "memorial", "wayside_cross",
+                                                                    "archaeological_site", "kiosk", "fuel", "car_wash", "yes"):
+            continue
+        hit = tree.query(Point(*xy).buffer(16))
+        d = min((B[i].distance(Point(*xy)) for i in hit), default=99)
+        shops.append((d, p, xy, k))
+    for d, p, xy, k in sorted(shops, key=lambda r: r[0]):
+        t = p["tags"]
+        wid = 9.0 if k == "supermarket" else 4.2 if KIND.get(k) in (BANK, REST) else 3.4
+        Wp = walls.place(xy, wid)
+        if not Wp:
+            continue
+        shopfront(tri, M, atlas, Wp, t, k, p["id"], _h(p["id"]), terrace_ok)
+        stats["shops"] += 1
+    # furniture where OpenStreetMap has it, turned along the nearest street
+    lines = []
+    for wy in ways:
+        tg = wy.get("tags") or {}
+        if "highway" in tg and len(wy.get("utm") or []) >= 2:
+            lines.append((tg, LineString(utm2(wy["utm"]))))
+
+    def along(xy):
+        P = Point(*xy)
+        tg, ln = min(lines, key=lambda r: r[1].distance(P))
+        s = ln.project(P)
+        a, b = np.array(ln.interpolate(max(0, s - 1)).coords[0]), np.array(ln.interpolate(min(ln.length, s + 1)).coords[0])
+        u = (b - a) / (np.hypot(*(b - a)) or 1)
+        n = np.array([u[1], -u[0]])
+        c = np.array(ln.interpolate(s).coords[0])
+        if np.dot(np.asarray(xy) - c, n) < 0:
+            n = -n
+        return u, n                               # n: from the street towards the point
+    M.mat = 2
+    for p, xy in P2:
+        t = p["tags"]
+        am = t.get("amenity")
+        if am == "bench" and lines:
+            u, n = along(xy)
+            gy = float(ground(*xy))
+            wood = (.42, .28, .16)
+            for sx in (-.75, .75):
+                box(M, xy + u * sx, u, n, .04, .24, gy, gy + .44, DARK)
+            box(M, xy, u, n, .95, .23, gy + .42, gy + .47, wood)
+            box(M, xy + n * .24, u, n, .95, .03, gy + .55, gy + .90, wood)
+            stats["benches"] += 1
+        elif am == "recycling" and lines:
+            u, n = along(xy)
+            gy = float(ground(*xy))
+            for j, col in enumerate(((.10, .34, .70), (.95, .78, .10), (.16, .50, .22))):
+                c = xy + u * (j - 1) * 1.55
+                box(M, c, u, n, .70, .70, gy, gy + 1.55, col)
+                box(M, c, u, n, .74, .74, gy + 1.55, gy + 1.65, (.30, .30, .30))
+            stats["ecopontos"] += 1
+        elif t.get("highway") == "bus_stop":
+            gy = float(ground(*xy))
+            M.cyl(P3(xy, gy), P3(xy, gy + 2.7), .04, (.55, .56, .58), sides=6)
+            box(M, np.asarray(xy) + [0, .05], (1, 0), (0, 1), .25, .02, gy + 2.2, gy + 2.7, (.10, .30, .65))
+            stats["bus_stops"] += 1
+        elif am in ("drinking_water", "fountain"):
+            gy = float(ground(*xy))
+            box(M, xy, (1, 0), (0, 1), .18, .18, gy, gy + .95, STONE)
+    # lanterns on the walls along the town's streets; lamp posts along the riverside promenade
+    town = {"residential", "pedestrian", "living_street", "tertiary", "secondary", "primary", "unclassified", "footway", "steps"}
+    river = ("Passeio do Sado", "Avenida João Soares Branco")
+    for tg, ln in lines:
+        if tg.get("highway") not in town:
+            continue
+        riv = tg.get("name") in river
+        step = 24.0 if riv else 22.0
+        for s in np.arange(step / 2, ln.length, step):
+            c = np.array(ln.interpolate(s).coords[0])
+            a, b = np.array(ln.interpolate(max(0, s - 1)).coords[0]), np.array(ln.interpolate(min(ln.length, s + 1)).coords[0])
+            u = (b - a) / (np.hypot(*(b - a)) or 1)
+            n = np.array([u[1], -u[0]])
+            if riv:
+                sd = n if free(c + n * 7, 3) or not free(c - n * 7, 3) else -n   # the open side (the river)
+                q = c + sd * 4.0
+                if not free(q, .5):
+                    continue
+                gy = float(ground(*q))
+                M.mat = 2
+                M.cyl(P3(q, gy), P3(q, gy + 4.2), .07, (.14, .18, .16), sides=8)
+                lantern(M, q - sd * .02, -sd, gy + 4.35)
+                stats["lamp_posts"] += 1
+                continue
+            hit = tree.query(Point(*c).buffer(8))
+            bestw = None
+            for bi in hit:
+                if bi not in tops:
+                    continue
+                d = B[bi].exterior.distance(Point(*c))
+                if d < 7 and (bestw is None or d < bestw[0]):
+                    bestw = (d, bi)
+            if not bestw:
+                continue
+            ext = B[bestw[1]].exterior
+            pw = np.array(ext.interpolate(ext.project(Point(*c))).coords[0])
+            nw = c - pw
+            nl = np.hypot(*nw)
+            if nl < .5:
+                continue
+            nw /= nl
+            gy = float(ground(*(pw + nw * .6)))
+            y = min(gy + 3.7, tops[bestw[1]] - .5)
+            if y - gy < 2.6:
+                continue
+            lantern(M, pw, nw, y)
+            stats["lanterns"] += 1
+    # cars in the car parks OpenStreetMap maps
+    rng = np.random.default_rng(5)
+    for wy in ways:
+        tg = wy.get("tags") or {}
+        if tg.get("amenity") != "parking" or len(wy.get("utm") or []) < 4:
+            continue
+        poly = Polygon(utm2(wy["utm"])).buffer(0)
+        if poly.is_empty or poly.area < 60 or poly.area > 40000:
+            continue
+        rr = np.array(poly.minimum_rotated_rectangle.exterior.coords)[:4]
+        e1, e2 = rr[1] - rr[0], rr[2] - rr[1]
+        u = e1 / np.hypot(*e1) if np.hypot(*e1) >= np.hypot(*e2) else e2 / np.hypot(*e2)
+        v = np.array([-u[1], u[0]])
+        inner = poly.buffer(-1.2)
+        c0 = np.array(poly.centroid.coords[0])
+        L = np.hypot(*e1) + np.hypot(*e2)
+        for i in np.arange(-L, L, 2.6):
+            for j in np.arange(-L, L, 11.0):
+                for row in (0, 1):
+                    c = c0 + u * i + v * (j + row * 5.0)
+                    if not inner.contains(Point(*c)) or not free(c, 1.8) or rng.random() > .50:
+                        continue
+                    car(M, c, u, v * (1 if row else -1), float(ground(*c)), CAR_COLS[int(rng.random() * len(CAR_COLS))])
+                    stats["cars"] += 1
+    M.mat = 2
+    stats["signs"] = len(atlas.cells)
+    atlas.save(Path(out_dir) / "signs.png")
+    return stats

@@ -41,6 +41,7 @@ from shapely.strtree import STRtree
 import realistic_bridges as RB  # noqa: E402  (tools/, next to this script)
 import realistic_landmarks as RL  # noqa: E402
 import realistic_roads as RR  # noqa: E402
+import realistic_shops as RS  # noqa: E402
 
 Image.MAX_IMAGE_PIXELS = None
 
@@ -151,6 +152,13 @@ def main() -> None:
     BT = RL.match(B, opolys, otags)             # OpenStreetMap tags under each footprint
     rng2 = np.random.default_rng(11)            # chimneys (kept apart from the heights' random stream)
     churches, clock_towers, n_chim = [], [], 0
+    tops = {}                                   # roof-foot height of each building (shopfronts, lanterns)
+    big_box = set()                             # supermarkets (OpenStreetMap): plain walls, no house windows
+    if (a.domain / "osm_pois.json").is_file():
+        for pp in json.loads((a.domain / "osm_pois.json").read_text())["pois"]:
+            if pp["tags"].get("shop") == "supermarket":
+                q2 = Point(*utm2([pp["utm"]])[0])
+                big_box.update(i for i in tree.query(q2.buffer(3)) if B[i].distance(q2) < 3)
     n_dsm = n_rec = n_est = 0
     for bi, p in enumerate(B):
         tws = RL.tower_spec(lspec, BT[bi])
@@ -185,6 +193,7 @@ def main() -> None:
         if chs:                                 # church: white nave of its own height, gabled roof, few windows
             H, flat, hs = chs["nave_m"], False, .04
         top = gt + H
+        tops[bi] = top
         if chs:
             churches.append((p, top, chs))
         for q in range(len(e)):                 # walls
@@ -195,7 +204,7 @@ def main() -> None:
             n = np.array([(b0 - a0)[1], -(b0 - a0)[0]]) / ln
             mid = (a0 + b0) / 2 + n * .7
             party = any(i != bi and B[i].contains(Point(*mid)) for i in tree.query(Point(*mid)))
-            nb = 0 if (ln < 2.3 or party or chs) else max(1, round(ln / 2.9))   # churches: openings drawn by realistic_landmarks
+            nb = 0 if (ln < 2.3 or party or chs or bi in big_box) else max(1, round(ln / 2.9))   # churches: openings drawn by realistic_landmarks
             P = [[a0[0], g - 1, a0[1]], [b0[0], g - 1, b0[1]], [b0[0], top, b0[1]],
                  [a0[0], g - 1, a0[1]], [b0[0], top, b0[1]], [a0[0], top, a0[1]]]
             uv = np.array([[0, g - 1 - gt], [1, g - 1 - gt], [1, H], [0, g - 1 - gt], [1, H], [0, H]])
@@ -292,6 +301,15 @@ def main() -> None:
                               (SX / 2, SZ / 2), tree, B, oxy, st.get("old_town_m", 0))
         DET["on"] = False
         print(f"streets: {n_st} ways, {m_st / 1000:.1f} km")
+    # ---- shops, cafés, the market, benches, ecopontos, bus stops, lanterns, parked cars (realistic_shops.py)
+    shops = {}
+    if (a.domain / "osm_pois.json").is_file() and (a.domain / "osm_detail.json").is_file():
+        a.out.mkdir(parents=True, exist_ok=True)
+        DET["on"] = True
+        shops = RS.build(tri, M, json.loads((a.domain / "osm_pois.json").read_text())["pois"],
+                         json.loads((a.domain / "osm_detail.json").read_text())["ways"], utm2, ground, B, tree, tops, a.out)
+        DET["on"] = False
+        print("shops and street furniture:", ", ".join(f"{k} {v}" for k, v in shops.items()))
     # ---- bridges (the LiDAR terrain has them taken out): drawn from photographs, see bridges.json
     bridges_drawn = RB.build_all(M, bctx, bspec, (SX / 2, SZ / 2))
     n_bridge = len(bridges_drawn)
@@ -366,7 +384,9 @@ def main() -> None:
         "span_m": [SX, SZ], "n_buildings": len(B), "n_vertices": int(len(mesh)), "n_trees": int(len(T)), "n_bridges": n_bridge, "bridges": bridges_drawn,
         "heights": {"lidar": n_dsm, "openstreetmap": n_rec, "estimated": n_est},
         "sources": {"terrain": info.get("source", ""), "buildings": city.get("source", "OpenStreetMap"),
-                    "trees": "positions from the satellite picture; shapes drawn"},
+                    "trees": "positions from the satellite picture; shapes drawn",
+                    "shops": "© OpenStreetMap contributors (ODbL): which business, its name and place; shopfronts drawn"},
+        "shops": shops, "signs": bool(shops.get("signs")),
         "built": time.strftime("%Y-%m-%d %H:%M"),
         # the viewer loads the scene only on this grid (the 20 m backup viewer covers another area)
         "grid": {k: json.loads((a.viewer_data / "metadata.json").read_text()).get(k) for k in ("width", "height", "cellsize", "bbox")}

@@ -135,11 +135,11 @@
   // buildings and trees share one fragment shader (material: 0 wall, 1 tiles, 1.5 flat roof, 2 trunk/eave, 3 leaves)
   var CITY_FS_BODY =
     "varying vec3 w,N,tc,tf; varying vec2 q; varying float mt;" +
-    "uniform sampler2D uVel,uVel2,uHm; uniform float uFrac,uHmax,uZr,uZmin; uniform vec2 uSpan;" +
+    "uniform sampler2D uVel,uVel2,uHm,uSign; uniform float uFrac,uHmax,uZr,uZmin; uniform vec2 uSpan;" +
     "float bx(vec2 p,vec2 a,vec2 b,vec2 f){vec2 s=smoothstep(a-f,a+f,p)*(1.-smoothstep(b-f,b+f,p));return s.x*s.y;}" +
     "float lev(vec3 p){vec2 t=vec2(p.x/uSpan.x+.5,p.z/uSpan.y+.5);vec4 a=texture2D(uVel,t),b=texture2D(uVel2,t);" +
     " float dp=mix(a.b*step(.5,a.a),b.b*step(.5,b.a),uFrac)*uHmax;if(dp<.02)return -1e4;vec4 h=texture2D(uHm,t);return uZmin+(h.r+h.g/256.)*uZr+dp;}" +
-    "void main(){if(w.y<uClip)discard;vec3 n=normalize(N),v=normalize(uEye-w);vec3 c;float glass=0.,ao=1.,wet=.06,wrap=0.;float dE=distance(w,uEye);" +
+    "void main(){if(w.y<uClip)discard;vec3 n=normalize(N),v=normalize(uEye-w);vec3 c,em=vec3(0.);float glass=0.,ao=1.,wet=.06,wrap=0.;float dE=distance(w,uEye);vec4 sg=texture2D(uSign,clamp(q,0.,1.));" +
     " if(mt<.5){" +   // plastered wall (Alcacer photos: mostly bright white; trims painted; iron balconies), weathered
     "  float nb=floor(tf.x+.01),fl=fract(tf.x+.01)>.25?1.:0.,hs=tf.y,H=floor(tf.z/1000.+.0001)/10.,L=mod(tf.z,1000.),x=q.x*L,y=q.y;vec2 fw=vec2(fwidth(x),fwidth(y))*.6+.004;" +
     "  float age=fract(hs*7.13),wear=.22+.78*age*age;" +   // 0 freshly painted .. 1 old and worn, per house
@@ -206,7 +206,7 @@
     " }else if(mt<3.5){" +   // leaves
     "  vec2 u=q-.5;float an=atan(u.y,u.x),rr=length(u);float k=.34+.09*sin(an*4.+tc.x*90.)+.09*sin(an*11.+tc.y*160.);if(rr>k||vn(q*9.+tc.xy*190.)<.36)discard;" +
     "  c=tc*tc*2.6*(.72+.55*vn(q*9.+tc.yz*70.));c=mix(c,vec3(dot(c,vec3(.33))),.12);ao=1.;wet=.10;n=normalize(n);wrap=1.;" +
-    " }else{float sf=floor(tc.x+.01),hw=tc.y,al=q.x,ac=q.y;float fa=fwidth(al)+fwidth(ac)+1e-4;ao=1.;float sw=max(uStorm,uWet);" +   // street surfaces (realistic_roads.py)
+    " }else if(mt<4.5){float sf=floor(tc.x+.01),hw=tc.y,al=q.x,ac=q.y;float fa=fwidth(al)+fwidth(ac)+1e-4;ao=1.;float sw=max(uStorm,uWet);" +   // street surfaces (realistic_roads.py)
     "  if(sf<.5){c=vec3(.15,.15,.16)*(.82+.30*fbm(w.xz*1.1))*(.9+.2*vn(w.xz*11.));c*=1.+.18*smoothstep(.62,.82,fbm(w.xz*.12+4.));wet=.22+.55*sw;" +   // asphalt, patched and stained
     "   c*=1.-.25*smoothstep(.62,.70,fb3(w.xz*.35+1.));c=mix(c,vec3(.22,.22,.22),smoothstep(.70,.72,fb3(w.xz*.18+6.))*.6);" +
     "   if(tc.z>.5){float k=(1.-smoothstep(.03,.03+fa*.7,abs(ac)-.06))*step(.45,fract(al/7.));float e=1.-smoothstep(.03,.03+fa*.7,abs(abs(ac)-(hw-.4))-.06);c=mix(c,vec3(.78,.78,.74)*(.75+.3*vn(w.xz*3.)),clamp(k+e,0.,1.)*.85*(1.-.5*smoothstep(.5,.8,fb3(w.xz*.6))));}" +
@@ -222,11 +222,41 @@
     "  }else{c=vec3(.70,.69,.66)*(.85+.2*fbm(w.xz*2.));wet=.2;}" +   // kerb stone
     // raindrops splashing on the street near the eye
     "  if(uRainNow>.01&&dE<45.){vec2 g=w.xz*3.,id=floor(g),f=fract(g)-.5;float ph=fract(uT*1.7+h1(id)*7.);float on=step(.55,h1(id+floor(uT*1.7+h1(id)*7.)*3.1));" +
-    "   float rr=length(f-(h2(id)-.5)*.5);c+=vec3(.22)*on*(1.-ph)*(1.-smoothstep(.0,.035,abs(rr-ph*.32)))*uRainNow*(1.-smoothstep(20.,45.,dE));}}" +
+    "   float rr=length(f-(h2(id)-.5)*.5);c+=vec3(.22)*on*(1.-ph)*(1.-smoothstep(.0,.035,abs(rr-ph*.32)))*uRainNow*(1.-smoothstep(20.,45.,dE));}" +
+     "}else if(mt<5.5){float hf=floor(tc.x/100.)/10.,W=mod(tc.x,100.),kd=floor(tc.y+.01),hs=tc.z,x=q.x,y=q.y;vec2 fw=vec2(fwidth(x),fwidth(y))*.6+.003;" +   // shopfront (realistic_shops.py)
+    "  vec3 fr=hs<.2?vec3(.09,.20,.13):hs<.38?vec3(.30,.07,.06):hs<.52?vec3(.05,.05,.055):hs<.66?vec3(.34,.21,.11):hs<.82?vec3(.84,.83,.79):vec3(.52,.53,.55);if(kd>3.5&&kd<4.5)fr=vec3(.55,.56,.58);" +
+    "  c=fr*(.82+.28*fb3(vec2(x*2.3,y*3.1)+hs*9.));c*=1.-.18*(1.-smoothstep(0.,.35,y));float rs=.50;" +
+    "  if(fract(hs*13.)<.35&&y<rs-.04&&y>0.){vec2 g=vec2(x,y)/.14,id=floor(g),f=fract(g);float pat=step(.5,abs(f.x-.5)+abs(f.y-.5));c=mix(vec3(.80,.82,.84),vec3(.10,.22,.55),pat*.85)*(.85+.2*h1(id));c*=1.-.35*(1.-smoothstep(0.,.07,min(min(f.x,1.-f.x),min(f.y,1.-f.y))));}" +   // azulejo tiles under the window
+    "  if(y<0.)c=vec3(.62,.60,.56)*(.8+.3*vn(vec2(x*4.,y)));" +   // stone step
+    "  float dw=min(1.,W*.30),dx=fract(hs*7.)<.5?W-dw*.5-.25:W*.5,ty=hf-.42;" +
+    "  float dr=bx(vec2(x,y),vec2(dx-dw*.5+.06,0.),vec2(dx+dw*.5-.06,ty-.06),fw);" +
+    "  float wn=bx(vec2(x,y),vec2(.20,rs),vec2(W-.20,ty),fw)*(1.-bx(vec2(x,y),vec2(dx-dw*.5-.08,-1.),vec2(dx+dw*.5+.08,9.),fw));" +
+    "  float nm=max(1.,floor((W-.4)/1.3)),cw=(W-.4)/nm,mx=(.5-abs(fract((x-.2)/cw)-.5))*cw,mul=1.-smoothstep(.03,.03+fw.x,mx);" +
+    "  float op=max(wn*(1.-mul),dr);" +
+    // what is seen inside, by the kind of business
+    "  vec3 inr=vec3(.05,.045,.04);float shelf=step(.82,fract(y*2.6));vec2 ce=floor(vec2(x*5.,y*2.6));vec3 gd=mix(vec3(.6,.2,.15),vec3(.2,.4,.6),h1(ce))*(.4+.6*h1(ce+3.));" +
+    "  if(kd<.5||(kd>5.5&&kd<6.5)){inr=mix(inr,gd,.6*step(.2,fract(y*2.6)))+shelf*vec3(.35);}" +   // goods on shelves
+    "  else if(kd<2.5){inr=y<1.05?vec3(.16,.10,.06):vec3(.07,.05,.04);inr+=step(1.45,y)*step(y,1.85)*mix(vec3(.25,.12,.05),vec3(.10,.30,.12),h1(floor(vec2(x*11.,0.))))*.8;}" +   // counter and bottles
+    "  else if(kd<3.5){inr=vec3(.55,.58,.56)*(.6+.4*shelf)+gd*.25*(1.-shelf);}" +   // pharmacy: white shelves
+    "  else if(kd<4.5){inr=vec3(.32,.33,.34)+vec3(.25,.05,.05)*bx(vec2(fract(x*.5),y),vec2(.3,1.1),vec2(.7,1.9),fw)*.8;}" +   // bank: bright, posters
+    "  else if(kd<5.5){inr=vec3(.10,.09,.09)+mix(vec3(.6,.15,.2),vec3(.15,.3,.6),h1(floor(vec2(x*2.5,0.))))*bx(vec2(fract(x*2.5),y),vec2(.25,.8),vec2(.75,1.9),fw)*.7;}" +   // clothes on mannequins
+    "  else if(kd<7.5){inr=vec3(.30)*step(1.2,y)*step(y,1.9)+vec3(.05);}" +   // hairdresser: mirrors
+    "  else{inr=vec3(.14,.10,.07);}" +
+    "  inr*=.8+.5*smoothstep(ty-.8,ty-.1,y);vec3 gc=inr;" +
+    "  if(dr>0.)gc=mix(inr*.7,fr,1.-bx(vec2(x,y),vec2(dx-dw*.5+.16,.12),vec2(dx+dw*.5-.16,ty-.16),fw));" +   // door frame
+    "  c=mix(c,gc*.55,op);glass=op*.72;em=inr*op*(.22+1.8*(1.-uDay));wet=.12;ao=1.;c=mix(c,fr*.8,mul*wn);" +
+    " }else if(mt<6.5){float st=step(9.,q.y),v=q.y-st*10.,x=q.x;c=tc;" +   // awning: canvas, striped or plain, scalloped edge
+    "  if(st>.5)c=mix(c,vec3(.86,.84,.78),step(.5,fract(x/.5)));" +
+    "  if(v>1.){if(v>1.24-.07*(1.-abs(sin(x*PI/.3))))discard;}" +
+    "  c*=.82+.22*fb3(vec2(x*1.4,v*2.5));c=mix(c,c*vec3(.92,.90,.82)+.03,.3);c*=1.-.25*smoothstep(.55,1.2,v)*vn(vec2(x*3.,1.));wet=.10;ao=.95;" +
+    " }else if(mt<7.5){c=lin(sg.rgb)*1.15*(.92+.12*fb3(w.xz*2.+w.y*3.));wet=.18;em=c*(1.-uDay)*clamp(tc.x-.3,0.,3.)*.5;" +   // sign (signs.png)
+    " }else if(mt<8.5){c=tc;glass=.30;wet=.25;ao=.9;" +   // glossy car paint
+    " }else if(mt<9.5){c=tc;glass=.85;ao=.8;" +   // car windows
+    " }else{c=tc*.35;em=vec3(1.,.80,.50)*(.10+2.2*(1.-uDay));ao=1.;}" +   // lantern glass
     " float sh=shad(w,n)*cshad(w);" +
     " c*=lit(n,sh,ao,wrap);vec3 r=reflect(-v,n);float f=.03+.97*pow(1.-max(dot(n,v),0.),5.);vec3 sr=sky(vec3(r.x,abs(r.y),r.z));" +
     " c=mix(c,sr,clamp(f*wet*1.6,0.,.55));if(glass>0.)c=mix(c,sr*.85,glass*clamp(.16+f,0.,.9));" +
-    " c+=sunC()*pow(max(dot(r,uSunL),0.),220.)*(wet*1.5+glass*2.)*sh*uSunK;" +   // sun glints on wet stone and glass
+    " c+=sunC()*pow(max(dot(r,uSunL),0.),220.)*(wet*1.5+glass*2.)*sh*uSunK;c+=em;" +   // sun glints on wet stone and glass; lit shop windows, signs and lanterns
     " gl_FragColor=vec4(outc(haze(c,w)),1.);}";
   var CITY_FS = "#extension GL_OES_standard_derivatives : enable\n" + FHEAD + HQ + COMMON + CITY_FS_BODY;
 
@@ -445,6 +475,15 @@
     var ver = "?v=" + encodeURIComponent(meta.built || "");   // a rebuilt scene is fetched again
     var both = await Promise.all([fetchGz(this.base + "buildings.bin.gz" + ver), fetchGz(this.base + "trees.bin.gz" + ver)]);
     this.meta = meta;
+    if (meta.signs) {                                // shop signs with their real names (realistic_shops.py)
+      try {
+        var im = new Image(); im.src = this.base + "signs.png" + ver; await im.decode();
+        this.signTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.signTex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im); gl.generateMipmap(gl.TEXTURE_2D);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T].forEach(function (k) { gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE); });
+      } catch (e) { this.signTex = null; }
+    }
     var B = both[0], T = both[1];
     this.nB = B.length / 12; this.tiles = meta.tiles || [[0, 0, 0, this.nB]]; this.dtiles = meta.detail_tiles || [];
     this.bBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, this.bBuf); gl.bufferData(gl.ARRAY_BUFFER, B, gl.STATIC_DRAW);
@@ -779,6 +818,7 @@
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, S.velTex); gl.uniform1i(p.u("uVel"), 0);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, S.velTexNext); gl.uniform1i(p.u("uVel2"), 1);
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, v.heightmapTex); gl.uniform1i(p.u("uHm"), 2);
+    gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, this.signTex || v.heightmapTex); gl.uniform1i(p.u("uSign"), 3);
     gl.uniform1f(p.u("uFrac"), v.timeFrac || 0); gl.uniform1f(p.u("uHmax"), m.h_max || 0);
     gl.uniform1f(p.u("uZr"), m.z_max - m.z_min); gl.uniform1f(p.u("uZmin"), m.z_min);
     gl.uniform2f(p.u("uSpan"), m.width * m.cellsize, m.height * m.cellsize);
@@ -911,9 +951,9 @@
   Realistic.prototype.label = function () {
     var h = (this.meta && this.meta.heights) || {}, lidar = (h.lidar || 0) > (h.estimated || 0);
     return txt(
-      "Vista ilustrativa: edifícios" + (lidar ? "" : " (alturas estimadas)") + ", fachadas, ruas, monumentos, pontes e árvores são desenhados a partir de fotografias e do OpenStreetMap, não medidos. A profundidade e a extensão da água vêm da previsão.",
-      "Illustrative view: buildings" + (lidar ? "" : " (estimated heights)") + ", house fronts, streets, monuments, bridges and trees are drawn from photographs and OpenStreetMap, not measured. Water depth and extent come from the forecast.",
-      "Vista ilustrativa: edificios" + (lidar ? "" : " (alturas estimadas)") + ", fachadas, calles, monumentos, puentes y árboles están dibujados a partir de fotografías y OpenStreetMap, no medidos. La profundidad y la extensión del agua vienen de la previsión.");
+      "Vista ilustrativa: edifícios" + (lidar ? "" : " (alturas estimadas)") + ", fachadas, lojas, ruas, monumentos, pontes e árvores são desenhados a partir de fotografias e do OpenStreetMap, não medidos. A profundidade e a extensão da água vêm da previsão.",
+      "Illustrative view: buildings" + (lidar ? "" : " (estimated heights)") + ", house fronts, shops, streets, monuments, bridges and trees are drawn from photographs and OpenStreetMap, not measured. Water depth and extent come from the forecast.",
+      "Vista ilustrativa: edificios" + (lidar ? "" : " (alturas estimadas)") + ", fachadas, tiendas, calles, monumentos, puentes y árboles están dibujados a partir de fotografías y OpenStreetMap, no medidos. La profundidad y la extensión del agua vienen de la previsión.");
   };
   Realistic.prototype.ui = function () {
     var b = this.btn, l = this.lab;

@@ -1,0 +1,3587 @@
+{
+"source": "© OpenStreetMap contributors (ODbL), Overpass API extract 2026-12-26; shops, cafés, services, market, benches, recycling, bus stops; points (ways as centres) in UTM 29N (EPSG:32629)",
+"pois": [
+{
+"id": "n339741299",
+"tags": {
+"amenity": "restaurant",
+"name": "Hortelã da Ribeira"
+},
+"utm": [
+542920.54,
+4247140.61
+]
+},
+{
+"id": "n1490188830",
+"tags": {
+"amenity": "parking"
+},
+"utm": [
+542471.87,
+4247231.87
+]
+},
+{
+"id": "n1490203208",
+"tags": {
+"amenity": "parking"
+},
+"utm": [
+542627.48,
+4247075.73
+]
+},
+{
+"id": "n1490741183",
+"tags": {
+"amenity": "parking",
+"orientation": "parallel",
+"parking": "street_side"
+},
+"utm": [
+542904.67,
+4247128.09
+]
+},
+{
+"id": "n1555494901",
+"tags": {
+"addr:city": "Alcácer do Sal",
+"addr:housenumber": "14",
+"addr:postcode": "7580-206",
+"addr:street": "Avenida José Saramago",
+"amenity": "clinic",
+"email": "ulsla.ucc.alcacer@ulsla.min-saude.pt",
+"healthcare": "clinic",
+"name": "UCC Alcácer do Sal",
+"operator": "Serviço Nacional de Saúde",
+"operator:short": "SNS",
+"operator:type": "public",
+"operator:wikidata": "Q1299901",
+"phone": "+351 265610500",
+"wheelchair": "yes"
+},
+"utm": [
+542800.57,
+4247667.48
+]
+},
+{
+"id": "n1555494904",
+"tags": {
+"leisure": "swimming_pool"
+},
+"utm": [
+542318.95,
+4247759.79
+]
+},
+{
+"id": "n1556014659",
+"tags": {
+"amenity": "toilets",
+"check_date": "2023-09-10",
+"fee": "no",
+"wheelchair": "yes"
+},
+"utm": [
+542439.55,
+4247037.31
+]
+},
+{
+"id": "n1556014660",
+"tags": {
+"amenity": "post_office"
+},
+"utm": [
+543264.01,
+4246964.68
+]
+},
+{
+"id": "n1556014664",
+"tags": {
+"amenity": "bank",
+"brand": "Crédito Agrícola",
+"brand:wikidata": "Q10262017",
+"brand:wikipedia": "pt:Crédito Agrícola",
+"name": "Crédito Agrícola",
+"operator": "Crédito Agrícola",
+"operator:alt_name": "Caixa de Crédito Agrícola",
+"operator:wikidata": "Q10262017",
+"operator:wikipedia": "pt:Crédito Agrícola"
+},
+"utm": [
+543240.97,
+4246979.96
+]
+},
+{
+"id": "n1556014673",
+"tags": {
+"amenity": "drinking_water"
+},
+"utm": [
+542394.05,
+4247047.57
+]
+},
+{
+"id": "n1556014678",
+"tags": {
+"amenity": "atm"
+},
+"utm": [
+542511.7,
+4247085.29
+]
+},
+{
+"id": "n1556014688",
+"tags": {
+"amenity": "bank",
+"brand": "Millennium bcp",
+"brand:wikidata": "Q118581",
+"brand:wikipedia": "pt:Banco Comercial Português",
+"name": "Millennium bcp",
+"official_name": "Banco Comercial Português",
+"operator": "Banco Comercial Português",
+"operator:wikidata": "Q118581",
+"operator:wikipedia": "pt:Banco Comercial Português"
+},
+"utm": [
+543184.47,
+4247029.13
+]
+},
+{
+"id": "n1556014696",
+"tags": {
+"amenity": "library",
+"check_date": "2025-02-14",
+"name": "Biblioteca Municipal"
+},
+"utm": [
+542674.13,
+4247092.12
+]
+},
+{
+"id": "n1556014699",
+"tags": {
+"leisure": "marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+},
+"utm": [
+542730.07,
+4247086.68
+]
+},
+{
+"id": "n1556014706",
+"tags": {
+"amenity": "toilets",
+"fee": "no",
+"shower": "no",
+"wheelchair": "yes"
+},
+"utm": [
+542691.28,
+4246945.66
+]
+},
+{
+"id": "n1556014719",
+"tags": {
+"information": "office",
+"tourism": "information"
+},
+"utm": [
+542528.79,
+4247087.48
+]
+},
+{
+"id": "n1556014733",
+"tags": {
+"amenity": "fire_station",
+"name": "Bombeiros Alcácer do Sal"
+},
+"utm": [
+541819.73,
+4248061.66
+]
+},
+{
+"id": "n1556024105",
+"tags": {
+"addr:city": "Alcácer do Sal",
+"addr:postcode": "7580-236",
+"addr:street": "Rua Joaquim Soeiro Pereira Gomes",
+"amenity": "police",
+"name": "GNR - Posto Territorial de Alcácer do Sal",
+"operator": "Guarda Nacional Republicana",
+"operator:wikidata": "Q1280906",
+"operator:wikipedia": "pt:Guarda Nacional Republicana",
+"short_name": "GNR"
+},
+"utm": [
+543623.07,
+4247034.76
+]
+},
+{
+"id": "n1557366375",
+"tags": {
+"name": "Alcaforest",
+"shop": "car"
+},
+"utm": [
+542498.84,
+4248051.58
+]
+},
+{
+"id": "n1558286286",
+"tags": {
+"amenity": "parking"
+},
+"utm": [
+543682.58,
+4246949.44
+]
+},
+{
+"id": "n1558286297",
+"tags": {
+"amenity": "parking"
+},
+"utm": [
+543639.07,
+4247064.24
+]
+},
+{
+"id": "n1558286419",
+"tags": {
+"bus": "yes",
+"highway": "bus_stop",
+"public_transport": "platform"
+},
+"utm": [
+543687.5,
+4246948.88
+]
+},
+{
+"id": "n1558286426",
+"tags": {
+"amenity": "parking"
+},
+"utm": [
+543632.59,
+4246964.11
+]
+},
+{
+"id": "n1558286436",
+"tags": {
+"amenity": "parking"
+},
+"utm": [
+543689.72,
+4247015.28
+]
+},
+{
+"id": "n1558286439",
+"tags": {
+"amenity": "parking"
+},
+"utm": [
+543600.83,
+4247030.2
+]
+},
+{
+"id": "n1558286491",
+"tags": {
+"amenity": "parking"
+},
+"utm": [
+543683.45,
+4246961.11
+]
+},
+{
+"id": "n1558328712",
+"tags": {
+"amenity": "parking",
+"parking": "street_side"
+},
+"utm": [
+543089.59,
+4247083.28
+]
+},
+{
+"id": "n1558328713",
+"tags": {
+"amenity": "taxi"
+},
+"utm": [
+543185.93,
+4246974.2
+]
+},
+{
+"id": "n1558328723",
+"tags": {
+"amenity": "bank",
+"brand": "Banco Montepio",
+"brand:wikidata": "Q1946091",
+"brand:wikipedia": "pt:Banco Montepio",
+"name": "Banco Montepio",
+"operator": "Associação Mutualista Montepio",
+"operator:wikidata": "Q1946091",
+"operator:wikipedia": "pt:Banco Montepio"
+},
+"utm": [
+543202.68,
+4247003.81
+]
+},
+{
+"id": "n1558405474",
+"tags": {
+"amenity": "parking"
+},
+"utm": [
+542473.92,
+4248030.53
+]
+},
+{
+"id": "n1558405478",
+"tags": {
+"amenity": "pub"
+},
+"utm": [
+542295.46,
+4248018.17
+]
+},
+{
+"id": "n1558405553",
+"tags": {
+"amenity": "parking"
+},
+"utm": [
+542437.43,
+4247956.81
+]
+},
+{
+"id": "n1559380197",
+"tags": {
+"check_date": "2024-09-27",
+"disused:hotel": "yes",
+"name": "Ordem de Santiago",
+"note": "Encerrado (data de atualização: junho de 2017)",
+"tourism": "hotel"
+},
+"utm": [
+543038.65,
+4247131.25
+]
+},
+{
+"id": "n1563556913",
+"tags": {
+"amenity": "parking"
+},
+"utm": [
+542612.03,
+4247399.22
+]
+},
+{
+"id": "n1563556914",
+"tags": {
+"amenity": "parking",
+"parking": "surface"
+},
+"utm": [
+542380.86,
+4247785.32
+]
+},
+{
+"id": "n1563556917",
+"tags": {
+"amenity": "parking"
+},
+"utm": [
+542737.53,
+4247396.56
+]
+},
+{
+"id": "n1563556924",
+"tags": {
+"amenity": "parking"
+},
+"utm": [
+542362.95,
+4247357.3
+]
+},
+{
+"id": "n1563556925",
+"tags": {
+"amenity": "parking"
+},
+"utm": [
+542272.9,
+4247552.82
+]
+},
+{
+"id": "n1563556926",
+"tags": {
+"amenity": "parking"
+},
+"utm": [
+542447.09,
+4247665.27
+]
+},
+{
+"id": "n1563556927",
+"tags": {
+"amenity": "parking"
+},
+"utm": [
+542520.52,
+4247363.2
+]
+},
+{
+"id": "n1563556936",
+"tags": {
+"amenity": "parking"
+},
+"utm": [
+542316.69,
+4247511.52
+]
+},
+{
+"id": "n1563556937",
+"tags": {
+"amenity": "parking"
+},
+"utm": [
+542429.88,
+4247730.51
+]
+},
+{
+"id": "n1563556945",
+"tags": {
+"amenity": "parking"
+},
+"utm": [
+543061.08,
+4247198.6
+]
+},
+{
+"id": "n1563556951",
+"tags": {
+"amenity": "parking"
+},
+"utm": [
+542447.74,
+4247363.34
+]
+},
+{
+"id": "n1563556954",
+"tags": {
+"amenity": "parking"
+},
+"utm": [
+542601.51,
+4247438.35
+]
+},
+{
+"id": "n1563556960",
+"tags": {
+"amenity": "parking",
+"parking": "surface"
+},
+"utm": [
+542314.61,
+4247792.86
+]
+},
+{
+"id": "n1563556962",
+"tags": {
+"amenity": "parking"
+},
+"utm": [
+542933.6,
+4247288.92
+]
+},
+{
+"id": "n1563556965",
+"tags": {
+"amenity": "parking"
+},
+"utm": [
+542835.31,
+4247707.92
+]
+},
+{
+"id": "n1563556967",
+"tags": {
+"amenity": "parking",
+"parking": "street_side"
+},
+"utm": [
+542787.72,
+4247561.72
+]
+},
+{
+"id": "n1563556982",
+"tags": {
+"amenity": "parking"
+},
+"utm": [
+542519.42,
+4247545.25
+]
+},
+{
+"id": "n1563556987",
+"tags": {
+"amenity": "taxi"
+},
+"utm": [
+542831.97,
+4247370.8
+]
+},
+{
+"id": "n1563556990",
+"tags": {
+"amenity": "parking"
+},
+"utm": [
+542403.67,
+4247814.36
+]
+},
+{
+"id": "n1564142024",
+"tags": {
+"tourism": "viewpoint"
+},
+"utm": [
+542074.46,
+4247199.01
+]
+},
+{
+"id": "n1569968082",
+"tags": {
+"amenity": "restaurant",
+"name": "Café Sado"
+},
+"utm": [
+543067.62,
+4247118.06
+]
+},
+{
+"id": "n1569968141",
+"tags": {
+"amenity": "cafe",
+"name": "Pastelaria Gaby"
+},
+"utm": [
+543076.62,
+4247110.88
+]
+},
+{
+"id": "n1569968186",
+"tags": {
+"amenity": "cafe",
+"name": "Café Califa"
+},
+"utm": [
+543119.79,
+4247083.41
+]
+},
+{
+"id": "n1574013522",
+"tags": {
+"amenity": "theatre"
+},
+"utm": [
+542526.14,
+4247121.57
+]
+},
+{
+"id": "n1574013599",
+"tags": {
+"leisure": "marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+},
+"utm": [
+542351.12,
+4246978.15
+]
+},
+{
+"id": "n1574013607",
+"tags": {
+"tourism": "viewpoint"
+},
+"utm": [
+542589.29,
+4247190.39
+]
+},
+{
+"id": "n1574013685",
+"tags": {
+"tourism": "viewpoint"
+},
+"utm": [
+542712.7,
+4247217.65
+]
+},
+{
+"id": "n1574276384",
+"tags": {
+"amenity": "recycling"
+},
+"utm": [
+543328.49,
+4246867.22
+]
+},
+{
+"id": "n1578469751",
+"tags": {
+"amenity": "recycling"
+},
+"utm": [
+543496.21,
+4247092.78
+]
+},
+{
+"id": "n1578469757",
+"tags": {
+"amenity": "recycling"
+},
+"utm": [
+543629.87,
+4247075.3
+]
+},
+{
+"id": "n1578469760",
+"tags": {
+"amenity": "atm"
+},
+"utm": [
+542724.85,
+4247333.45
+]
+},
+{
+"id": "n1578469764",
+"tags": {
+"amenity": "atm"
+},
+"utm": [
+542599.74,
+4248070.77
+]
+},
+{
+"id": "n1578469775",
+"tags": {
+"amenity": "atm"
+},
+"utm": [
+542816.7,
+4247625.33
+]
+},
+{
+"id": "n1578469778",
+"tags": {
+"addr:city": "Alcácer do Sal",
+"addr:postcode": "7580-119",
+"amenity": "bank",
+"branch": "Alcácer do Sal",
+"branch:type": "retail",
+"brand": "Caixa Geral de Depósitos",
+"brand:website": "https://www.cgd.pt/",
+"brand:wikidata": "Q1026044",
+"brand:wikipedia": "pt:Caixa Geral de Depósitos",
+"contact:facebook": "caixageraldedepositos",
+"contact:instagram": "caixageraldedepositos",
+"contact:linkedin": "https://www.linkedin.com/company/caixageraldedepositos/",
+"contact:phone": "+351 217 900 790",
+"contact:youtube": "http://www.youtube.com/user/mediacgd",
+"name": "Caixa Geral de Depósitos",
+"opening_hours": "Mo-Fr 08:30-15:00; Sa,Su,PH off",
+"operator": "Caixa Geral de Depósitos",
+"operator:wikidata": "Q1026044",
+"operator:wikipedia": "pt:Caixa Geral de Depósitos",
+"ref": "1500",
+"short_name": "CGD",
+"source:contact": "website",
+"source:opening_hours": "website",
+"website": "https://www.cgd.pt/Corporativo/Rede-CGD/Pages/ALCACER-DO-SAL.aspx"
+},
+"utm": [
+543280.12,
+4247017.88
+]
+},
+{
+"id": "n1578469783",
+"tags": {
+"amenity": "atm"
+},
+"utm": [
+543275.84,
+4247029.05
+]
+},
+{
+"id": "n1578469796",
+"tags": {
+"amenity": "recycling",
+"location": "overground",
+"recycling_type": "container"
+},
+"utm": [
+543346.62,
+4246937.03
+]
+},
+{
+"id": "n1578469821",
+"tags": {
+"amenity": "recycling",
+"recycling_type": "container"
+},
+"utm": [
+543287.0,
+4247044.98
+]
+},
+{
+"id": "n1578469824",
+"tags": {
+"amenity": "recycling"
+},
+"utm": [
+543578.86,
+4247234.62
+]
+},
+{
+"id": "n1578469858",
+"tags": {
+"amenity": "marketplace",
+"name": "Mercado Municipal"
+},
+"utm": [
+543332.11,
+4246934.15
+]
+},
+{
+"id": "n1578469862",
+"tags": {
+"amenity": "bank",
+"atm": "yes",
+"brand": "Banco Português de Investimento",
+"brand:wikidata": "Q537886",
+"brand:wikipedia": "pt:Banco Português de Investimento",
+"name": "BPI",
+"official_name": "Banco Português de Investimento",
+"operator": "Banco Português de Investimento",
+"operator:wikidata": "Q537886",
+"operator:wikipedia": "pt:Banco Português de Investimento",
+"short_name": "BPI",
+"wheelchair": "limited"
+},
+"utm": [
+543133.69,
+4247072.46
+]
+},
+{
+"id": "n1578469865",
+"tags": {
+"amenity": "atm"
+},
+"utm": [
+542430.05,
+4248172.06
+]
+},
+{
+"id": "n1578576104",
+"tags": {
+"name": "EMSUAS",
+"office": "company"
+},
+"utm": [
+540769.43,
+4248093.49
+]
+},
+{
+"id": "n1578592162",
+"tags": {
+"amenity": "parking"
+},
+"utm": [
+542327.19,
+4247461.29
+]
+},
+{
+"id": "n1613243399",
+"tags": {
+"leisure": "marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+},
+"utm": [
+542785.31,
+4247020.14
+]
+},
+{
+"id": "n2966251680",
+"tags": {
+"name": "Salácia",
+"tourism": "hotel"
+},
+"utm": [
+543085.05,
+4247112.08
+]
+},
+{
+"id": "n2966251681",
+"tags": {
+"amenity": "cafe",
+"name": "Pastelaria"
+},
+"utm": [
+543082.24,
+4247107.64
+]
+},
+{
+"id": "n2966251683",
+"tags": {
+"addr:city": "Alcácer do Sal",
+"addr:postcode": "7580-117",
+"addr:street": "Largo Luís de Camões",
+"amenity": "restaurant",
+"cuisine": "portuguese",
+"name": "Arrisca e Petisca",
+"opening_hours": "09:00-13:00, 15:00-19:00",
+"phone": "+351 265 612 343",
+"shop": "bookmaker",
+"website": "https://www.facebook.com/casamaximo",
+"wheelchair": "yes"
+},
+"utm": [
+543092.83,
+4247102.49
+]
+},
+{
+"id": "n2966251685",
+"tags": {
+"shop": "newsagent"
+},
+"utm": [
+543105.38,
+4247094.78
+]
+},
+{
+"id": "n2966251686",
+"tags": {
+"amenity": "restaurant",
+"name": "O Poço"
+},
+"utm": [
+543109.09,
+4247092.19
+]
+},
+{
+"id": "n2966251687",
+"tags": {
+"name": "Casa dos Passarinhos",
+"shop": "pet"
+},
+"utm": [
+543112.34,
+4247089.63
+]
+},
+{
+"id": "n2966251688",
+"tags": {
+"name": "Sado",
+"shop": "optician"
+},
+"utm": [
+543115.2,
+4247087.36
+]
+},
+{
+"id": "n2966251689",
+"tags": {
+"shop": "kiosk"
+},
+"utm": [
+543028.92,
+4247116.38
+]
+},
+{
+"id": "n2966251690",
+"tags": {
+"shop": "gift",
+"tourism": "yes"
+},
+"utm": [
+543101.51,
+4247038.76
+]
+},
+{
+"id": "n2966251692",
+"tags": {
+"shop": "hairdresser"
+},
+"utm": [
+543096.7,
+4247100.61
+]
+},
+{
+"id": "n2966251694",
+"tags": {
+"amenity": "restaurant",
+"name": "Retiro Sadino"
+},
+"utm": [
+542989.73,
+4247130.17
+]
+},
+{
+"id": "n2966251695",
+"tags": {
+"office": "insurance"
+},
+"utm": [
+543221.62,
+4246985.56
+]
+},
+{
+"id": "n2966251700",
+"tags": {
+"amenity": "restaurant"
+},
+"utm": [
+543135.16,
+4247099.38
+]
+},
+{
+"id": "n2966251701",
+"tags": {
+"amenity": "marketplace",
+"name": "Banca de venda de camarão"
+},
+"utm": [
+543124.75,
+4247062.35
+]
+},
+{
+"id": "n2966251722",
+"tags": {
+"leisure": "playground"
+},
+"utm": [
+544049.77,
+4247384.93
+]
+},
+{
+"id": "n2966267675",
+"tags": {
+"amenity": "cafe",
+"name": "Girassol"
+},
+"utm": [
+544080.39,
+4247462.77
+]
+},
+{
+"id": "n3040850214",
+"tags": {
+"access": "yes",
+"amenity": "toilets",
+"changing_table": "no",
+"fee": "no",
+"wheelchair": "yes"
+},
+"utm": [
+543108.15,
+4247041.49
+]
+},
+{
+"id": "n3666207747",
+"tags": {
+"air_conditioning": "yes",
+"amenity": "restaurant",
+"check_date": "2025-02-14",
+"cuisine": "pizza",
+"indoor_seating": "yes",
+"name": "Sal no Rio",
+"outdoor_seating": "yes"
+},
+"utm": [
+542597.97,
+4247071.25
+]
+},
+{
+"id": "n3666207748",
+"tags": {
+"addr:housenumber": "23",
+"addr:postcode": "7580-114",
+"addr:street": "Rua Marquês de Pombal",
+"air_conditioning": "no",
+"amenity": "restaurant",
+"cuisine": "regional",
+"diet:vegetarian": "no",
+"name": "Tasca do Barrocas",
+"opening_hours": "Fr-Su 11:45-23:00; Mo, We-Th 12:30-15:00, 19:00-23:00",
+"outdoor_seating": "no",
+"phone": "+351960085332",
+"wheelchair": "no"
+},
+"utm": [
+542906.42,
+4247140.49
+]
+},
+{
+"id": "n4204065089",
+"tags": {
+"description": "crane nests",
+"leisure": "bird_hide"
+},
+"utm": [
+541832.19,
+4245903.78
+]
+},
+{
+"id": "n4204065199",
+"tags": {
+"description": "stork nests",
+"leisure": "bird_hide"
+},
+"utm": [
+541360.3,
+4247523.39
+]
+},
+{
+"id": "n4220514543",
+"tags": {
+"addr:city": "Alcácer do Sal",
+"addr:country": "PT",
+"addr:postcode": "7580-509",
+"addr:street": "Estrada Nacional Nº 5",
+"alt_name": "Conservatória do Registo Civil/Predial/Comercial",
+"email": "crcpcom.alcacer-sal@dgrn.mj.pt",
+"fax": "+351 265 610 409",
+"government": "register_office",
+"name": "Conservatória",
+"office": "government",
+"phone": "+351 265 610 400"
+},
+"utm": [
+543510.66,
+4246990.79
+]
+},
+{
+"id": "n4424094670",
+"tags": {
+"amenity": "restaurant",
+"description": "Close mondays. Pizzas Pastas",
+"name": "Lugar dos Grandes",
+"outdoor_seating": "yes"
+},
+"utm": [
+542574.49,
+4247419.22
+]
+},
+{
+"id": "n4907319648",
+"tags": {
+"addr:city": "Alcácer do Sal",
+"addr:housenumber": "4",
+"addr:postcode": "7580-162",
+"addr:street": "Rua António Machado Santos",
+"amenity": "marketplace",
+"name": "Alkazar Gourmet",
+"phone": "+351 265 088 739",
+"website": "https://www.facebook.com/alkazar.gourmethelenac.silva"
+},
+"utm": [
+543010.58,
+4247134.9
+]
+},
+{
+"id": "n4918973439",
+"tags": {
+"addr:city": "Alcácer do Sal",
+"addr:postcode": "7580-117",
+"addr:street": "Largo Luís de Camões",
+"description": "Jogos Santa Casa: Euromilhões, Placard, Lotaria e Raspadinhas",
+"email": "casa.maximo@sapo.pt",
+"name": "Casa Máximo",
+"opening_hours": "Mo-Fr 08:30-19:00; Sa 08:30-13:00",
+"phone": "+351 265 612 343",
+"shop": "bookmaker"
+},
+"utm": [
+543101.42,
+4247097.44
+]
+},
+{
+"id": "n4918973440",
+"tags": {
+"addr:city": "Alcacer do Sal",
+"addr:housenumber": "16",
+"addr:postcode": "7580-117",
+"addr:street": "Largo Luís de Camões",
+"amenity": "bank",
+"atm": "yes",
+"brand": "Novo Banco",
+"brand:wikidata": "Q17488861",
+"brand:wikipedia": "pt:Novo Banco",
+"contact:fax": "+351 265248174",
+"contact:phone": "+351 265248173",
+"name": "Novo Banco",
+"operator": "Novo Banco",
+"operator:old_name": "Banco Espírito Santo",
+"operator:old_name:short": "BES",
+"operator:wikidata": "Q17488861",
+"operator:wikipedia": "pt:Novo Banco",
+"ref": "B1147",
+"ref_name": "Alcácer Sal",
+"wheelchair": "no"
+},
+"utm": [
+543088.46,
+4247105.02
+]
+},
+{
+"id": "n4959494122",
+"tags": {
+"addr:city": "Alcácer do Sal",
+"addr:housenumber": "12",
+"addr:street": "Rua do Convento de Aracelli",
+"alt_name": "Cripta Arqueológica do castelo de Alcácer do Sal",
+"archaeological_site": "settlement",
+"charge": "3.60 EUR",
+"email": "cripta.arqueologica@m-alcacerdosal.pt",
+"fee": "yes",
+"historic": "archaeological_site",
+"historic:civilization": "prehistoric;ancient_roman;islamic_iberia;medieval_christianity",
+"historic:period": "iron-age;late_antiquity;medieval",
+"layer": "-1",
+"name": "Cripta Arqueológica",
+"opening_hours": "Sep-Jun: Tu-Su 09:00-12:30,14:00-17:30; Jul-Aug: 09:30-13:00,15:00-18:30",
+"phone": "+351 265 612 058",
+"postal_code": "7580-197",
+"tourism": "museum",
+"website": "https://cm-alcacerdosal.pt/locais/cripta-arqueologica-do-castelo/"
+},
+"utm": [
+542439.12,
+4247225.8
+]
+},
+{
+"id": "n5156868873",
+"tags": {
+"addr:city": "Alcácer do Sal",
+"addr:housenumber": "1",
+"addr:postcode": "7580-125",
+"addr:street": "Praça Pedro Nunes",
+"amenity": "townhall",
+"fax": "+351 265 247 003",
+"name": "Câmara Municipal de Alcácer do Sal",
+"opening_hours": "Mo-Fr 09:00-17:00",
+"phone": "+351 265 610 040",
+"townhall:type": "city",
+"wikidata": "Q72155894"
+},
+"utm": [
+542563.07,
+4247077.02
+]
+},
+{
+"id": "n5165260696",
+"tags": {
+"information": "map",
+"map_size": "region",
+"map_type": "scheme",
+"name": "Concelho de Alcácer do Sal",
+"tourism": "information"
+},
+"utm": [
+542701.88,
+4246942.37
+]
+},
+{
+"id": "n5581318825",
+"tags": {
+"amenity": "office",
+"office": "camping",
+"phone": "+351 265 612 303",
+"website": "https://www.cm-alcacerdosal.pt/"
+},
+"utm": [
+542265.88,
+4248108.99
+]
+},
+{
+"id": "n5581318826",
+"tags": {
+"amenity": "telephone"
+},
+"utm": [
+542282.55,
+4248123.64
+]
+},
+{
+"id": "n5581320086",
+"tags": {
+"tourism": "picnic_site"
+},
+"utm": [
+542213.17,
+4248088.04
+]
+},
+{
+"id": "n5581320162",
+"tags": {
+"amenity": "toilets",
+"changing_table": "yes",
+"wheelchair": "yes"
+},
+"utm": [
+542204.29,
+4248095.05
+]
+},
+{
+"id": "n5581321240",
+"tags": {
+"amenity": "cafe"
+},
+"utm": [
+542422.04,
+4248167.4
+]
+},
+{
+"id": "n5581322336",
+"tags": {
+"laundry_service": "no",
+"name": "R",
+"opening_hours": "24/7",
+"self_service": "yes",
+"shop": "laundry",
+"wheelchair": "yes"
+},
+"utm": [
+542439.11,
+4248175.69
+]
+},
+{
+"id": "n5581322338",
+"tags": {
+"shop": "lottery"
+},
+"utm": [
+542427.09,
+4248194.44
+]
+},
+{
+"id": "n5581322635",
+"tags": {
+"shop": "hairdresser"
+},
+"utm": [
+542424.46,
+4248204.45
+]
+},
+{
+"id": "n5581365387",
+"tags": {
+"amenity": "post_box"
+},
+"utm": [
+542269.52,
+4248105.14
+]
+},
+{
+"id": "n5582282615",
+"tags": {
+"leisure": "playground"
+},
+"utm": [
+542265.33,
+4248120.41
+]
+},
+{
+"id": "n5582354741",
+"tags": {
+"amenity": "bench"
+},
+"utm": [
+542252.15,
+4248100.45
+]
+},
+{
+"id": "n5582358324",
+"tags": {
+"information": "map",
+"map_size": "city",
+"tourism": "information"
+},
+"utm": [
+542282.63,
+4248101.71
+]
+},
+{
+"id": "n5582360710",
+"tags": {
+"amenity": "waste_basket"
+},
+"utm": [
+542276.21,
+4248101.22
+]
+},
+{
+"id": "n5582360955",
+"tags": {
+"amenity": "bench"
+},
+"utm": [
+542235.38,
+4248098.27
+]
+},
+{
+"id": "n5607746297",
+"tags": {
+"historic": "ship",
+"material": "wood",
+"name": "Pinto Luisa",
+"start_date": "1946"
+},
+"utm": [
+542770.01,
+4247012.51
+]
+},
+{
+"id": "n5607757542",
+"tags": {
+"historic": "ship",
+"name": "Amendoeira"
+},
+"utm": [
+542800.69,
+4247022.15
+]
+},
+{
+"id": "n5607757753",
+"tags": {
+"amenity": "bench",
+"backrest": "yes",
+"check_date": "2025-02-14",
+"material": "wood"
+},
+"utm": [
+542614.72,
+4246916.95
+]
+},
+{
+"id": "n5607757780",
+"tags": {
+"access": "yes",
+"leisure": "playground"
+},
+"utm": [
+542749.22,
+4246954.66
+]
+},
+{
+"id": "n5607758744",
+"tags": {
+"bus": "yes",
+"highway": "bus_stop",
+"public_transport": "platform"
+},
+"utm": [
+543000.13,
+4246963.24
+]
+},
+{
+"id": "n5607759727",
+"tags": {
+"amenity": "bench"
+},
+"utm": [
+543112.43,
+4247014.39
+]
+},
+{
+"id": "n5607771280",
+"tags": {
+"shop": "paint"
+},
+"utm": [
+542976.0,
+4247149.99
+]
+},
+{
+"id": "n5607771699",
+"tags": {
+"shop": "hairdresser"
+},
+"utm": [
+543026.48,
+4247135.78
+]
+},
+{
+"id": "n5607771996",
+"tags": {
+"craft": "plumber"
+},
+"utm": [
+542969.42,
+4247151.26
+]
+},
+{
+"id": "n5607772121",
+"tags": {
+"name": "Remax",
+"office": "estate_agent"
+},
+"utm": [
+543034.65,
+4247129.47
+]
+},
+{
+"id": "n5607772446",
+"tags": {
+"shop": "shoes"
+},
+"utm": [
+542972.78,
+4247159.03
+]
+},
+{
+"id": "n5607857742",
+"tags": {
+"amenity": "restaurant",
+"check_date": "2025-02-14",
+"name": "O Ninho"
+},
+"utm": [
+542607.9,
+4247088.55
+]
+},
+{
+"id": "n5607860629",
+"tags": {
+"shop": "convenience"
+},
+"utm": [
+542895.23,
+4247155.4
+]
+},
+{
+"id": "n5607860630",
+"tags": {
+"shop": "houseware"
+},
+"utm": [
+542909.81,
+4247157.13
+]
+},
+{
+"id": "n5607861721",
+"tags": {
+"addr:city": "Alcácer do Sal",
+"addr:housenumber": "37",
+"addr:postcode": "7580-166",
+"addr:street": "Rua Marquês de Pombal",
+"amenity": "pharmacy",
+"healthcare": "pharmacy"
+},
+"utm": [
+542881.19,
+4247144.52
+]
+},
+{
+"id": "n5607861775",
+"tags": {
+"craft": "tailor"
+},
+"utm": [
+542777.74,
+4247132.75
+]
+},
+{
+"id": "n5607862025",
+"tags": {
+"shop": "watches"
+},
+"utm": [
+542904.5,
+4247148.17
+]
+},
+{
+"id": "n5607862837",
+"tags": {
+"amenity": "restaurant",
+"name": "Descomplicado"
+},
+"utm": [
+542797.15,
+4247128.98
+]
+},
+{
+"id": "n5607865885",
+"tags": {
+"shop": "hairdresser"
+},
+"utm": [
+542752.49,
+4247115.2
+]
+},
+{
+"id": "n5607866693",
+"tags": {
+"addr:city": "Alcácer do Sal",
+"addr:housenumber": "7",
+"addr:postcode": "7580-115",
+"addr:street": "Largo da Ribeira Velha",
+"alt_name": "O Cantinho da Ribeira Velha",
+"amenity": "restaurant",
+"name": "Ribeira velha",
+"name:en": "O Cantinho da Ribeira Velha",
+"name:es": "O Cantinho da Ribeira Velha",
+"phone": "+351265622642"
+},
+"utm": [
+542717.43,
+4247121.98
+]
+},
+{
+"id": "n5607873161",
+"tags": {
+"shop": "convenience"
+},
+"utm": [
+542661.84,
+4247111.24
+]
+},
+{
+"id": "n5607875098",
+"tags": {
+"amenity": "bench",
+"backrest": "yes"
+},
+"utm": [
+542395.01,
+4247043.77
+]
+},
+{
+"id": "n5607876491",
+"tags": {
+"name": "Casa do Rio",
+"phone": "+351969202308",
+"tourism": "guest_house"
+},
+"utm": [
+542601.1,
+4247086.64
+]
+},
+{
+"id": "n5607876885",
+"tags": {
+"amenity": "cafe"
+},
+"utm": [
+542575.94,
+4247088.06
+]
+},
+{
+"id": "n5607880976",
+"tags": {
+"amenity": "bench",
+"backrest": "yes"
+},
+"utm": [
+542421.07,
+4247021.45
+]
+},
+{
+"id": "n5607884015",
+"tags": {
+"amenity": "pub",
+"name": "Rustikus"
+},
+"utm": [
+542381.02,
+4247057.42
+]
+},
+{
+"id": "n5607887098",
+"tags": {
+"amenity": "clinic",
+"healthcare": "clinic",
+"name": "Policlínica do Rio",
+"website": "www.facebook.com/Policlínica-do-Rio"
+},
+"utm": [
+542293.29,
+4247139.7
+]
+},
+{
+"id": "n5607892266",
+"tags": {
+"amenity": "cafe",
+"name": "Valinho"
+},
+"utm": [
+542437.49,
+4247080.69
+]
+},
+{
+"id": "n5607902324",
+"tags": {
+"amenity": "waste_basket"
+},
+"utm": [
+542549.42,
+4247243.01
+]
+},
+{
+"id": "n5607907644",
+"tags": {
+"amenity": "cafe"
+},
+"utm": [
+542723.18,
+4247307.18
+]
+},
+{
+"id": "n5607907864",
+"tags": {
+"shop": "funeral_directors"
+},
+"utm": [
+542731.78,
+4247347.51
+]
+},
+{
+"id": "n5607907865",
+"tags": {
+"amenity": "pub"
+},
+"utm": [
+542751.43,
+4247342.39
+]
+},
+{
+"id": "n5607907879",
+"tags": {
+"name": "Lua de Mel",
+"shop": "pastry"
+},
+"utm": [
+542500.9,
+4247545.73
+]
+},
+{
+"id": "n5607908654",
+"tags": {
+"shop": "hairdresser"
+},
+"utm": [
+542723.62,
+4247346.9
+]
+},
+{
+"id": "n5607910087",
+"tags": {
+"name": "Esperanca",
+"phone": "+351265612531",
+"shop": "bakery"
+},
+"utm": [
+542473.26,
+4247620.24
+]
+},
+{
+"id": "n5607918722",
+"tags": {
+"amenity": "cafe",
+"name": "Kira"
+},
+"utm": [
+542412.31,
+4247809.57
+]
+},
+{
+"id": "n5607918912",
+"tags": {
+"shop": "paint"
+},
+"utm": [
+542406.38,
+4247828.05
+]
+},
+{
+"id": "n5609662763",
+"tags": {
+"amenity": "drinking_water"
+},
+"utm": [
+542404.27,
+4248238.36
+]
+},
+{
+"id": "n5609854937",
+"tags": {
+"amenity": "bench",
+"backrest": "yes",
+"check_date": "2025-02-14",
+"material": "wood"
+},
+"utm": [
+542519.72,
+4247073.33
+]
+},
+{
+"id": "n5609858539",
+"tags": {
+"amenity": "bench",
+"material": "stone"
+},
+"utm": [
+542778.97,
+4246970.04
+]
+},
+{
+"id": "n5609858965",
+"tags": {
+"amenity": "bench",
+"material": "stone"
+},
+"utm": [
+542796.63,
+4246975.53
+]
+},
+{
+"id": "n5609859576",
+"tags": {
+"amenity": "bench"
+},
+"utm": [
+542932.53,
+4247015.33
+]
+},
+{
+"id": "n5609859725",
+"tags": {
+"amenity": "bench",
+"material": "stone"
+},
+"utm": [
+542788.55,
+4246972.84
+]
+},
+{
+"id": "n5609859730",
+"tags": {
+"amenity": "bench",
+"material": "stone"
+},
+"utm": [
+542805.11,
+4246977.71
+]
+},
+{
+"id": "n5609859764",
+"tags": {
+"amenity": "bench"
+},
+"utm": [
+542836.07,
+4246993.09
+]
+},
+{
+"id": "n5609860135",
+"tags": {
+"amenity": "bench"
+},
+"utm": [
+542851.29,
+4246997.23
+]
+},
+{
+"id": "n5609860137",
+"tags": {
+"amenity": "bench"
+},
+"utm": [
+542871.76,
+4247003.69
+]
+},
+{
+"id": "n5609860445",
+"tags": {
+"amenity": "bench"
+},
+"utm": [
+542912.45,
+4247014.29
+]
+},
+{
+"id": "n5609860507",
+"tags": {
+"amenity": "bench"
+},
+"utm": [
+542953.78,
+4247012.3
+]
+},
+{
+"id": "n5609865841",
+"tags": {
+"amenity": "bench",
+"backrest": "yes",
+"check_date": "2025-02-14",
+"material": "wood"
+},
+"utm": [
+542532.62,
+4247074.23
+]
+},
+{
+"id": "n5609867244",
+"tags": {
+"amenity": "bench",
+"backrest": "yes",
+"check_date": "2025-02-14",
+"material": "wood"
+},
+"utm": [
+542543.83,
+4247074.37
+]
+},
+{
+"id": "n5609889946",
+"tags": {
+"amenity": "bench"
+},
+"utm": [
+542889.88,
+4247008.58
+]
+},
+{
+"id": "n5609892092",
+"tags": {
+"amenity": "restaurant",
+"cuisine": "regional",
+"name": "Porto Santana",
+"old_name": "Tasca do Gino",
+"opening_hours": "Fr-We 12:00-15:30, 19:15-22:30"
+},
+"utm": [
+542879.93,
+4246958.66
+]
+},
+{
+"id": "n6802029141",
+"tags": {
+"amenity": "bus_station",
+"bus": "yes",
+"name": "Central Municipal de Camionagem",
+"public_transport": "station",
+"wheelchair": "yes"
+},
+"utm": [
+542781.79,
+4247581.44
+]
+},
+{
+"id": "n6806372961",
+"tags": {
+"addr:city": "Bairro da Quintinha",
+"addr:housenumber": "1",
+"addr:postcode": "7580-305",
+"addr:street": "Rua Principal",
+"alt_name": "Quiosque das Quintinhas",
+"amenity": "cafe",
+"name": "Quiosque o Quintinhas"
+},
+"utm": [
+542289.93,
+4246062.69
+]
+},
+{
+"id": "n6866843584",
+"tags": {
+"alt_name": "Estação Arqueológica do Senhor dos Mártires;Olival do Senhor dos Mártires",
+"archaeological_site": "necropolis",
+"heritage": "2",
+"heritage:operator": "pc",
+"heritage:website": "https://imovel.patrimoniocultural.gov.pt/detalhes.php?code=70490",
+"heritage:website:sipa": "http://www.monumentos.gov.pt/Site/APP_PagesUser/SIPA.aspx?id=4091",
+"historic": "archaeological_site",
+"historic:civilization": "prehistoric",
+"name": "Necrópole do Olival do Senhor dos Mártires",
+"pc:inscription_date": "1970-06-03",
+"protection_title": "Monumento Nacional",
+"ref:ipa": "4091",
+"ref:pc": "70490",
+"short_protection_title": "MN",
+"source_ref": "https://files.diariodarepublica.pt/1s/1970/06/12900/07260728.pdf",
+"wikidata": "Q2019906"
+},
+"utm": [
+541889.95,
+4247182.58
+]
+},
+{
+"id": "n7072998838",
+"tags": {
+"historic": "memorial",
+"material": "bronze",
+"memorial": "statue",
+"name": "Pedro Nunes"
+},
+"utm": [
+542534.53,
+4247068.87
+]
+},
+{
+"id": "n7661229370",
+"tags": {
+"historic": "wayside_cross"
+},
+"utm": [
+541957.94,
+4247263.88
+]
+},
+{
+"id": "n7661248705",
+"tags": {
+"historic": "memorial",
+"material": "stone",
+"memorial": "plaque"
+},
+"utm": [
+542544.98,
+4247087.37
+]
+},
+{
+"id": "n8919919902",
+"tags": {
+"amenity": "restaurant",
+"name": "Ti Silvina",
+"opening_hours": "Mo-We, Fr-Su 10:00-23:00"
+},
+"utm": [
+542480.5,
+4245630.53
+]
+},
+{
+"id": "n9106279448",
+"tags": {
+"name": "Baloiço Alcácer velhinha, vaidosa rainha do arroz e do sal",
+"playground": "swing",
+"source:pkey": "baloico-alcacer-velhinha-vaidosa-rainha-do-arroz-e-do-sal-alcacer-do-sal",
+"source:url": "https://www.abaloicar.com/place/baloico-alcacer-velhinha-vaidosa-rainha-do-arroz-e-do-sal-alcacer-do-sal",
+"tourism": "attraction"
+},
+"utm": [
+542439.17,
+4247198.49
+]
+},
+{
+"id": "n9421186392",
+"tags": {
+"addr:city": "Alcácer do Sal",
+"addr:housenumber": "31",
+"addr:postcode": "7580-168",
+"addr:street": "Rua Rui Coelho",
+"name": "Residencial Salatia",
+"tourism": "guest_house"
+},
+"utm": [
+543081.78,
+4247115.78
+]
+},
+{
+"id": "n9689238869",
+"tags": {
+"name": "Marinês",
+"note": "Appertement",
+"tourism": "guest_house"
+},
+"utm": [
+542401.93,
+4247134.63
+]
+},
+{
+"id": "n9723988091",
+"tags": {
+"addr:city": "Alcácer do Sal",
+"addr:housenumber": "14",
+"addr:postcode": "7580-206",
+"addr:street": "Avenida José Saramago",
+"amenity": "clinic",
+"email": "csalcacer@ulsla.min-saude.pt",
+"healthcare": "clinic",
+"name": "UCSP Alcácer do Sal",
+"operator": "Serviço Nacional de Saúde",
+"operator:short": "SNS",
+"operator:type": "public",
+"operator:wikidata": "Q1299901",
+"phone": "+351 265610500",
+"wheelchair": "yes"
+},
+"utm": [
+542806.41,
+4247659.16
+]
+},
+{
+"id": "n9820616237",
+"tags": {
+"amenity": "drinking_water"
+},
+"utm": [
+541452.85,
+4247271.19
+]
+},
+{
+"id": "n9955836117",
+"tags": {
+"name": "CIN Tintas e Vernizes",
+"shop": "paint"
+},
+"utm": [
+542968.7,
+4247132.81
+]
+},
+{
+"id": "n9964763217",
+"tags": {
+"amenity": "bicycle_parking"
+},
+"utm": [
+542485.77,
+4247036.71
+]
+},
+{
+"id": "n10108711087",
+"tags": {
+"name": "RoyalCuts Barbershop",
+"shop": "hairdresser"
+},
+"utm": [
+542338.95,
+4247375.61
+]
+},
+{
+"id": "n10117380424",
+"tags": {
+"amenity": "fountain"
+},
+"utm": [
+543479.47,
+4246961.77
+]
+},
+{
+"id": "n10117380427",
+"tags": {
+"addr:city": "Alcácer do Sal",
+"addr:housenumber": "8",
+"addr:postcode": "7580-169",
+"addr:street": "Rua Rui Salema",
+"amenity": "pharmacy",
+"healthcare": "pharmacy",
+"name": "Farmácia da Misericórdia",
+"opening_hours": "Su-Fr 09:00-20:00",
+"phone": "+351265619220",
+"website": "http://www.farmaciasportuguesas.pt"
+},
+"utm": [
+542678.55,
+4247114.63
+]
+},
+{
+"id": "n10117380536",
+"tags": {
+"opening_hours": "24/7",
+"tourism": "caravan_site"
+},
+"utm": [
+542403.44,
+4248244.43
+]
+},
+{
+"id": "n10117380537",
+"tags": {
+"addr:city": "Alcácer do Sal",
+"addr:postcode": "7580-189",
+"addr:street": "Praça Pedro Nunes",
+"email": "museum.nunes@m-alcacerdosal.pt",
+"fee": "no",
+"name": "Museu Municipal Pedro Nunes",
+"opening_hours": "Mo-Sa 09:00-17:30",
+"tourism": "museum",
+"website": "https://cm-alcacerdosal.pt/locais/museu-municipal-pedro-nunes-2/"
+},
+"utm": [
+542544.3,
+4247096.47
+]
+},
+{
+"id": "n11063245011",
+"tags": {
+"amenity": "post_box"
+},
+"utm": [
+542589.83,
+4247070.3
+]
+},
+{
+"id": "n11121801957",
+"tags": {
+"amenity": "post_office"
+},
+"utm": [
+542849.23,
+4247138.58
+]
+},
+{
+"id": "n11121836826",
+"tags": {
+"shop": "clothes"
+},
+"utm": [
+542768.76,
+4247127.06
+]
+},
+{
+"id": "n11121841140",
+"tags": {
+"shop": "clothes"
+},
+"utm": [
+542825.25,
+4247145.05
+]
+},
+{
+"id": "n11121864983",
+"tags": {
+"amenity": "restaurant",
+"name": "A Papinha"
+},
+"utm": [
+542727.24,
+4247119.66
+]
+},
+{
+"id": "n11197551569",
+"tags": {
+"leisure": "picnic_table"
+},
+"utm": [
+542711.96,
+4247222.09
+]
+},
+{
+"id": "n11877084769",
+"tags": {
+"shop": "variety_store"
+},
+"utm": [
+543356.96,
+4247022.19
+]
+},
+{
+"id": "n11986323431",
+"tags": {
+"air_conditioning": "yes",
+"amenity": "restaurant",
+"check_date": "2024-09-27",
+"indoor_seating": "yes",
+"name": "Momento",
+"outdoor_seating": "yes"
+},
+"utm": [
+543055.01,
+4247122.86
+]
+},
+{
+"id": "n12343537770",
+"tags": {
+"addr:street": "Estrada da Ameira",
+"amenity": "restaurant",
+"name": "A Taberna",
+"opening_hours": "Mo-Tu 08:00-23:30; We-Sa 07:00-00:00; Su 07:00-23:30",
+"phone": "+351265410173"
+},
+"utm": [
+540776.85,
+4247962.76
+]
+},
+{
+"id": "n12587425674",
+"tags": {
+"artwork_type": "installation",
+"tourism": "artwork"
+},
+"utm": [
+543136.16,
+4247037.71
+]
+},
+{
+"id": "n12587445468",
+"tags": {
+"artwork_type": "installation",
+"name": "Amor",
+"tourism": "artwork"
+},
+"utm": [
+542525.31,
+4247039.79
+]
+},
+{
+"id": "n12587461625",
+"tags": {
+"artwork_type": "installation",
+"tourism": "artwork"
+},
+"utm": [
+542655.69,
+4246560.76
+]
+},
+{
+"id": "n12587461626",
+"tags": {
+"office": "architect"
+},
+"utm": [
+542690.87,
+4247092.27
+]
+},
+{
+"id": "n12587462300",
+"tags": {
+"amenity": "recycling",
+"recycling:cans": "yes",
+"recycling:glass_bottles": "yes",
+"recycling:paper": "yes",
+"recycling:plastic": "yes",
+"recycling_type": "container"
+},
+"utm": [
+543072.86,
+4247183.97
+]
+},
+{
+"id": "n12587462773",
+"tags": {
+"name": "Mega China",
+"shop": "variety_store",
+"wheelchair": "yes"
+},
+"utm": [
+542763.4,
+4247726.41
+]
+},
+{
+"id": "n12587474197",
+"tags": {
+"amenity": "restaurant",
+"name": "Sushi Dong Jing"
+},
+"utm": [
+542700.74,
+4247095.82
+]
+},
+{
+"id": "n12587474198",
+"tags": {
+"shop": "optician"
+},
+"utm": [
+543160.79,
+4247050.4
+]
+},
+{
+"id": "n12587476998",
+"tags": {
+"amenity": "cafe"
+},
+"utm": [
+542793.08,
+4247115.78
+]
+},
+{
+"id": "n12587494358",
+"tags": {
+"amenity": "recycling",
+"recycling:clothes": "yes",
+"recycling:shoes": "yes",
+"recycling_type": "container"
+},
+"utm": [
+542521.45,
+4248096.95
+]
+},
+{
+"id": "n12587494606",
+"tags": {
+"air_conditioning": "yes",
+"amenity": "restaurant",
+"indoor_seating": "yes",
+"outdoor_seating": "yes"
+},
+"utm": [
+542977.46,
+4247131.64
+]
+},
+{
+"id": "n12587494607",
+"tags": {
+"amenity": "recycling",
+"recycling:cans": "yes",
+"recycling:glass_bottles": "yes",
+"recycling:paper": "yes",
+"recycling:plastic": "yes",
+"recycling_type": "container"
+},
+"utm": [
+543135.64,
+4247117.98
+]
+},
+{
+"id": "n12587494608",
+"tags": {
+"bench": "yes",
+"bin": "yes",
+"bus": "yes",
+"highway": "bus_stop",
+"lit": "yes",
+"public_transport": "platform",
+"shelter": "yes",
+"tactile_paving": "no"
+},
+"utm": [
+543084.41,
+4247170.22
+]
+},
+{
+"id": "n12587710905",
+"tags": {
+"historic": "wayside_shrine",
+"religion": "christian"
+},
+"utm": [
+542515.39,
+4248454.16
+]
+},
+{
+"id": "n12587721134",
+"tags": {
+"bench": "no",
+"bin": "no",
+"bus": "yes",
+"highway": "bus_stop",
+"lit": "yes",
+"public_transport": "platform",
+"shelter": "no",
+"tactile_paving": "no"
+},
+"utm": [
+542528.96,
+4248596.25
+]
+},
+{
+"id": "n12587731107",
+"tags": {
+"bench": "yes",
+"bin": "no",
+"bus": "yes",
+"highway": "bus_stop",
+"lit": "yes",
+"public_transport": "platform",
+"shelter": "yes",
+"tactile_paving": "no"
+},
+"utm": [
+542518.07,
+4248607.61
+]
+},
+{
+"id": "n12587937863",
+"tags": {
+"artwork_type": "installation",
+"name": "Alcácer do Sal",
+"tourism": "artwork"
+},
+"utm": [
+542540.6,
+4248859.69
+]
+},
+{
+"id": "n12587983580",
+"tags": {
+"amenity": "cafe"
+},
+"utm": [
+542543.99,
+4248654.61
+]
+},
+{
+"id": "n12588013925",
+"tags": {
+"amenity": "recycling",
+"recycling:cans": "yes",
+"recycling:glass_bottles": "yes",
+"recycling:paper": "yes",
+"recycling:plastic": "yes",
+"recycling_type": "container"
+},
+"utm": [
+542538.3,
+4248726.74
+]
+},
+{
+"id": "n12592856386",
+"tags": {
+"archaeological_site": "lime_kiln",
+"historic": "archaeological_site",
+"name": "Fornos romanos"
+},
+"utm": [
+542116.17,
+4247107.47
+]
+},
+{
+"id": "n12592877721",
+"tags": {
+"artwork_type": "sculpture",
+"tourism": "artwork"
+},
+"utm": [
+542099.09,
+4247107.4
+]
+},
+{
+"id": "n12785859474",
+"tags": {
+"amenity": "drinking_water",
+"fountain": "bubbler"
+},
+"utm": [
+542769.32,
+4246948.6
+]
+},
+{
+"id": "n12895130821",
+"tags": {
+"bench": "yes",
+"highway": "bus_stop",
+"public_transport": "platform",
+"shelter": "yes"
+},
+"utm": [
+543546.93,
+4247839.64
+]
+},
+{
+"id": "n12895130870",
+"tags": {
+"bench": "yes",
+"highway": "bus_stop",
+"public_transport": "platform",
+"shelter": "yes"
+},
+"utm": [
+542559.54,
+4247481.93
+]
+},
+{
+"id": "n12895135312",
+"tags": {
+"amenity": "post_box"
+},
+"utm": [
+542511.93,
+4247802.1
+]
+},
+{
+"id": "n12895135516",
+"tags": {
+"amenity": "bicycle_parking",
+"bicycle_parking": "stands"
+},
+"utm": [
+543661.77,
+4246944.97
+]
+},
+{
+"id": "n12895135517",
+"tags": {
+"amenity": "bench",
+"backrest": "no"
+},
+"utm": [
+543698.42,
+4246947.85
+]
+},
+{
+"id": "n12895135518",
+"tags": {
+"amenity": "bench",
+"backrest": "no"
+},
+"utm": [
+543666.34,
+4246946.04
+]
+},
+{
+"id": "n12895135519",
+"tags": {
+"amenity": "bench",
+"backrest": "no"
+},
+"utm": [
+543676.88,
+4246946.45
+]
+},
+{
+"id": "n13720660304",
+"tags": {
+"amenity": "recycling",
+"fixme": "survey the station, remove FIXME only when the station is operational and update check_date",
+"name": "Auchan SUPER Alcácer do Sal",
+"note": "Guidelines at https://wiki.openstreetmap.org/wiki/Volta_PT",
+"operator:wikidata": "Q138952882",
+"recycling_type": "reverse_vending_machine",
+"source:ref": "4833",
+"website": "https://volta.com.pt"
+},
+"utm": [
+542815.21,
+4247623.63
+]
+},
+{
+"id": "n13722147282",
+"tags": {
+"amenity": "recycling",
+"fixme": "survey the station, remove FIXME only when the station is operational and update check_date",
+"name": "Continente Bom Dia Alcácer do Sal",
+"note": "Guidelines at https://wiki.openstreetmap.org/wiki/Volta_PT",
+"operator:wikidata": "Q138952882",
+"recycling_type": "reverse_vending_machine",
+"source:ref": "9688",
+"website": "https://volta.com.pt"
+},
+"utm": [
+542753.71,
+4247624.41
+]
+},
+{
+"id": "n13722147627",
+"tags": {
+"amenity": "recycling",
+"fixme": "survey the station, remove FIXME only when the station is operational and update check_date",
+"name": "SPAR Alcácer do Sal",
+"note": "Guidelines at https://wiki.openstreetmap.org/wiki/Volta_PT",
+"operator:wikidata": "Q138952882",
+"recycling_type": "reverse_vending_machine",
+"source:ref": "10124",
+"website": "https://volta.com.pt"
+},
+"utm": [
+543437.25,
+4246810.27
+]
+},
+{
+"id": "n13722147770",
+"tags": {
+"amenity": "recycling",
+"fixme": "survey the station, remove FIXME only when the station is operational and update check_date",
+"name": "Intermarché Alcácer do Sal",
+"note": "Guidelines at https://wiki.openstreetmap.org/wiki/Volta_PT",
+"operator:wikidata": "Q138952882",
+"recycling_type": "reverse_vending_machine",
+"source:ref": "10260",
+"website": "https://volta.com.pt"
+},
+"utm": [
+542892.95,
+4247458.71
+]
+},
+{
+"id": "n13951871934",
+"tags": {
+"check_date": "2026-06-19",
+"name": "Alkazar Gourmet",
+"payment:cash": "yes",
+"payment:credit_cards": "yes",
+"payment:debit_cards": "yes",
+"shop": "deli"
+},
+"utm": [
+542642.31,
+4247104.15
+]
+},
+{
+"id": "n14031600692",
+"tags": {
+"historic": "wayside_cross"
+},
+"utm": [
+542543.01,
+4247238.18
+]
+},
+{
+"id": "w136003325",
+"tags": {
+"addr:city": "Alcácer do Sal",
+"addr:postcode": "7580-228",
+"branch": "Alcácer do Sal",
+"brand": "Auchan Supermercado",
+"brand:wikidata": "Q105857776",
+"brand:wikipedia": "pt:Auchan",
+"building": "retail",
+"contact:email": "apoiocliente@auchan.pt",
+"contact:facebook": "AuchanPortugal",
+"contact:instagram": "auchan_pt",
+"contact:phone": "+351 210 403 270",
+"contact:tiktok": "auchan_pt",
+"contact:youtube": "https://www.youtube.com/channel/UC6FSI7tYO9ISV11U2PHBBYQ",
+"name": "Auchan Supermercado",
+"old_name": "Minipreço",
+"opening_hours": "Mo-Su 08:30-21:00",
+"ref": "F02",
+"shop": "supermarket",
+"source:contact": "website",
+"source:opening_hours": "website",
+"website": "https://www.auchan.pt/pt/loja?StoreID=F02",
+"wheelchair": "yes"
+},
+"utm": [
+542836.53,
+4247638.02
+]
+},
+{
+"id": "w136004908",
+"tags": {
+"addr:city": "Alcácer do Sal",
+"addr:postcode": "7580-206",
+"addr:street": "Rua Olival da Capela",
+"branch": "Alcácer do Sal",
+"brand": "Lidl",
+"brand:wikidata": "Q151954",
+"brand:wikipedia": "pt:Lidl",
+"building": "retail",
+"contact:facebook": "lidlportugal",
+"contact:instagram": "lidlportugal",
+"contact:linkedin": "https://www.linkedin.com/company/lidl-portugal",
+"contact:phone": "+351 210 207 000",
+"contact:tiktok": "lidl.portugal",
+"contact:youtube": "https://www.youtube.com/user/LidlPortugal",
+"name": "Lidl",
+"opening_hours": "Mo-Su 08:00-21:00",
+"operator": "Lidl",
+"ref": "PT00354",
+"shop": "supermarket",
+"source:contact": "website",
+"source:opening_hours": "website",
+"website": "https://www.lidl.pt/s/pt-PT/pesquisa-de-loja/alcacer-do-sal/rua-olival-da-capela/",
+"wheelchair": "yes"
+},
+"utm": [
+542622.0,
+4248072.81
+]
+},
+{
+"id": "w142404915",
+"tags": {
+"camp_site": "standard",
+"caravans": "yes",
+"fee": "yes",
+"motor_vehicle": "yes",
+"name": "Parque de Campismo de Alcácer do Sal",
+"tents": "yes",
+"tourism": "camp_site",
+"website": "https://www.cm-alcacerdosal.pt/"
+},
+"utm": [
+542214.39,
+4248089.6
+]
+},
+{
+"id": "w142404916",
+"tags": {
+"amenity": "kindergarten",
+"building": "yes"
+},
+"utm": [
+543456.37,
+4247048.49
+]
+},
+{
+"id": "w142896691",
+"tags": {
+"addr:city": "Alcácer do Sal",
+"addr:postcode": "7580-131",
+"addr:street": "Estrada Senhor dos Mártires",
+"amenity": "school",
+"barrier": "fence",
+"contact:email": "geral@aeas.pt",
+"contact:phone": "+351 265622658",
+"contact:website": "https://sites.google.com/aeas.pt/home/",
+"grades": "12-17",
+"name": "Escola Secundária de Alcácer do Sal",
+"operator": "Agrupamento de Escolas de Alcácer do Sal",
+"operator:ref": "130345",
+"operator:type": "public",
+"operator:website": "https://sites.google.com/aeas.pt/home/",
+"ref": "400749",
+"ref:qzp": "QZP.51"
+},
+"utm": [
+542112.19,
+4247257.75
+]
+},
+{
+"id": "w142949491",
+"tags": {
+"brand": "Intermarché Super",
+"brand:wikidata": "Q3153200",
+"building": "yes",
+"check_date": "2025-02-14",
+"name": "Intermarché",
+"opening_hours": "Mo-Su 08:30-20:30",
+"operator": "Groupement des Mousquetaires",
+"shop": "supermarket",
+"website": "https://www.intermarche.pt",
+"wheelchair": "yes"
+},
+"utm": [
+542411.04,
+4248193.16
+]
+},
+{
+"id": "w143865437",
+"tags": {
+"amenity": "parking"
+},
+"utm": [
+543148.55,
+4246884.3
+]
+},
+{
+"id": "w143891137",
+"tags": {
+"building": "industrial",
+"craft": "bakery",
+"name": "Sociedade de Panificadores do Sado",
+"official_name": "Sociedade de Panificadores do Sado, Lda."
+},
+"utm": [
+543474.54,
+4246730.39
+]
+},
+{
+"id": "w143891169",
+"tags": {
+"building": "yes",
+"name": "Litoral",
+"shop": "supermarket"
+},
+"utm": [
+543415.63,
+4246768.21
+]
+},
+{
+"id": "w144312386",
+"tags": {
+"amenity": "cinema",
+"building": "yes",
+"name": "Auditório Municipal"
+},
+"utm": [
+542314.33,
+4247438.41
+]
+},
+{
+"id": "w144640689",
+"tags": {
+"amenity": "parking",
+"maxheight": "2",
+"parking": "surface"
+},
+"utm": [
+542728.4,
+4246915.92
+]
+},
+{
+"id": "w145593191",
+"tags": {
+"access": "customers",
+"amenity": "parking",
+"fee": "no",
+"parking": "surface"
+},
+"utm": [
+542420.43,
+4248222.46
+]
+},
+{
+"id": "w145593193",
+"tags": {
+"shop": "car_repair"
+},
+"utm": [
+542442.67,
+4248987.37
+]
+},
+{
+"id": "w145593201",
+"tags": {
+"addr:city": "Alcácer do Sal",
+"addr:postcode": "7580-054",
+"addr:street": "Cerrado das Majapoas",
+"amenity": "fuel",
+"branch": "Alcácer do Sal",
+"brand": "Intermarché",
+"brand:wikidata": "Q3153200",
+"brand:wikipedia": "pt:Intermarché",
+"building": "roof",
+"check_date": "2025-08-25",
+"check_date:compressed_air": "2025-02-14",
+"compressed_air": "yes",
+"fuel:lpg": "yes",
+"layer": "1",
+"name": "Intermarché",
+"opening_hours": "24/7",
+"source": "Direção-Geral de Energia e Geologia",
+"source:url": "https://precoscombustiveis.dgeg.gov.pt/",
+"valves": "schrader",
+"wheelchair": "yes"
+},
+"utm": [
+542438.94,
+4248251.27
+]
+},
+{
+"id": "w147125257",
+"tags": {
+"access": "customers",
+"amenity": "parking",
+"fee": "no",
+"parking": "surface"
+},
+"utm": [
+542594.61,
+4248083.51
+]
+},
+{
+"id": "w147133170",
+"tags": {
+"access": "yes",
+"amenity": "parking",
+"fee": "no",
+"parking": "surface"
+},
+"utm": [
+542387.69,
+4247029.96
+]
+},
+{
+"id": "w147715459",
+"tags": {
+"amenity": "parking"
+},
+"utm": [
+542062.48,
+4247278.81
+]
+},
+{
+"id": "w148671992",
+"tags": {
+"access": "customers",
+"amenity": "parking",
+"parking": "surface"
+},
+"utm": [
+542846.99,
+4247619.35
+]
+},
+{
+"id": "w293064966",
+"tags": {
+"amenity": "parking",
+"capacity": "30",
+"fee": "no",
+"parking": "surface",
+"supervised": "no"
+},
+"utm": [
+543134.19,
+4246989.6
+]
+},
+{
+"id": "w293075121",
+"tags": {
+"access": "yes",
+"amenity": "parking",
+"capacity": "20",
+"fee": "no",
+"parking": "surface"
+},
+"utm": [
+543116.99,
+4247127.06
+]
+},
+{
+"id": "w293584443",
+"tags": {
+"addr:city": "Alcácer do Sal",
+"addr:postcode": "7580-161",
+"addr:street": "Rua João Alves Sá Branco",
+"alt_name": "Escola dos Telheiros",
+"amenity": "school",
+"contact:email": "geral@aeas.pt",
+"contact:phone": "+351 265612820",
+"grades": "6-9",
+"name": "Escola Básica de Alcácer do Sal",
+"operator": "Agrupamento de Escolas de Alcácer do Sal",
+"operator:ref": "130345",
+"operator:type": "public",
+"operator:website": "https://sites.google.com/aeas.pt/home/",
+"ref": "201315",
+"ref:qzp": "QZP.51"
+},
+"utm": [
+543528.48,
+4247158.5
+]
+},
+{
+"id": "w307078623",
+"tags": {
+"building": "yes",
+"check_date": "2025-02-14",
+"information": "office",
+"name": "Turismo de Alcácer do Sal",
+"tourism": "information",
+"wheelchair": "yes"
+},
+"utm": [
+543106.54,
+4247037.56
+]
+},
+{
+"id": "w422307707",
+"tags": {
+"amenity": "school"
+},
+"utm": [
+543604.27,
+4246926.26
+]
+},
+{
+"id": "w422307719",
+"tags": {
+"amenity": "kindergarten",
+"building": "school"
+},
+"utm": [
+543604.45,
+4246922.58
+]
+},
+{
+"id": "w506195759",
+"tags": {
+"bell_tower": "campanile",
+"building": "yes",
+"historic": "yes",
+"man_made": "tower",
+"name": "Torre do Relógio",
+"tourism": "attraction",
+"tower:type": "bell_tower"
+},
+"utm": [
+542589.44,
+4247191.71
+]
+},
+{
+"id": "w583804258",
+"tags": {
+"amenity": "parking",
+"maxstay": "24 hours",
+"parking": "surface"
+},
+"utm": [
+542331.75,
+4248113.49
+]
+},
+{
+"id": "w587013257",
+"tags": {
+"amenity": "parking",
+"parking": "surface"
+},
+"utm": [
+542976.24,
+4246977.36
+]
+},
+{
+"id": "w652786315",
+"tags": {
+"amenity": "parking"
+},
+"utm": [
+544092.01,
+4246944.17
+]
+},
+{
+"id": "w669380288",
+"tags": {
+"amenity": "fountain"
+},
+"utm": [
+543530.8,
+4246920.05
+]
+},
+{
+"id": "w820462412",
+"tags": {
+"amenity": "place_of_worship",
+"building": "chapel",
+"denomination": "roman_catholic",
+"historic": "yes",
+"name": "Santuário do Senhor dos Mártires",
+"religion": "christian",
+"tourism": "attraction"
+},
+"utm": [
+541892.13,
+4247293.77
+]
+},
+{
+"id": "w1016654386",
+"tags": {
+"addr:city": "Alcácer do Sal",
+"addr:housenumber": "11B",
+"addr:postcode": "7580-203",
+"addr:street": "Rua do Laranjal",
+"amenity": "restaurant",
+"building": "yes",
+"cuisine": "portuguese",
+"email": "cbalcacerdosal@gmail.com",
+"name": "Casa Benfica Alcácer do Sal",
+"opening_hours": "Tu-Su 12:00-22:00",
+"phone": "+351 265 426 551",
+"start_date": "2018-04-13",
+"website": "https://www.facebook.com/casadobenficadealcacerdosal/"
+},
+"utm": [
+543461.71,
+4247173.93
+]
+},
+{
+"id": "w1021710101",
+"tags": {
+"addr:city": "Alcácer do Sal",
+"addr:postcode": "7580-056",
+"addr:street": "Bairro do Morgadinho",
+"amenity": "kindergarten",
+"contact:email": "geral@aeas.pt",
+"contact:fax": "+351 265622849",
+"contact:phone": "+351 265622183",
+"grades": "3-5",
+"name": "Jardim de Infância de Alcácer do Sal",
+"note": "escola não está presente no site do agrup à data 20240328",
+"operator": "Agrupamento de Escolas de Alcácer do Sal",
+"operator:ref": "130345",
+"operator:type": "public",
+"operator:website": "https://sites.google.com/aeas.pt/home/",
+"ref": "293076",
+"ref:qzp": "QZP.51"
+},
+"utm": [
+542370.96,
+4247433.68
+]
+},
+{
+"id": "w1267674325",
+"tags": {
+"addr:city": "Alcácer do Sal",
+"addr:postcode": "7580-210",
+"addr:street": "Bairro do Morgadinho",
+"amenity": "school",
+"contact:email": "geral@aeas.pt",
+"contact:phone": "+351 265610800",
+"grades": "6-11",
+"name": "Escola Básica Pedro Nunes",
+"operator": "Agrupamento de Escolas de Alcácer do Sal",
+"operator:ref": "130345",
+"operator:type": "public",
+"operator:website": "https://sites.google.com/aeas.pt/home/",
+"ref": "342579",
+"ref:qzp": "QZP.51"
+},
+"utm": [
+542369.13,
+4247656.64
+]
+},
+{
+"id": "w1296972271",
+"tags": {
+"addr:city": "Alcácer do Sal",
+"addr:housenumber": "1436",
+"addr:postcode": "7580-206",
+"addr:street": "Avenida José Saramago",
+"branch": "Alcácer do Sal",
+"brand": "Bricomarché",
+"brand:wikidata": "Q2925147",
+"brand:wikipedia": "en:Bricomarché",
+"building": "retail",
+"building:levels": "1",
+"contact:facebook": "BricomarchePortugal",
+"contact:instagram": "bricomarche.portugal",
+"contact:phone": "+351 265 246 106;+351 910 131 055",
+"contact:youtube": "https://www.youtube.com/@BricomarchePt",
+"height": "6",
+"name": "Bricomarché",
+"opening_hours": "Mo-Fr 09:00-20:00; Su 09:00-18:30",
+"ref": "4962",
+"shop": "doityourself",
+"source:contact": "website",
+"source:opening_hours": "website",
+"website": "https://www.bricomarche.pt/lojas/alcacer-do-sal/",
+"wheelchair": "yes"
+},
+"utm": [
+542650.31,
+4248269.73
+]
+},
+{
+"id": "w1359909226",
+"tags": {
+"access": "yes",
+"amenity": "parking",
+"fee": "no",
+"parking": "surface",
+"surface": "asphalt"
+},
+"utm": [
+542567.87,
+4248807.82
+]
+},
+{
+"id": "w1388763808",
+"tags": {
+"amenity": "parking",
+"bus": "designated"
+},
+"utm": [
+542827.16,
+4246969.65
+]
+},
+{
+"id": "w1388763809",
+"tags": {
+"amenity": "parking",
+"capacity": "100",
+"maxheight": "2"
+},
+"utm": [
+542932.28,
+4246985.79
+]
+},
+{
+"id": "w1388764520",
+"tags": {
+"amenity": "toilets",
+"building": "yes",
+"fee": "no"
+},
+"utm": [
+542831.47,
+4246950.47
+]
+},
+{
+"id": "w1393054985",
+"tags": {
+"amenity": "parking"
+},
+"utm": [
+542583.25,
+4248249.91
+]
+},
+{
+"id": "w1393054990",
+"tags": {
+"addr:city": "Alcácer do Sal",
+"addr:housenumber": "234",
+"addr:postcode": "7580-206",
+"addr:street": "Rua Olival da Capela",
+"branch": "Alcácer do Sal",
+"brand": "Aldi",
+"brand:wikidata": "Q41171373",
+"brand:wikipedia": "pt:Aldi",
+"building": "yes",
+"contact:email": "portugal@aldi.pt",
+"contact:facebook": "AldiSupermercados.pt",
+"contact:instagram": "aldi.portugal",
+"contact:linkedin": "https://linkedin.com/company/aldi-portugal",
+"contact:tiktok": "aldi.portugal",
+"contact:youtube": "https://www.youtube.com/@aldi.portugal",
+"name": "Aldi",
+"opening_hours": "Mo-Su 08:00-21:00",
+"ref": "PT001142",
+"shop": "supermarket",
+"source:contact": "website",
+"source:opening_hours": "website",
+"website": "https://www.aldi.pt/lojas-e-horarios/alcacer-do-sal/rua-olival-da-capela-234/3956709.html",
+"wheelchair": "yes"
+},
+"utm": [
+542611.4,
+4248150.31
+]
+},
+{
+"id": "w1393054997",
+"tags": {
+"amenity": "parking"
+},
+"utm": [
+542725.3,
+4247653.81
+]
+},
+{
+"id": "w1393055011",
+"tags": {
+"addr:city": "Alcácer do Sal",
+"addr:housenumber": "1715",
+"addr:postcode": "1580-329",
+"addr:street": "Avenida José Saramago",
+"alt_name": "Continente Bom Dia Alcácer do Sal",
+"branch": "Alcácer do Sal",
+"brand": "Continente Bom Dia",
+"brand:wikidata": "Q123570507",
+"brand:wikipedia": "pt:Continente Bom Dia",
+"building": "yes",
+"contact:facebook": "continenteoficial",
+"contact:instagram": "continente",
+"contact:phone": "+351 937 783 781",
+"contact:youtube": "https://www.youtube.com/user/continentept",
+"name": "Continente Bom Dia",
+"opening_hours": "Mo-Su 08:00-21:00",
+"ref": "4728f6ff-c20e-5146-8b5e-05bad5b42ac9",
+"shop": "supermarket",
+"source:contact": "website",
+"source:opening_hours": "website",
+"website": "https://feed.continente.pt/lojas/continente-bom-dia-alcacer-do-sal",
+"wheelchair": "yes"
+},
+"utm": [
+542719.68,
+4247612.21
+]
+},
+{
+"id": "r7230305",
+"tags": {
+"building": "castle",
+"building:wikidata": "Q5049734",
+"building:wikipedia": "pt:Castelo de Alcácer do Sal",
+"castle_type": "stately",
+"historic": "castle",
+"internet_access": "wlan",
+"internet_access:fee": "no",
+"name": "Pousada Castelo de Alcácer do Sal",
+"operator": "Pestana Pousadas de Portugal",
+"tourism": "hotel",
+"type": "multipolygon",
+"wheelchair": "yes",
+"wikidata": "Q10352190",
+"wikipedia": "pt:Pousada D. Afonso II"
+},
+"utm": [
+542449.2,
+4247252.23
+]
+},
+{
+"id": "r10987772",
+"tags": {
+"building": "yes",
+"historic": "yes",
+"leisure": "stadium",
+"name": "Praça de touros João Branco Núncio",
+"sport": "bullfighting",
+"tourism": "attraction",
+"type": "multipolygon",
+"wikidata": "Q25419756"
+},
+"utm": [
+543554.17,
+4246836.81
+]
+}
+]
+}
