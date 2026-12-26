@@ -325,46 +325,101 @@ CAR_TYPES = {
 }
 
 
-def car(M, c2, u, v, gy, col, kind="hatch"):
-    """a parked car, front along +v: a body lofted from its side profile, glass all round the cabin, wheels"""
+def car_mesh(kind="hatch"):
+    """local car mesh (x right, y up, z forward from the centre): rows of (position, normal, uv, material)
+    uv = (metres from the front bumper, metres above the road); materials 8 paint, 9 glass, 2 tyre, 2.2 rim"""
     L, W, prof = CAR_TYPES[kind]
-    u3, v3 = np.array([u[0], 0, u[1]], float), np.array([v[0], 0, v[1]], float)
-    base = np.array([c2[0], gy, c2[1]], float) + v3 * (L / 2)
-    y0 = .26
+    y0 = .24
+    out = []
 
-    def ring(x, yb, yr):
-        w2, t2 = W / 2, W / 2 * (.80 if yr > yb + .05 else 1.0)
-        c = base - v3 * x
-        return [c + u3 * -w2 + [0, y0, 0], c + u3 * w2 + [0, y0, 0], c + u3 * w2 + [0, yb, 0], c + u3 * t2 + [0, yr, 0],
-                c + u3 * -t2 + [0, yr, 0], c + u3 * -w2 + [0, yb, 0]]
-    R = [ring(*p) for p in prof]
-    glass = np.array([.03, .035, .04])
-    for k in range(len(R) - 1):
-        A, B = R[k], R[k + 1]
-        cabin = prof[k][2] > prof[k][1] + .05 or prof[k + 1][2] > prof[k + 1][1] + .05
-        for e in range(6):
-            q = [A[e], A[(e + 1) % 6], B[(e + 1) % 6], B[e]]
-            side_glass = cabin and e in (2, 4)                          # windows from belt to roof
-            screen = cabin and e == 3 and abs(prof[k][2] - prof[k + 1][2]) > .15   # sloping windscreen / rear window
-            M.mat = 9 if (side_glass or screen) else 8
-            M.quad(q, glass if M.mat == 9 else col, out=base - v3 * (L / 2) + [0, .8, 0])
-    M.mat = 8
-    for Rr in (R[0], R[-1]):                     # bumpers / ends
-        M.quad([Rr[0], Rr[1], Rr[2], Rr[5]], col, out=base - v3 * (L / 2) + [0, .5, 0])
-    M.mat = 2
-    fr, rr = base, base - v3 * L
-    for sd in (-1, 1):                           # lights: white at the front, red at the back
-        M.quad([fr + u3 * sd * .55 + [0, .66, 0] + v3 * .01, fr + u3 * sd * .80 + [0, .66, 0] + v3 * .01,
-                fr + u3 * sd * .80 + [0, .78, 0] + v3 * .01, fr + u3 * sd * .55 + [0, .78, 0] + v3 * .01], (.85, .85, .80), out=fr - v3)
-        M.quad([rr + u3 * sd * .55 + [0, .80, 0] - v3 * .01, rr + u3 * sd * .82 + [0, .80, 0] - v3 * .01,
-                rr + u3 * sd * .82 + [0, .92, 0] - v3 * .01, rr + u3 * sd * .55 + [0, .92, 0] - v3 * .01], (.55, .04, .04), out=rr + v3)
-    for sv in (.78, L - .80):                    # wheels: tyre and a light rim
-        for su in (-1, 1):
-            q = base - v3 * sv + u3 * su * (W / 2 - .12)
-            M.cyl(q - u3 * .10 + [0, .31, 0], q + u3 * .10 + [0, .31, 0], .31, (.035, .035, .04), sides=6, cap=False)
-            o = q + u3 * su * .105 + [0, .31, 0]
-            M.quad([o - v3 * .17 - [0, .17, 0], o + v3 * .17 - [0, .17, 0], o + v3 * .17 + [0, .17, 0], o - v3 * .17 + [0, .17, 0]],
-                   (.55, .56, .58), out=q)
+    def sec(zf, yb, yr):
+        w2 = W / 2
+        cab = yr > yb + .05
+        t2 = w2 * (.78 if cab else .96)
+        shoulder = yb + (.05 if cab else 0)
+        return [(-w2 + .06, y0), (w2 - .06, y0), (w2, y0 + .14), (w2 * .995, yb - .05), (w2 * .965, shoulder),
+                (t2, yr - .03), (t2 - .06, yr), (-t2 + .06, yr), (-t2, yr - .03), (-w2 * .965, shoulder), (-w2 * .995, yb - .05),
+                (-w2, y0 + .14)], cab
+    # more stations: interpolate the profile every ~0.25 m for smooth hood, windscreen and roof
+    zs = np.linspace(0, L, max(10, int(L / .25)))
+    P = np.array(prof)
+    rows = []
+    for z in zs:
+        yb, yr = np.interp(z, P[:, 0], P[:, 1]), np.interp(z, P[:, 0], P[:, 2])
+        e = min(z, L - z)                              # rounded ends: the section shrinks in the last 25 cm
+        k = 1 - (1 - min(1, e / .25)) ** 2 * .18
+        pts, cab = sec(z, yb, yr)
+        rows.append(([(x * k, y) for x, y in pts], z, cab, yb, yr))
+    n = len(rows[0][0])
+    # vertex normals: average of the two faces around each section point (smooth sides), per row
+    def face_n(r, e):
+        a, b = r[0][e], r[0][(e + 1) % n]
+        d = np.array([b[0] - a[0], b[1] - a[1]])
+        nn = np.array([d[1], -d[0]]); ln = np.hypot(*nn) or 1
+        return nn / ln
+    for i in range(len(rows) - 1):
+        A, B_ = rows[i], rows[i + 1]
+        za, zb = L / 2 - A[1], L / 2 - B_[1]
+        for e in range(n):
+            j = (e + 1) % n
+            side_glass = (A[2] and B_[2]) and e in (4, 8)       # side windows: shoulder to the roof edge
+            screen = (A[2] or B_[2]) and e in (5, 6, 7) and abs(A[4] - B_[4]) > .04   # windscreen / rear window
+            m = 9 if (side_glass or screen) else 8
+            corners = [(A, e, za), (A, j, za), (B_, j, zb), (B_, e, zb)]
+            vs = []
+            for R_, idx, zz in corners:
+                x, y = R_[0][idx]
+                nprev, nnext = face_n(R_, (idx - 1) % n), face_n(R_, idx % n)
+                nv = nprev + nnext if (m == 8) else face_n(R_, e)
+                nv = nv / (np.hypot(*nv) or 1)
+                slope = (B_[4] - A[4]) / max(1e-3, abs(zb - za)) if e in (6, 7) else 0
+                n3 = np.array([nv[0], nv[1], slope * .6 * np.sign(zb - za) * -1])
+                n3 /= np.linalg.norm(n3)
+                vs.append(([x, y, zz], n3, [L / 2 - zz, y], m))
+            for t in (0, 1, 2, 0, 2, 3):
+                out.append(vs[t])
+    for R_, sgn in ((rows[0], 1), (rows[-1], -1)):   # ends: bumper faces
+        zz = L / 2 - R_[1]
+        ring = R_[0]
+        c = [0, (y0 + R_[3]) / 2, zz]
+        for e in range(n):
+            a, b = ring[e], ring[(e + 1) % n]
+            if a[1] > R_[3] + .02 and b[1] > R_[3] + .02:
+                continue
+            for p in ([*c], [a[0], a[1], zz], [b[0], b[1], zz]):
+                out.append((p, [0, 0, sgn], [L / 2 - p[2], p[1]], 8))
+    # wheels: tyre and rim, set in under the body
+    for zc in (L / 2 - .80, -(L / 2 - .82)):
+        for sx in (-1, 1):
+            xc = sx * (W / 2 - .13)
+            an = np.linspace(0, 2 * np.pi, 13)
+            for k in range(12):
+                c0, s0, c1, s1 = np.cos(an[k]), np.sin(an[k]), np.cos(an[k + 1]), np.sin(an[k + 1])
+                q = [[xc - .11, .31 + .31 * s0, zc + .31 * c0], [xc + .11, .31 + .31 * s0, zc + .31 * c0],
+                     [xc + .11, .31 + .31 * s1, zc + .31 * c1], [xc - .11, .31 + .31 * s1, zc + .31 * c1]]
+                nn = [0, (s0 + s1) / 2, (c0 + c1) / 2]
+                for t in (0, 1, 2, 0, 2, 3):
+                    out.append((q[t], nn, [0, 0], 2))
+                xo = xc + sx * .112
+                for p in ([xo, .31, zc], [xo, .31 + .20 * s0, zc + .20 * c0], [xo, .31 + .20 * s1, zc + .20 * c1]):
+                    out.append((p, [sx, 0, 0], [0, 0], 2.2))
+    return out
+
+
+_CAR_CACHE = {}
+
+
+KIND_I = {"hatch": 0, "sedan": 1, "suv": 2, "van": 3}
+
+
+def car(M, c2, u, v, gy, col, kind="hatch"):
+    """a parked car, front along +v: listed for the viewer (parked_cars in car.json), which draws it from the shared
+    body of its kind (car_mesh) with a soft contact shadow; not baked into the scene mesh"""
+    SHADOWS.append([round(float(c2[0]), 2), round(float(gy), 2), round(float(c2[1]), 2), round(float(v[0]), 3), round(float(v[1]), 3),
+                    KIND_I[kind], round(col[0], 3), round(col[1], 3), round(col[2], 3)])
+
+
+SHADOWS = []
 
 
 def car_kind(r):
@@ -747,4 +802,15 @@ def build(tri, M, pois, ways, utm2, ground, B, tree, tops, out_dir):
     M.mat = 2
     stats["signs"] = len(atlas.cells)
     atlas.save(Path(out_dir) / "signs.png")
+    # the car body for the moving traffic, and the soft shadows under the parked cars (viewer)
+    import json as _json
+    meshes = {}
+    for kd in ("hatch", "sedan", "suv", "van"):
+        cm = car_mesh(kd)
+        meshes[kd] = {"L": CAR_TYPES[kd][0], "W": CAR_TYPES[kd][1], "v": [round(float(x), 3) for p, nn, uv, m in cm for x in (*p, *nn, *uv, m)]}
+    (Path(out_dir) / "car.json").write_text(_json.dumps({"kinds": ["hatch", "sedan", "suv", "van"], "meshes": meshes,
+                                                         "parked": [x for r in SHADOWS for x in r]}, separators=(",", ":")))
+    old = Path(out_dir) / "car_shadows.json"
+    if old.is_file():
+        old.unlink()
     return stats

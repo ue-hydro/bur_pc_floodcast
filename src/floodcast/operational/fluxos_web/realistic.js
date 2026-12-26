@@ -272,8 +272,11 @@
     "  if(v>1.){if(v>1.24-.07*(1.-abs(sin(x*PI/.3))))discard;}" +
     "  c*=.82+.22*fb3(vec2(x*1.4,v*2.5));c=mix(c,c*vec3(.92,.90,.82)+.03,.3);c*=1.-.25*smoothstep(.55,1.2,v)*vn(vec2(x*3.,1.));wet=.10;ao=.95;" +
     " }else if(mt<7.5){c=lin(sg.rgb)*1.15*(.92+.12*fb3(w.xz*2.+w.y*3.));wet=.18;em=c*(1.-uDay)*clamp(tc.x-.3,0.,3.)*.5;" +   // sign (signs.png)
-    " }else if(mt<8.5){c=tc;glass=.16;wet=.30;ao=.9;" +   // glossy car paint
-    " }else if(mt<9.5){c=tc;glass=.42;ao=.8;" +   // car windows
+    " }else if(mt<8.5){float zf=q.x,yy=q.y,sideF=1.-smoothstep(.5,.8,abs(n.y));c=tc;" +   // car paint: door seams, dark sills, road dust, clear coat
+    "  c*=1.-.55*sideF*(1.-smoothstep(.006,.018,abs(zf-1.18)))*step(.32,yy)*step(yy,1.02);c*=1.-.45*sideF*(1.-smoothstep(.006,.018,abs(zf-2.30)))*step(.32,yy)*step(yy,1.0);" +
+    "  c=mix(c,vec3(.05,.05,.055),(1.-smoothstep(.36,.40,yy))*.75);c=mix(c,c*.72+vec3(.07,.062,.05),(1.-smoothstep(.30,.80,yy))*.45);" +
+    "  c*=.94+.08*vn(w.xz*3.+yy*7.);glass=.30;wet=.32;ao=.85+.15*smoothstep(.3,.8,yy);" +
+    " }else if(mt<9.5){c=tc;glass=.55;ao=.8;" +   // car windows
     " }else{c=tc*.35;em=vec3(1.,.80,.50)*(.10+2.2*(1.-uDay));ao=1.;}" +   // lantern glass
     " float sh=shad(w,n)*cshad(w);" +
     " c*=lit(n,sh,ao,wrap);vec3 r=reflect(-v,n);float f=.03+.97*pow(1.-max(dot(n,v),0.),5.);vec3 sr=sky(vec3(r.x,abs(r.y),r.z));" +
@@ -306,11 +309,11 @@
     " N=nn;q=a_q;tf=vec3(0.);gl_Position=proj(w);}";
 
   // moving traffic: one car mesh, instanced (position, heading, colour); local x = right, z = forward
-  var CAR_VS = "attribute vec3 a_p,a_n; attribute float a_m; attribute vec3 a_o,a_col; attribute vec2 a_h;" + TOWORLD +
+  var CAR_VS = "attribute vec3 a_p,a_n; attribute vec2 a_q; attribute float a_m; attribute vec3 a_o,a_col; attribute vec2 a_h;" + TOWORLD +
     "varying vec3 w,N,tc,tf; varying vec2 q; varying float mt;" +
     "void main(){vec2 f=a_h,r=vec2(-f.y,f.x);w=vec3(a_o.x+r.x*a_p.x+f.x*a_p.z,a_o.y+a_p.y,a_o.z+r.y*a_p.x+f.y*a_p.z);" +
-    " N=vec3(r.x*a_n.x+f.x*a_n.z,a_n.y,r.y*a_n.x+f.y*a_n.z);mt=a_m;tc=a_m<8.5&&a_m>7.5?a_col:a_m<9.5&&a_m>8.5?vec3(.03,.035,.04):a_m>9.5?vec3(1.,.95,.85):vec3(.04);" +
-    " tf=vec3(0.);q=vec2(0.);gl_Position=proj(w);}";
+    " N=vec3(r.x*a_n.x+f.x*a_n.z,a_n.y,r.y*a_n.x+f.y*a_n.z);mt=a_m;tc=a_m<8.5&&a_m>7.5?a_col:a_m<9.5&&a_m>8.5?vec3(.03,.035,.04):a_m>9.5?vec3(1.,.95,.85):a_m>2.1&&a_m<2.3?vec3(.62,.63,.65):vec3(.035);" +
+    " tf=vec3(0.);q=a_q;gl_Position=proj(w);}";
 
   // people walking: one low figure, instanced; legs and arms swing about the hip and the shoulder
   var PEOPLE_VS = "attribute vec3 a_p,a_n; attribute float a_m; attribute vec3 a_o,a_col; attribute vec3 a_h;" + TOWORLD +
@@ -326,6 +329,13 @@
     " tc=a_m<.5?(p.y>1.48?skin:a_col):a_m<2.5?trou:(p.y<1.05?skin:a_col);" +
     " if(a_m<.5&&p.y>1.70)tc=vec3(.08,.06,.05)*(1.+2.*step(.85,k));" +   // hair
     " mt=2.;tf=vec3(0.);q=vec2(0.);gl_Position=proj(w);}";
+
+  // soft contact shadow under each car (multiplied onto the ground)
+  var DECAL_VS = "attribute vec2 a_c; attribute vec3 a_o; attribute vec2 a_h,a_s;" + TOWORLD +
+    "varying vec2 dc;void main(){vec2 f=a_h,r=vec2(-f.y,f.x);vec2 e=vec2(a_s.y*.5+.35,a_s.x*.5+.35);" +
+    " vec2 xz=a_o.xz+r*a_c.x*e.x+f*a_c.y*e.y;dc=a_c*e/vec2(a_s.y*.5,a_s.x*.5);gl_Position=proj(vec3(xz.x,a_o.y+.05,xz.y));}";
+  var DECAL_FS = FHEAD + "varying vec2 dc;uniform float uK;void main(){float d=length(dc*vec2(1.,.92));" +
+    " float k=1.-.62*uK*(1.-smoothstep(.70,1.25,d));gl_FragColor=vec4(vec3(k),1.);}";
 
   // grass near the eye (computers): tufts of blades on a grid that follows the camera, kept only where the picture
   // from above shows vegetation; height from the terrain; swaying; lit and shadowed like the rest
@@ -661,6 +671,30 @@
     this.lvCache = [];                               // [{src: flood frame texture, tex: its level field}]
     this.P.car = compile(gl, CAR_VS, CITY_FS);
     this.P.people = compile(gl, PEOPLE_VS, CITY_FS);
+    this.P.decal = compile(gl, DECAL_VS, DECAL_FS);
+    this.decalQuad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, this.decalQuad);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, 1, 1, -1, -1, 1, 1, -1, 1]), gl.STATIC_DRAW);
+    this.decalDyn = gl.createBuffer();
+    var selfC = this;
+    fetch(this.base + "car.json" + ver).then(function (r) { return r.json(); }).then(function (j) {
+      // four car bodies (same as the scene builder's); the hatchback also drives the moving traffic
+      selfC.carKinds = j.kinds.map(function (k) {
+        var m = j.meshes[k], b = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(m.v), gl.STATIC_DRAW);
+        return { buf: b, n: m.v.length / 9, L: m.L, W: m.W, ibuf: gl.createBuffer(), count: 0 };
+      });
+      var h = selfC.carKinds[0];
+      gl.bindBuffer(gl.ARRAY_BUFFER, selfC.carMesh.buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(j.meshes[j.kinds[0]].v), gl.STATIC_DRAW);
+      selfC.carMesh.n = h.n;
+      selfC.parked = new Float32Array(j.parked);   // x, y, z, heading x, heading z, kind, r, g, b
+      var n = selfC.parked.length / 9, out = new Float32Array(n * 7);
+      for (var i = 0; i < n; i++) {
+        var P = selfC.parked, kd = selfC.carKinds[P[9 * i + 5]];
+        out.set([P[9 * i], P[9 * i + 1], P[9 * i + 2], P[9 * i + 3], P[9 * i + 4], kd.L, kd.W], 7 * i);
+      }
+      selfC.decalStatic = { buf: gl.createBuffer(), n: n }; gl.bindBuffer(gl.ARRAY_BUFFER, selfC.decalStatic.buf); gl.bufferData(gl.ARRAY_BUFFER, out, gl.STATIC_DRAW);
+      selfC._cullKey = "";
+    }).catch(function () {});
     (function (self) {                               // a person 1.75 m: legs (1, 2), body and head (0), arms (3, 4)
       var V = [];
       function box(cx, cz, hx, hz, y0, y1, m) {
@@ -678,7 +712,7 @@
     })(this);
     (function (self) {                               // the car mesh: body, cabin (glass sides, painted roof), wheels, lamps
       var V = [];
-      function quad(a, b, c, d, n, m) { [a, b, c, a, c, d].forEach(function (p) { V.push(p[0], p[1], p[2], n[0], n[1], n[2], m); }); }
+      function quad(a, b, c, d, n, m) { [a, b, c, a, c, d].forEach(function (p) { V.push(p[0], p[1], p[2], n[0], n[1], n[2], 0, 0, m); }); }
       function box(cx, cz, hx, hz, y0, y1, m, opt) {
         opt = opt || {};
         var x0 = cx - hx, x1 = cx + hx, z0 = cz - hz, z1 = cz + hz, ms = opt.side == null ? m : opt.side;
@@ -712,7 +746,7 @@
       [rings[0], rings[rings.length - 1]].forEach(function (Rr, i) { var nz = i ? -1 : 1; quad(Rr[0], Rr[1], Rr[2], Rr[5], [0, 0, nz], 8); });
       [[-.8, 1.3], [.8, 1.3], [-.8, -1.35], [.8, -1.35]].forEach(function (wq) { box(wq[0], wq[1], .11, .31, 0, .62, 2); });
       box(-.6, 2.11, .14, .02, .66, .76, 10); box(.6, 2.11, .14, .02, .66, .76, 10);
-      self.carMesh = { buf: gl.createBuffer(), n: V.length / 7, ibuf: gl.createBuffer() };
+      self.carMesh = { buf: gl.createBuffer(), n: V.length / 9, ibuf: gl.createBuffer() };
       gl.bindBuffer(gl.ARRAY_BUFFER, self.carMesh.buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(V), gl.STATIC_DRAW);
     })(this);
     if (meta.roads) {                                // the road network the cars drive on (build_realistic.py)
@@ -806,6 +840,17 @@
     }
     pick(this.tiles, R); pick(this.dtiles, Rd);
     this.drawTiles = tl;
+    if (this.parked && this.carKinds) {             // parked cars near enough, sorted by body
+      var P = this.parked, n = P.length / 9, lists = this.carKinds.map(function () { return []; }), Rc = this.quality === 0 ? 260 : 1400;
+      for (var j = 0; j < n; j++) {
+        var dx = P[9 * j] - ex, dz = P[9 * j + 2] - ez;
+        if (dx * dx + dz * dz > Rc * Rc) continue;
+        lists[P[9 * j + 5]].push(P[9 * j], P[9 * j + 1], P[9 * j + 2], P[9 * j + 3], P[9 * j + 4], P[9 * j + 6], P[9 * j + 7], P[9 * j + 8]);
+      }
+      this.carKinds.forEach(function (kd, k) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, kd.ibuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(lists[k]), gl.DYNAMIC_DRAW); kd.count = lists[k].length / 8;
+      });
+    }
   };
 
   Realistic.prototype._common = function (p, U) {
@@ -939,6 +984,9 @@
     });
     var gl = this.v.gl;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.carMesh.ibuf); gl.bufferData(gl.ARRAY_BUFFER, out, gl.DYNAMIC_DRAW);
+    var dd = new Float32Array(T.cars.length * 7);
+    for (var i = 0; i < T.cars.length; i++) dd.set([out[8 * i], out[8 * i + 1], out[8 * i + 2], out[8 * i + 3], out[8 * i + 4], 4.0, 1.72], 7 * i);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.decalDyn); gl.bufferData(gl.ARRAY_BUFFER, dd, gl.DYNAMIC_DRAW);
     return T.cars.length;
   };
 
@@ -1068,6 +1116,7 @@
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     return this.sm;
   };
+  function mix1(a, b, t) { return a + (b - a) * t; }
   function attr(gl, p, name, size, stride, off, inst, ext) {
     var l = p.a(name); if (l < 0) return -1;
     gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, size, gl.FLOAT, false, stride, off);
@@ -1130,11 +1179,23 @@
           attr(gl, p, "a_m", 1, 48, 32, false, ext), attr(gl, p, "a_t", 3, 48, 36, false, ext)];
     this.drawTiles.forEach(function (t) { gl.drawArrays(gl.TRIANGLES, t[2], t[3]); });
     off(gl, ls, ext);
+    if (this.carKinds && this.P.car) {               // parked cars (the shared bodies, instanced)
+      p = this.P.car; this._common(p, U); this._cityTex(p, S);
+      this.carKinds.forEach(function (kd) {
+        if (!kd.count) return;
+        gl.bindBuffer(gl.ARRAY_BUFFER, kd.buf);
+        var kl = [attr(gl, p, "a_p", 3, 36, 0, false, ext), attr(gl, p, "a_n", 3, 36, 12, false, ext), attr(gl, p, "a_q", 2, 36, 24, false, ext), attr(gl, p, "a_m", 1, 36, 32, false, ext)];
+        gl.bindBuffer(gl.ARRAY_BUFFER, kd.ibuf);
+        kl.push(attr(gl, p, "a_o", 3, 32, 0, true, ext), attr(gl, p, "a_h", 2, 32, 12, true, ext), attr(gl, p, "a_col", 3, 32, 20, true, ext));
+        ext.drawArraysInstancedANGLE(gl.TRIANGLES, 0, kd.n, kd.count);
+        off(gl, kl, ext);
+      });
+    }
     if (!U.mirror && U.nCars && this.P.car) {         // moving traffic
       p = this.P.car; this._common(p, U); this._cityTex(p, S);
       var cm = this.carMesh;
       gl.bindBuffer(gl.ARRAY_BUFFER, cm.buf);
-      var cl = [attr(gl, p, "a_p", 3, 28, 0, false, ext), attr(gl, p, "a_n", 3, 28, 12, false, ext), attr(gl, p, "a_m", 1, 28, 24, false, ext)];
+      var cl = [attr(gl, p, "a_p", 3, 36, 0, false, ext), attr(gl, p, "a_n", 3, 36, 12, false, ext), attr(gl, p, "a_q", 2, 36, 24, false, ext), attr(gl, p, "a_m", 1, 36, 32, false, ext)];
       gl.bindBuffer(gl.ARRAY_BUFFER, cm.ibuf);
       cl.push(attr(gl, p, "a_o", 3, 32, 0, true, ext), attr(gl, p, "a_h", 2, 32, 12, true, ext), attr(gl, p, "a_col", 3, 32, 20, true, ext));
       ext.drawArraysInstancedANGLE(gl.TRIANGLES, 0, cm.n, U.nCars);
@@ -1149,6 +1210,21 @@
       pl.push(attr(gl, p, "a_o", 3, 36, 0, true, ext), attr(gl, p, "a_h", 3, 36, 12, true, ext), attr(gl, p, "a_col", 3, 36, 24, true, ext));
       ext.drawArraysInstancedANGLE(gl.TRIANGLES, 0, pm.n, U.nPeople);
       off(gl, pl, ext);
+    }
+    if (!U.mirror && this.P.decal && (this.decalStatic || U.nCars)) {   // contact shadows under the cars
+      p = this.P.decal; this._common(p, U); gl.uniform1f(p.u("uK"), mix1(.75, 1., 1. - U.sunK * .3));
+      gl.enable(gl.BLEND); gl.blendFunc(gl.DST_COLOR, gl.ZERO); gl.depthMask(false);
+      gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-2, -2);
+      var self2 = this;
+      [[this.decalStatic && this.decalStatic.buf, this.decalStatic && this.decalStatic.n], [this.decalDyn, U.nCars]].forEach(function (d) {
+        if (!d[0] || !d[1]) return;
+        gl.bindBuffer(gl.ARRAY_BUFFER, self2.decalQuad); var dl = [attr(gl, p, "a_c", 2, 0, 0, false, ext)];
+        gl.bindBuffer(gl.ARRAY_BUFFER, d[0]);
+        dl.push(attr(gl, p, "a_o", 3, 28, 0, true, ext), attr(gl, p, "a_h", 2, 28, 12, true, ext), attr(gl, p, "a_s", 2, 28, 20, true, ext));
+        ext.drawArraysInstancedANGLE(gl.TRIANGLES, 0, 6, d[1]);
+        off(gl, dl, ext);
+      });
+      gl.disable(gl.POLYGON_OFFSET_FILL); gl.depthMask(true); gl.disable(gl.BLEND);
     }
     // trees
     p = this.P.tree; this._common(p, U); this._cityTex(p, S);
