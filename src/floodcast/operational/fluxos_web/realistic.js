@@ -48,7 +48,7 @@
     " vec2 q=d.xz/(y+.16);float n=fbm(q*1.1+vec2(uT*.012,0.)),m=fbm(q*2.7+n*2.+vec2(uT*.02,3.));",
     " float k=smoothstep(.015,.13,y);c*=mix(1.,.30+1.35*mix(n,m,.45),k*(.55+.45*uStorm));",
     " float sd=max(dot(d,uSunL),0.);",
-    " vec3 fc=mix(vec3(.40,.50,.53),vec3(.12,.25,.46),smoothstep(0.,.55,y));fc+=sunC()*.10*pow(sd,6.)*uSunK;",
+    " vec3 fc=mix(vec3(.50,.60,.68),vec3(.09,.23,.54),smoothstep(0.,.50,y));fc+=sunC()*.10*pow(sd,6.)*uSunK;",
     " float cn=mix(n,m,.45),cm=smoothstep(.60-.30*uCloud,.78-.25*uCloud,cn)*k;",
     " vec3 cl=vec3(.62,.63,.64)*(.70+.40*n)*(1.+.45*pow(sd,3.)*uSunK)-vec3(.10,.10,.09)*smoothstep(.70,.95,cn);",
     " fc=mix(fc,cl,cm*.9);c=mix(fc,c,smoothstep(.40,.85,uCloud));",
@@ -186,9 +186,13 @@
     "    c=mix(c,fc,fr*.92);float mull=(1.-smoothstep(.03,.03+fw.x*1.5,abs(cx)-.02))+(1.-smoothstep(.03,.03+fw.y*1.5,abs(fy-(B.y-.55))-.015));vec3 gc=vec3(.030,.034,.038);" +
     "    if(door){gc=r2<.4?vec3(.13,.065,.035):r2<.7?vec3(.05,.11,.075):vec3(.26,.25,.24);gc*=.85+.3*vn(vec2(cx*9.,fy*2.));glass=0.;}" +
     "    else if(r2<.28){gc=jc*(.80+.20*step(.5,fract(fy*9.)))*(.85+.3*vn(vec2(cx*7.,fy*3.)));}" +   // closed shutters, flaking
+    "    else if(r2<.42){float sh2=B.y-(B.y-A.y)*(.25+.45*fract(r*13.));if(fy>sh2){gc=vec3(.80,.79,.75)*(.82+.18*step(.5,fract(fy*14.)));glass=0.;}else{glass=inG*.9;}}" +   // roller shutter part way down (estore)
     "    else{glass=inG*.9;float cu=step(.45,fract(r*7.3))*(1.-smoothstep(hw*.25,hw*.45,abs(cx)-hw*.35));gc=mix(gc,vec3(.40,.38,.34)*(.8+.3*vn(vec2(cx*25.,0.))),cu*.6);glass*=1.-cu*.5;" +   // net curtains
     "     gc=mix(gc,jc,clamp(mull,0.,1.)*.85);if(r>.90||(r>.55&&uDay<.5))gc+=vec3(.75,.44,.17)*.85*smoothstep(-.4,.9,fy-1.1)*(1.+2.5*(1.-uDay));}" +
     "    c=mix(c,gc,inG);c=mix(c,c*vec3(.60,.59,.57),rv);c*=1.-.45*inG*smoothstep(B.y-.28,B.y,fy);" +
+    "    if(!door&&!bal&&fl<.5&&fract(r2*29.)<.18){float fb=bx(vec2(cx,fy),vec2(-hw-.04,A.y-.02),vec2(hw+.04,A.y+.20),fw);" +   // flower box on the sill
+    "     float fl2=bx(vec2(cx,fy),vec2(-hw+.02,A.y+.20),vec2(hw-.02,A.y+.36),fw)*step(.35,vn(vec2(cx*18.,fy*14.)));" +
+    "     c=mix(c,vec3(.42,.22,.12),fb);c=mix(c,mix(vec3(.12,.28,.10),vec3(.70,.06,.08),step(.6,vn(vec2(cx*30.,fy*25.)))),fl2);glass*=max(0.,1.-fb-fl2);}" +
     "    if(bal){float rb=bx(vec2(cx,fy),vec2(-hw-.18,0.),vec2(hw+.18,1.02),fw);float bars=1.-smoothstep(.012,.012+fw.x,abs(fract(cx/.11)-.5)*.11);" +   // iron balcony
     "     float rail=1.-smoothstep(.03,.03+fw.y,abs(fy-1.)),low=1.-smoothstep(.03,.03+fw.y,abs(fy-.12));float iron=rb*clamp(bars*step(.12,fy)+rail+low,0.,1.);" +
     "     c=mix(c,vec3(.05,.05,.055),iron*.95);glass*=1.-iron;c=mix(c,vec3(.72,.71,.68),bx(vec2(cx,fy),vec2(-hw-.26,-.07),vec2(hw+.26,.07),fw));" +

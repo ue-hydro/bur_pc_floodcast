@@ -331,21 +331,81 @@
     d.textContent = txt("Ctrl + roda do rato para aproximar", "Ctrl + scroll to zoom", "Ctrl + rueda del ratón para acercar");
     d.style.opacity = "1"; clearTimeout(d._t); d._t = setTimeout(function () { d.style.opacity = "0"; }, 1400);
   }
+  // Default motion until someone takes the camera (click, touch, Ctrl + wheel): a flyover in a loop.
+  // Key points in lat / lon (converted to the viewer's grid through its bounding box, so both grids work);
+  // a viewer elsewhere, or without a bounding box, slowly turns instead.
+  // Diogo, 27 Dec 2026: fly along the river, from upstream down to the town, then focus on the town front.
+  // RIVER: the Sado's centreline through the 2 m model area, downstream order (OpenStreetMap way 83600916, every ~120 m);
+  // the camera follows it 260 m behind and above, looking downstream. TOWN: low along the riverfront, looking at the town
+  // from the river side. BACK: up and back upstream to the start.
+  var RIVER = [[-8.4882, 38.36701], [-8.49211, 38.36616], [-8.49568, 38.36546], [-8.50064, 38.36158], [-8.50303, 38.36011],
+    [-8.50561, 38.36125], [-8.50745, 38.36562], [-8.50744, 38.36846], [-8.50750, 38.37069]];
+  var TOWN = [   // lon, lat, distance m, elevation, azimuth, seconds to the next key
+    [-8.5052, 38.3714, 210, .13, .75, 14], [-8.5068, 38.3711, 140, .11, .60, 14], [-8.5095, 38.3710, 128, .10, .48, 14],
+    [-8.5122, 38.3711, 135, .10, .38, 14], [-8.5150, 38.3713, 175, .11, .30, 12]];
+  var BACK = [[-8.5110, 38.3716, 1500, .30, .55, 12], [-8.4985, 38.3660, 2000, .34, 1.10, 12]];
   function autoRotate() {
-    var on = true, last = 0;
+    var on = true, last = 0, t0 = null, keys = null;
     function stop(e) { if (e.target && e.target.tagName === "CANVAS" && (e.type !== "wheel" || e.ctrlKey || e.metaKey || bigView())) on = false; }
     ["mousedown", "touchstart", "wheel"].forEach(function (ev) { window.addEventListener(ev, stop, { capture: true, passive: true }); });
     window.addEventListener("message", function (ev) {
       var d = ev.data; if (d && d.type === "fluxos-rotate") on = !!d.on;
     });
+    function tourKeys() {
+      var m = viewer.meta || {}, b = m.bbox;
+      if (!b || !m.width || !m.cellsize) return null;
+      var all = RIVER.concat(TOWN, BACK);
+      if (!all.every(function (k) { return k[0] > b.sw_lon && k[0] < b.ne_lon && k[1] > b.sw_lat && k[1] < b.ne_lat; })) return null;
+      var clat = (b.sw_lat + b.ne_lat) / 2, clon = (b.sw_lon + b.ne_lon) / 2, span = m.height * m.cellsize;
+      function xz(k) { return [(k[0] - clon) * Math.cos(clat * Math.PI / 180) * 111320 / span, -(k[1] - clat) * 110574 / span]; }
+      var K = [];
+      RIVER.forEach(function (k, i) {          // look downstream: the camera stands upstream of the point
+        var p = xz(k), q = xz(RIVER[Math.min(i + 1, RIVER.length - 1)]), o = xz(RIVER[Math.max(i - 1, 0)]);
+        var dx = q[0] - o[0], dz = q[1] - o[1];
+        K.push([p[0], p[1], 260 / span, .22, Math.atan2(-dx, -dz), 8]);
+      });
+      TOWN.concat(BACK).forEach(function (k) { var p = xz(k); K.push([p[0], p[1], k[2] / span, k[3], k[4], k[5]]); });
+      return K;
+    }
+    function cr(p0, p1, p2, p3, t) {          // Catmull-Rom
+      var t2 = t * t, t3 = t2 * t;
+      return .5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3);
+    }
+    function groundY(x, z) {
+      try { var m = viewer.meta, h = sampleHeight(viewer.heightData, m.width, m.height, x + .5, z + .5); return h.z * viewer.exaggeration; } catch (e) { return 0; }
+    }
     function step(now) {
       var dt = last ? Math.min(100, now - last) : 0; last = now;
-      if (on && viewer.camera.ground) on = false;   // never turn the head of someone standing at eye level
-      if (on) { try { viewer.camera._anim = null; viewer.camera.theta += dt * 0.00006; } catch (e) {} }   // ~1 turn / 105 s, also while locked
+      if (on && viewer.camera.ground) on = false;   // never move someone standing at eye level
+      if (on) {
+        try {
+          var cam = viewer.camera; cam._anim = null;
+          if (keys === null) keys = tourKeys() || false;
+          if (keys) {
+            if (t0 === null) t0 = now;
+            var n = keys.length, tot = 0, kk;
+            for (kk = 0; kk < n; kk++) tot += keys[kk][5];
+            var tt = ((now - t0) / 1000) % tot, i = 0;
+            while (tt > keys[i][5]) { tt -= keys[i][5]; i++; }
+            var f = tt / keys[i][5];
+            var K = function (j) { return keys[((j % n) + n) % n]; };
+            var a0 = K(i - 1), a1 = K(i), a2 = K(i + 1), a3 = K(i + 2);
+            var unwrap = function (v, ref) { while (v - ref > Math.PI) v -= 2 * Math.PI; while (ref - v > Math.PI) v += 2 * Math.PI; return v; };
+            var th1 = a1[4], th0 = unwrap(a0[4], th1), th2 = unwrap(a2[4], th1), th3 = unwrap(a3[4], th2);
+            var x = cr(a0[0], a1[0], a2[0], a3[0], f), z = cr(a0[1], a1[1], a2[1], a3[1], f);
+            var ld = cr(Math.log(a0[2]), Math.log(a1[2]), Math.log(a2[2]), Math.log(a3[2]), f);
+            cam.target[0] = x; cam.target[2] = z; cam.target[1] = groundY(x, z);
+            cam.distance = Math.exp(ld); cam.phi = cr(a0[3], a1[3], a2[3], a3[3], f); cam.theta = cr(th0, th1, th2, th3, f);
+          } else {
+            cam.theta += dt * 0.00006;                // ~1 turn / 105 s
+          }
+        } catch (e) {}
+      }
       requestAnimationFrame(step);
     }
     setTimeout(function () { requestAnimationFrame(step); }, 3500);   // after the default 3D view is set
   }
+
 
   // Layer from the page's shared bar. "depth" = the live water (template default). Arrival, hazard,
   // duration and probability are static maps: drape them over the satellite ground texture and hide

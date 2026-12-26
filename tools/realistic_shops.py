@@ -779,66 +779,67 @@ def build(tri, M, pois, ways, utm2, ground, B, tree, tops, out_dir):
     # the stone quay wall along the town front (Avenida João Soares Branco; not in OpenStreetMap): found in the terrain
     # where the ground drops to the river beside the avenue; battered tan stone with a dark algae band, limestone
     # coping, a galvanised railing and hanging planters with red geraniums (photographs, photo_catalogue.md)
+    # The 2 m terrain smooths the real near-vertical quay into a 2-4 m slope, so the wall stands at the FOOT of that
+    # slope (where the ground reaches the river bed) and the slope behind it is covered by the promenade at street
+    # level. Photographs (visitportugal, Commons): tan stone, a dark wet band at the bottom, a stone coping, cars
+    # parked nose-in on top, no tall railing along the town front.
+    from scipy.ndimage import median_filter
     quay = [ln for tg, ln in lines if tg.get("name") == "Avenida João Soares Branco"]
+    stone, algae, cope = (.62, .56, .45), (.20, .22, .17), (.80, .77, .70)
     for ln in quay:
-        S_ = np.arange(0, ln.length, 2.0)
-        P_, D_ = [], []
-        for s in S_:
+        rows = []
+        for s in np.arange(0, ln.length, 2.0):
             c = np.array(ln.interpolate(s).coords[0])
             a_, b_ = np.array(ln.interpolate(max(0, s - 1)).coords[0]), np.array(ln.interpolate(min(ln.length, s + 1)).coords[0])
             uu = (b_ - a_) / (np.hypot(*(b_ - a_)) or 1); nn = np.array([uu[1], -uu[0]])
             g0 = float(ground(*c)); best = None
             for sd in (1, -1):
-                for d in np.arange(3, 26, .5):
-                    if float(ground(*(c + nn * sd * d))) < g0 - 1.4:
-                        if best is None or d < best[0]:
-                            best = (d, sd)
-                        break
-            P_.append((c, nn, g0, best))
-            D_.append(best[0] if best else np.nan)
-        D_ = np.array(D_)
-        if np.isfinite(D_).sum() < 5:
+                prof = [(d, float(ground(*(c + nn * sd * d)))) for d in np.arange(2, 32, .5)]
+                top = next((d for d, gz in prof if gz < g0 - .35), None)
+                bot = next((d for d, gz in prof if gz < g0 - 2.4), None)
+                if top is not None and bot is not None and bot - top < 14 and (best is None or top < best[0]):
+                    lowest = min(gz for d, gz in prof if d >= bot - .5)
+                    best = (top, bot, sd, lowest)
+            rows.append((c, nn, g0, best))
+        ok = np.array([r[3] is not None for r in rows])
+        if ok.sum() < 5:
             continue
-        sd_major = 1 if sum(1 for p in P_ if p[3] and p[3][1] == 1) >= sum(1 for p in P_ if p[3] and p[3][1] == -1) else -1
-        from scipy.ndimage import median_filter
-        Df = median_filter(np.where(np.isfinite(D_), D_, np.nanmedian(D_)), size=7, mode="nearest")
-        top_pts = []
-        for (c, nn, g0, best), d, raw in zip(P_, Df, D_):
-            if not np.isfinite(raw):
-                top_pts.append(None); continue
-            e = c + nn * sd_major * (d - 1.0)
-            ge = float(ground(*e)); yb = min(float(ground(*(c + nn * sd_major * (d + 3)))), ge - 2.0) - .6
-            top_pts.append((e, nn * sd_major, max(g0, ge) + .05, yb))
-        stone, algae, cope = (.60, .55, .46), (.20, .22, .17), (.80, .77, .70)
-        rail = (.66, .67, .68)
-        for k in range(len(top_pts) - 1):
-            A, Bp = top_pts[k], top_pts[k + 1]
+        sdm = 1 if sum(1 for r in rows if r[3] and r[3][2] == 1) >= sum(1 for r in rows if r[3] and r[3][2] == -1) else -1
+        T = median_filter(np.array([r[3][0] if r[3] else np.nan for r in rows], float), size=5, mode="nearest")
+        Bt = median_filter(np.array([r[3][1] if r[3] else np.nan for r in rows], float), size=7, mode="nearest")
+        G = median_filter(np.array([r[2] for r in rows], float), size=5, mode="nearest")
+        pts = []
+        for k, (c, nn, g0, best) in enumerate(rows):
+            if best is None or not np.isfinite(T[k]) or not np.isfinite(Bt[k]):
+                pts.append(None); continue
+            n2 = nn * sdm
+            inner = c + n2 * max(1.5, T[k] - .8)              # where the promenade cover starts
+            wall = c + n2 * (Bt[k] - .2)                       # the wall face, at the foot of the smoothed slope
+            yt = G[k] + .06
+            yb = min(best[3], yt - 2.0) - .6
+            pts.append((inner, wall, n2, yt, yb))
+        for k in range(len(pts) - 1):
+            A, Bp = pts[k], pts[k + 1]
             if A is None or Bp is None:
                 continue
-            (ea, na, ya, ba), (eb, nb2, yb2, bb) = A, Bp
-            bat_a, bat_b = na * (ya - ba) * .12, nb2 * (yb2 - bb) * .12     # battered (leans back)
-            mid_a, mid_b = ba + .9, bb + .9
-            M.mat = 2.7
-            M.quad([P3(ea + bat_a * (1 - (mid_a - ba) / (ya - ba)), mid_a), P3(eb + bat_b * (1 - (mid_b - bb) / (yb2 - bb)), mid_b),
-                    P3(eb, yb2 - .15), P3(ea, ya - .15)], stone, out=np.array(P3(ea - na * 2, ya - 1)))
-            M.quad([P3(ea + bat_a, ba), P3(eb + bat_b, bb), P3(eb + bat_b * (1 - (mid_b - bb) / (yb2 - bb)), mid_b),
-                    P3(ea + bat_a * (1 - (mid_a - ba) / (ya - ba)), mid_a)], algae, out=np.array(P3(ea - na * 2, ya - 1)))
+            (ia, wa, na, ya, ba), (ib, wb, nb2, yb2, bb) = A, Bp
+            if np.hypot(*(wb - wa)) > 6:
+                continue
+            M.mat = 2.7                                      # stone face (the masonry material: courses, weathering)
+            ma, mb = ba + .9, bb + .9
+            M.quad([P3(wa, ma), P3(wb, mb), P3(wb, yb2 - .18), P3(wa, ya - .18)], stone, out=np.array(P3(wa - na * 3, ya - 1)))
+            M.quad([P3(wa, ba), P3(wb, bb), P3(wb, mb), P3(wa, ma)], algae, out=np.array(P3(wa - na * 3, ya - 1)))
             M.mat = 2
-            M.quad([P3(ea - na * .45, ya), P3(eb - nb2 * .45, yb2), P3(eb + na * .05, yb2), P3(ea + na * .05, ya)], cope,
-                   out=np.array(P3(ea, ya - 1)))
-            M.quad([P3(ea + na * .05, ya - .15), P3(eb + nb2 * .05, yb2 - .15), P3(eb + nb2 * .05, yb2), P3(ea + na * .05, ya)], cope,
-                   out=np.array(P3(ea - na, ya - .1)))
-            ra, rb = np.array(P3(ea - na * .2, ya)), np.array(P3(eb - nb2 * .2, yb2))
-            for hh in (1.08, .55, .12):
-                M.beam(ra + [0, hh, 0], rb + [0, hh, 0], .022, .022, rail, ends=False)
-            M.beam(ra, ra + [0, 1.08, 0], .03, .03, rail)
-            for f in (.25, .5, .75):
-                pv = ra + (rb - ra) * f
-                M.beam(pv + [0, .12, 0], pv + [0, 1.08, 0], .008, .008, rail, ends=False)
-            if k % 5 == 2:                            # hanging planter with geraniums, outside the railing
-                pc = (ea + eb) / 2 + na * .05
-                box(M, pc, (eb - ea) / (np.hypot(*(eb - ea)) or 1), na, .32, .12, (ya + yb2) / 2 + .70, (ya + yb2) / 2 + .92, (.14, .30, .16))
-                box(M, pc, (eb - ea) / (np.hypot(*(eb - ea)) or 1), na, .30, .14, (ya + yb2) / 2 + .92, (ya + yb2) / 2 + 1.04, (.62, .06, .07))
+            M.quad([P3(wa - na * .40, ya), P3(wb - nb2 * .40, yb2), P3(wb + na * .04, yb2), P3(wa + na * .04, ya)], cope,
+                   out=np.array(P3(wa, ya - 1)))
+            M.quad([P3(wa + na * .04, ya - .18), P3(wb + nb2 * .04, yb2 - .18), P3(wb + nb2 * .04, yb2), P3(wa + na * .04, ya)], cope,
+                   out=np.array(P3(wa - na, ya - .1)))
+            # the promenade over the smoothed slope: pale limestone slabs (street material: paving blocks)
+            ua = (wb - wa) / (np.hypot(*(wb - wa)) or 1)
+            L0 = float(np.hypot(*(wb - wa)))
+            qa, qb = ia, ib
+            M.tri([P3(qa, ya - .01), P3(qb, yb2 - .01), P3(wb - nb2 * .40, yb2 - .01), P3(qa, ya - .01), P3(wb - nb2 * .40, yb2 - .01), P3(wa - na * .40, ya - .01)],
+                  [0, 1, 0], np.array([[k * 2.0, 0], [k * 2.0 + L0, 0], [k * 2.0 + L0, 4], [k * 2.0, 0], [k * 2.0 + L0, 4], [k * 2.0, 4]]), 4, [4, 4, 0])
             stats.setdefault("quay_m", 0); stats["quay_m"] += 2
     # traditional Sado sailing barges moored at the low pontoon on the south bank (positions from the DGT 2023
     # picture, shapes from photographs: black hull, white waterline band, yellow or green sheer strake, tall mast)
