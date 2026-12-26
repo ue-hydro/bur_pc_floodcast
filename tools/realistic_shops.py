@@ -590,6 +590,160 @@ def build(tri, M, pois, ways, utm2, ground, B, tree, tops, out_dir):
                 continue
             car(M, q, nn, uu * sd, float(ground(*q)), CAR_COLS[int(rng.random() * len(CAR_COLS))], car_kind(rng.random()))
             stats["cars"] += 1
+    # everyday clutter of the old town (photographs): air-conditioners on the walls, satellite dishes and TV aerials
+    # at the eaves, and the telephone / power cables that sag across the streets from wall to wall
+    rngc = np.random.default_rng(23)
+    M.mat = 2
+    town_c = Point(0, -60)
+    for bi in list(tops.keys()):
+        if B[bi].centroid.distance(town_c) > 1300 or B[bi].area > 900:
+            continue
+        ed = list(walls.edges(bi))
+        if not ed:
+            continue
+        top = tops[bi]
+        if rngc.random() < .22:                      # air-conditioner on a street wall
+            q, a0, u, n, ln = ed[int(rngc.random() * len(ed))]
+            c = a0 + u * (ln * (.2 + .6 * rngc.random()))
+            g = float(ground(*(c + n * .6)))
+            y = min(top - .6, g + 2.7 + rngc.random() * 2.5)
+            if y > g + 2.3:
+                box(M, c + n * .16, u, n, .40, .15, y, y + .55, (.86, .86, .84))
+                box(M, c + n * .32, u, n, .30, .01, y + .08, y + .47, (.35, .35, .36))
+                stats.setdefault("ac_units", 0); stats["ac_units"] += 1
+        if rngc.random() < .30:                      # satellite dish at the eave, facing south-south-east
+            q, a0, u, n, ln = ed[int(rngc.random() * len(ed))]
+            c = a0 + u * (ln * (.15 + .7 * rngc.random())) + n * .25
+            y = top + .25
+            M.beam(P3(c - n * .2, y), P3(c, y), .02, .02, (.5, .5, .5))
+            az = np.radians(160 + 25 * rngc.random()); f = np.array([np.sin(az), -np.cos(az)])   # x east, z south
+            el = np.radians(40); nrm3 = np.array([f[0] * np.cos(el), np.sin(el), f[1] * np.cos(el)])
+            sd3 = np.cross(nrm3, [0, 1, 0]); sd3 /= np.linalg.norm(sd3); up3 = np.cross(sd3, nrm3)
+            ctr = np.array(P3(c, y + .25)); rr = .32
+            ring = [ctr + (sd3 * np.cos(t) + up3 * np.sin(t)) * rr for t in np.linspace(0, 2 * np.pi, 9)[:-1]]
+            for k in range(8):
+                M.tri([ctr + nrm3 * .06, ring[k], ring[(k + 1) % 8]], nrm3, np.zeros((3, 2)), 2, (.80, .80, .78))
+                M.tri([ctr, ring[(k + 1) % 8], ring[k]], -nrm3, np.zeros((3, 2)), 2, (.70, .70, .68))
+            stats.setdefault("dishes", 0); stats["dishes"] += 1
+        elif rngc.random() < .25:                    # old TV aerial on a mast
+            q, a0, u, n, ln = ed[int(rngc.random() * len(ed))]
+            c = a0 + u * (ln * (.2 + .6 * rngc.random())) - n * .6
+            y = top + .6
+            M.cyl(P3(c, top - .2), P3(c, y + 1.6), .025, (.45, .45, .46), sides=5, cap=False)
+            for k, (hh, ww) in enumerate(((.9, .55), (1.15, .45), (1.4, .35))):
+                M.beam(P3(c - u * ww, y + hh), P3(c + u * ww, y + hh), .012, .012, (.45, .45, .46), ends=False)
+            M.beam(P3(c - n * .5, y + 1.15), P3(c + n * .5, y + 1.15), .012, .012, (.45, .45, .46), ends=False)
+            stats.setdefault("aerials", 0); stats["aerials"] += 1
+    for tg, ln in lines:                              # cables across the old streets, every ~28 m
+        if tg.get("highway") not in ("residential", "pedestrian", "living_street", "tertiary", "unclassified", "footway", "steps"):
+            continue
+        if Point(ln.coords[0]).distance(town_c) > 1100:
+            continue
+        for s in np.arange(10.0, ln.length - 5, 28.0):
+            if rngc.random() > .7:
+                continue
+            c = np.array(ln.interpolate(s).coords[0])
+            a_, b_ = np.array(ln.interpolate(max(0, s - 1)).coords[0]), np.array(ln.interpolate(min(ln.length, s + 1)).coords[0])
+            uu = (b_ - a_) / (np.hypot(*(b_ - a_)) or 1); nn = np.array([uu[1], -uu[0]])
+            ends = []
+            for sd in (1, -1):
+                Ls = LineString([c, c + nn * sd * 9])
+                best = None
+                for bi in tree.query(Ls):
+                    if bi not in tops:
+                        continue
+                    hit = B[bi].exterior.intersection(Ls)
+                    if hit.is_empty:
+                        continue
+                    pts = [np.array(g.coords[0]) for g in getattr(hit, "geoms", [hit])]
+                    for pt in pts:
+                        d = np.hypot(*(pt - c))
+                        if best is None or d < best[0]:
+                            best = (d, pt, bi)
+                if best:
+                    ends.append(best)
+            if len(ends) < 2:
+                continue
+            (d1, p1, b1), (d2, p2, b2) = ends
+            y1, y2 = tops[b1] - .7, tops[b2] - .7
+            g0 = float(ground(*c))
+            if min(y1, y2) - g0 < 3.4:
+                continue
+            sag = .05 * (d1 + d2) + .15
+            prev = None
+            for k in range(7):
+                t = k / 6
+                pk = p1 + (p2 - p1) * t
+                yk = y1 + (y2 - y1) * t - sag * 4 * t * (1 - t)
+                cur = P3(pk, yk)
+                if prev is not None:
+                    M.beam(prev, cur, .008, .008, (.06, .06, .06), ends=False)
+                prev = cur
+            stats.setdefault("cables", 0); stats["cables"] += 1
+    # the stone quay wall along the town front (Avenida João Soares Branco; not in OpenStreetMap): found in the terrain
+    # where the ground drops to the river beside the avenue; battered tan stone with a dark algae band, limestone
+    # coping, a galvanised railing and hanging planters with red geraniums (photographs, photo_catalogue.md)
+    quay = [ln for tg, ln in lines if tg.get("name") == "Avenida João Soares Branco"]
+    for ln in quay:
+        S_ = np.arange(0, ln.length, 2.0)
+        P_, D_ = [], []
+        for s in S_:
+            c = np.array(ln.interpolate(s).coords[0])
+            a_, b_ = np.array(ln.interpolate(max(0, s - 1)).coords[0]), np.array(ln.interpolate(min(ln.length, s + 1)).coords[0])
+            uu = (b_ - a_) / (np.hypot(*(b_ - a_)) or 1); nn = np.array([uu[1], -uu[0]])
+            g0 = float(ground(*c)); best = None
+            for sd in (1, -1):
+                for d in np.arange(3, 26, .5):
+                    if float(ground(*(c + nn * sd * d))) < g0 - 1.4:
+                        if best is None or d < best[0]:
+                            best = (d, sd)
+                        break
+            P_.append((c, nn, g0, best))
+            D_.append(best[0] if best else np.nan)
+        D_ = np.array(D_)
+        if np.isfinite(D_).sum() < 5:
+            continue
+        sd_major = 1 if sum(1 for p in P_ if p[3] and p[3][1] == 1) >= sum(1 for p in P_ if p[3] and p[3][1] == -1) else -1
+        from scipy.ndimage import median_filter
+        Df = median_filter(np.where(np.isfinite(D_), D_, np.nanmedian(D_)), size=7, mode="nearest")
+        top_pts = []
+        for (c, nn, g0, best), d, raw in zip(P_, Df, D_):
+            if not np.isfinite(raw):
+                top_pts.append(None); continue
+            e = c + nn * sd_major * (d - 1.0)
+            ge = float(ground(*e)); yb = min(float(ground(*(c + nn * sd_major * (d + 3)))), ge - 2.0) - .6
+            top_pts.append((e, nn * sd_major, max(g0, ge) + .05, yb))
+        stone, algae, cope = (.60, .55, .46), (.20, .22, .17), (.80, .77, .70)
+        rail = (.66, .67, .68)
+        for k in range(len(top_pts) - 1):
+            A, Bp = top_pts[k], top_pts[k + 1]
+            if A is None or Bp is None:
+                continue
+            (ea, na, ya, ba), (eb, nb2, yb2, bb) = A, Bp
+            bat_a, bat_b = na * (ya - ba) * .12, nb2 * (yb2 - bb) * .12     # battered (leans back)
+            mid_a, mid_b = ba + .9, bb + .9
+            M.mat = 2.7
+            M.quad([P3(ea + bat_a * (1 - (mid_a - ba) / (ya - ba)), mid_a), P3(eb + bat_b * (1 - (mid_b - bb) / (yb2 - bb)), mid_b),
+                    P3(eb, yb2 - .15), P3(ea, ya - .15)], stone, out=np.array(P3(ea - na * 2, ya - 1)))
+            M.quad([P3(ea + bat_a, ba), P3(eb + bat_b, bb), P3(eb + bat_b * (1 - (mid_b - bb) / (yb2 - bb)), mid_b),
+                    P3(ea + bat_a * (1 - (mid_a - ba) / (ya - ba)), mid_a)], algae, out=np.array(P3(ea - na * 2, ya - 1)))
+            M.mat = 2
+            M.quad([P3(ea - na * .45, ya), P3(eb - nb2 * .45, yb2), P3(eb + na * .05, yb2), P3(ea + na * .05, ya)], cope,
+                   out=np.array(P3(ea, ya - 1)))
+            M.quad([P3(ea + na * .05, ya - .15), P3(eb + nb2 * .05, yb2 - .15), P3(eb + nb2 * .05, yb2), P3(ea + na * .05, ya)], cope,
+                   out=np.array(P3(ea - na, ya - .1)))
+            ra, rb = np.array(P3(ea - na * .2, ya)), np.array(P3(eb - nb2 * .2, yb2))
+            for hh in (1.08, .55, .12):
+                M.beam(ra + [0, hh, 0], rb + [0, hh, 0], .022, .022, rail, ends=False)
+            M.beam(ra, ra + [0, 1.08, 0], .03, .03, rail)
+            for f in (.25, .5, .75):
+                pv = ra + (rb - ra) * f
+                M.beam(pv + [0, .12, 0], pv + [0, 1.08, 0], .008, .008, rail, ends=False)
+            if k % 5 == 2:                            # hanging planter with geraniums, outside the railing
+                pc = (ea + eb) / 2 + na * .05
+                box(M, pc, (eb - ea) / (np.hypot(*(eb - ea)) or 1), na, .32, .12, (ya + yb2) / 2 + .70, (ya + yb2) / 2 + .92, (.14, .30, .16))
+                box(M, pc, (eb - ea) / (np.hypot(*(eb - ea)) or 1), na, .30, .14, (ya + yb2) / 2 + .92, (ya + yb2) / 2 + 1.04, (.62, .06, .07))
+            stats.setdefault("quay_m", 0); stats["quay_m"] += 2
     M.mat = 2
     stats["signs"] = len(atlas.cells)
     atlas.save(Path(out_dir) / "signs.png")

@@ -312,6 +312,21 @@
     " N=vec3(r.x*a_n.x+f.x*a_n.z,a_n.y,r.y*a_n.x+f.y*a_n.z);mt=a_m;tc=a_m<8.5&&a_m>7.5?a_col:a_m<9.5&&a_m>8.5?vec3(.03,.035,.04):a_m>9.5?vec3(1.,.95,.85):vec3(.04);" +
     " tf=vec3(0.);q=vec2(0.);gl_Position=proj(w);}";
 
+  // people walking: one low figure, instanced; legs and arms swing about the hip and the shoulder
+  var PEOPLE_VS = "attribute vec3 a_p,a_n; attribute float a_m; attribute vec3 a_o,a_col; attribute vec3 a_h;" + TOWORLD +
+    "uniform float uT; varying vec3 w,N,tc,tf; varying vec2 q; varying float mt;" +
+    "float hs(float x){return fract(sin(x)*43758.5453);}" +
+    "void main(){vec2 f=a_h.xy,r=vec2(-f.y,f.x);float ph=uT*a_h.z*5.2+hs(a_o.x*.1+a_o.z*.37)*6.28;" +
+    " vec3 p=a_p,n=a_n;float pv=a_m<.5?0.:a_m<2.5?.92:1.42,sg=(a_m>.5&&a_m<1.5)||(a_m>3.5)?1.:-1.,an=a_m>.5?sin(ph)*sg*(a_m<2.5?.45:.35):0.;" +
+    " if(a_m>.5){float y=p.y-pv,z=p.z;p.y=pv+y*cos(an)-z*sin(an);p.z=y*sin(an)+z*cos(an);}" +
+    " p.y+=a_m<.5?abs(sin(ph))*.03:0.;" +
+    " w=vec3(a_o.x+r.x*p.x+f.x*p.z,a_o.y+p.y,a_o.z+r.y*p.x+f.y*p.z);N=vec3(r.x*n.x+f.x*n.z,n.y,r.y*n.x+f.y*n.z);" +
+    " float k=hs(a_o.x*.71+a_o.z*.13);vec3 trou=k<.4?vec3(.06,.08,.16):k<.7?vec3(.10,.10,.11):vec3(.30,.28,.24);" +
+    " vec3 skin=mix(vec3(.62,.45,.34),vec3(.36,.24,.17),step(.82,hs(a_o.z*.91)));" +
+    " tc=a_m<.5?(p.y>1.48?skin:a_col):a_m<2.5?trou:(p.y<1.05?skin:a_col);" +
+    " if(a_m<.5&&p.y>1.70)tc=vec3(.08,.06,.05)*(1.+2.*step(.85,k));" +   // hair
+    " mt=2.;tf=vec3(0.);q=vec2(0.);gl_Position=proj(w);}";
+
   // grass near the eye (computers): tufts of blades on a grid that follows the camera, kept only where the picture
   // from above shows vegetation; height from the terrain; swaying; lit and shadowed like the rest
   var GRASS_VS = "attribute vec3 a_c; attribute vec2 a_g;" + TOWORLD +
@@ -645,6 +660,22 @@
     }
     this.lvCache = [];                               // [{src: flood frame texture, tex: its level field}]
     this.P.car = compile(gl, CAR_VS, CITY_FS);
+    this.P.people = compile(gl, PEOPLE_VS, CITY_FS);
+    (function (self) {                               // a person 1.75 m: legs (1, 2), body and head (0), arms (3, 4)
+      var V = [];
+      function box(cx, cz, hx, hz, y0, y1, m) {
+        var x0 = cx - hx, x1 = cx + hx, z0 = cz - hz, z1 = cz + hz;
+        function q(a, b, c, d, n) { [a, b, c, a, c, d].forEach(function (p) { V.push(p[0], p[1], p[2], n[0], n[1], n[2], m); }); }
+        q([x1, y0, z0], [x1, y0, z1], [x1, y1, z1], [x1, y1, z0], [1, 0, 0]); q([x0, y0, z1], [x0, y0, z0], [x0, y1, z0], [x0, y1, z1], [-1, 0, 0]);
+        q([x0, y0, z1], [x0, y1, z1], [x1, y1, z1], [x1, y0, z1], [0, 0, 1]); q([x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z0], [0, 0, -1]);
+        q([x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1], [0, 1, 0]);
+      }
+      box(-.09, 0, .07, .09, 0, .92, 1); box(.09, 0, .07, .09, 0, .92, 2);
+      box(0, 0, .19, .11, .90, 1.46, 0); box(0, 0, .06, .07, 1.46, 1.52, 0); box(0, .01, .10, .11, 1.52, 1.76, 0);
+      box(-.25, 0, .05, .06, .82, 1.44, 3); box(.25, 0, .05, .06, .82, 1.44, 4);
+      self.personMesh = { buf: gl.createBuffer(), n: V.length / 7, ibuf: gl.createBuffer() };
+      gl.bindBuffer(gl.ARRAY_BUFFER, self.personMesh.buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(V), gl.STATIC_DRAW);
+    })(this);
     (function (self) {                               // the car mesh: body, cabin (glass sides, painted roof), wheels, lamps
       var V = [];
       function quad(a, b, c, d, n, m) { [a, b, c, a, c, d].forEach(function (p) { V.push(p[0], p[1], p[2], n[0], n[1], n[2], m); }); }
@@ -800,6 +831,8 @@
   // ---- traffic: cars follow the OpenStreetMap roads, keep to the right, take a connected road at each end
   var CAR_PAL = [[.55, .56, .58], [.55, .56, .58], [.86, .86, .85], [.86, .86, .85], [.05, .05, .06], [.05, .05, .06], [.12, .20, .42], [.55, .06, .06], [.30, .32, .30]];
   Realistic.prototype._initTraffic = function (raw) {
+    this._initPeople(raw);
+    raw = raw.filter(function (r) { return !r.w || r.c === "living_street"; });
     var R = raw.map(function (r) {
       var p = new Float32Array(r.p), n = p.length / 3, L = new Float32Array(n);
       for (var i = 1; i < n; i++) L[i] = L[i - 1] + Math.hypot(p[3 * i] - p[3 * i - 3], p[3 * i + 2] - p[3 * i - 1]);
@@ -815,6 +848,56 @@
       });
     });
     this.traffic = { R: R, E: E, key: key, cars: [], n: MOBILE ? 18 : 70, last: 0 };
+  };
+  var SHIRTS = [[.70, .70, .68], [.12, .16, .30], [.45, .08, .08], [.10, .25, .18], [.55, .45, .30], [.85, .84, .80], [.20, .20, .22], [.60, .35, .15], [.30, .40, .55]];
+  Realistic.prototype._initPeople = function (raw) {
+    var R = raw.map(function (r) {
+      var p = new Float32Array(r.p), n = p.length / 3, L = new Float32Array(n);
+      for (var i = 1; i < n; i++) L[i] = L[i - 1] + Math.hypot(p[3 * i] - p[3 * i - 3], p[3 * i + 2] - p[3 * i - 1]);
+      var side = r.w ? .9 : /primary|secondary|trunk/.test(r.c) ? 5.2 : /tertiary/.test(r.c) ? 4.2 : 3.3;   // pavement
+      return { p: p, n: n, L: L, len: L[n - 1], side: side, w: !!r.w, mx: (p[0] + p[3 * n - 3]) / 2, mz: (p[2] + p[3 * n - 1]) / 2 };
+    }).filter(function (r) { return r.len > 4 && Math.hypot(r.mx, r.mz + 60) < 1100; });
+    var E = {}; function key(x, z) { return Math.round(x / 3) + ":" + Math.round(z / 3); }
+    R.forEach(function (r, i) { [[0, true], [r.n - 1, false]].forEach(function (e) { var k = key(r.p[3 * e[0]], r.p[3 * e[0] + 2]); (E[k] = E[k] || []).push([i, e[1]]); }); });
+    this.people = { R: R, E: E, key: key, ps: [], n: MOBILE ? 40 : 160, last: 0 };
+  };
+  Realistic.prototype._walkers = function (now, eyeM) {
+    var P = this.people; if (!P || !P.R.length) return 0;
+    var dt = P.last ? Math.min(.1, (now - P.last) / 1000) : 0; P.last = now;
+    function spawn(c, far) {
+      for (var t = 0; t < 60; t++) {
+        var i = Math.floor(Math.random() * P.R.length), r = P.R[i], d = Math.hypot(r.mx - eyeM[0], r.mz - eyeM[2]);
+        if (d > 260 || (far && d < 60)) continue;
+        if (!r.w && Math.random() < .5) continue;    // more people in the pedestrian streets
+        c.r = i; c.dir = Math.random() < .5 ? 1 : -1; c.s = Math.random() * r.len; c.v = 1.1 + .5 * Math.random();
+        c.off = (Math.random() < .5 ? 1 : -1) * (r.side + (Math.random() - .5) * (r.w ? 1.2 : .8)); c.col = SHIRTS[Math.floor(Math.random() * SHIRTS.length)];
+        return true;
+      }
+      return false;
+    }
+    while (P.ps.length < P.n) { var c0 = {}; if (!spawn(c0, false)) break; P.ps.push(c0); }
+    var out = new Float32Array(P.ps.length * 9), k = 0;
+    P.ps.forEach(function (c) {
+      var r = P.R[c.r];
+      c.s += c.v * dt * c.dir;
+      if (c.s < 0 || c.s > r.len) {
+        var atEnd = c.s > r.len, ex = r.p[atEnd ? 3 * r.n - 3 : 0], ez = r.p[atEnd ? 3 * r.n - 1 : 2];
+        var opts = (P.E[P.key(ex, ez)] || []).filter(function (o) { return o[0] !== c.r; });
+        if (opts.length) { var o = opts[Math.floor(Math.random() * opts.length)]; c.r = o[0]; r = P.R[c.r]; c.dir = o[1] ? 1 : -1; c.s = o[1] ? 0 : r.len; c.off = Math.sign(c.off) * r.side; }
+        else { c.dir = -c.dir; c.s = Math.max(0, Math.min(r.len, c.s)); }
+      }
+      if (Math.hypot(r.mx - eyeM[0], r.mz - eyeM[2]) > 360) { spawn(c, true); r = P.R[c.r]; }
+      var L = r.L, lo = 0, hi = r.n - 1;
+      while (hi - lo > 1) { var md = (lo + hi) >> 1; if (L[md] <= c.s) lo = md; else hi = md; }
+      var f = (c.s - L[lo]) / Math.max(1e-3, L[hi] - L[lo]), p = r.p;
+      var x = p[3 * lo] + (p[3 * hi] - p[3 * lo]) * f, y = p[3 * lo + 1] + (p[3 * hi + 1] - p[3 * lo + 1]) * f, z = p[3 * lo + 2] + (p[3 * hi + 2] - p[3 * lo + 2]) * f;
+      var sx = p[3 * hi] - p[3 * lo], sz = p[3 * hi + 2] - p[3 * lo + 2], sl = Math.hypot(sx, sz) || 1; sx /= sl; sz /= sl;
+      var hx = sx * c.dir, hz = sz * c.dir;
+      out.set([x - sz * c.off, y + .03, z + sx * c.off, hx, hz, c.v, c.col[0], c.col[1], c.col[2]], k); k += 9;
+    });
+    var gl = this.v.gl;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.personMesh.ibuf); gl.bufferData(gl.ARRAY_BUFFER, out, gl.DYNAMIC_DRAW);
+    return P.ps.length;
   };
   Realistic.prototype._spawn = function (c, eyeM, far) {
     var T = this.traffic, R = T.R, tries = 0;
@@ -1057,6 +1140,16 @@
       ext.drawArraysInstancedANGLE(gl.TRIANGLES, 0, cm.n, U.nCars);
       off(gl, cl, ext);
     }
+    if (!U.mirror && U.nPeople && this.P.people) {     // people walking
+      p = this.P.people; this._common(p, U); this._cityTex(p, S);
+      var pm = this.personMesh;
+      gl.bindBuffer(gl.ARRAY_BUFFER, pm.buf);
+      var pl = [attr(gl, p, "a_p", 3, 28, 0, false, ext), attr(gl, p, "a_n", 3, 28, 12, false, ext), attr(gl, p, "a_m", 1, 28, 24, false, ext)];
+      gl.bindBuffer(gl.ARRAY_BUFFER, pm.ibuf);
+      pl.push(attr(gl, p, "a_o", 3, 36, 0, true, ext), attr(gl, p, "a_h", 3, 36, 12, true, ext), attr(gl, p, "a_col", 3, 36, 24, true, ext));
+      ext.drawArraysInstancedANGLE(gl.TRIANGLES, 0, pm.n, U.nPeople);
+      off(gl, pl, ext);
+    }
     // trees
     p = this.P.tree; this._common(p, U); this._cityTex(p, S);
     var self = this;
@@ -1142,6 +1235,7 @@
       U.lv = Object.assign({ a: la, b: lb }, this.lvInfo);
     }
     U.nCars = this.traffic ? this._traffic(now, eyeM) : 0;
+    U.nPeople = this.people ? this._walkers(now, eyeM) : 0;
     U.sm = this.quality >= 1 ? this._shadows(S, U, eyeM, fw) : null;
     var ge = sampleHeight(v.heightData, m.width, m.height, eyeM[0] / (m.width * m.cellsize) + .5, eyeM[2] / (m.height * m.cellsize) + .5);
     U.grass = this.quality >= 1 && ge && ge.valid !== false && eyeM[1] - (m.z_min + ge.z * (m.z_max - m.z_min)) < 45;

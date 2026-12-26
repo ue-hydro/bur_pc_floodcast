@@ -313,7 +313,8 @@ def main() -> None:
         RD = []
         for wy in json.loads((a.domain / "osm_detail.json").read_text())["ways"]:
             tg = wy.get("tags") or {}
-            if tg.get("highway") not in ok_cls or len(wy.get("utm") or []) < 2 or tg.get("bridge") == "yes":
+            walk = tg.get("highway") in ("pedestrian", "footway", "steps", "path", "living_street")
+            if (tg.get("highway") not in ok_cls and not walk) or len(wy.get("utm") or []) < 2 or tg.get("bridge") == "yes":
                 continue
             ln = LineString(utm2(wy["utm"]))
             if ln.length < 8 or Point(0, -60).distance(ln) > 1600:
@@ -321,7 +322,7 @@ def main() -> None:
             pts = [ln.interpolate(d) for d in np.arange(0, ln.length, 4.0)] + [Point(ln.coords[-1])]
             xs = np.array([p.x for p in pts]); zs = np.array([p.y for p in pts])
             ys = ground(xs, zs) + .05
-            RD.append({"c": tg["highway"], "o": 1 if tg.get("oneway") == "yes" else 0,
+            RD.append({"c": tg["highway"], "o": 1 if tg.get("oneway") == "yes" else 0, "w": 1 if walk else 0,
                        "p": [round(float(v), 2) for t in zip(xs, ys, zs) for v in t]})
         (a.out / "roads.json").write_text(json.dumps({"roads": RD}, separators=(",", ":")))
         print(f"traffic roads: {len(RD)}")
