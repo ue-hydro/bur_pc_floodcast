@@ -305,6 +305,26 @@ def main() -> None:
                               (SX / 2, SZ / 2), tree, B, oxy, st.get("old_town_m", 0))
         DET["on"] = False
         print(f"streets: {n_st} ways, {m_st / 1000:.1f} km")
+    # ---- road network for the moving traffic in the viewer (roads.json): car roads within 1.6 km of the town
+    if (a.domain / "osm_detail.json").is_file():
+        a.out.mkdir(parents=True, exist_ok=True)
+        ok_cls = {"primary", "secondary", "tertiary", "residential", "unclassified", "trunk", "primary_link", "secondary_link",
+                  "tertiary_link", "living_street"}
+        RD = []
+        for wy in json.loads((a.domain / "osm_detail.json").read_text())["ways"]:
+            tg = wy.get("tags") or {}
+            if tg.get("highway") not in ok_cls or len(wy.get("utm") or []) < 2 or tg.get("bridge") == "yes":
+                continue
+            ln = LineString(utm2(wy["utm"]))
+            if ln.length < 8 or Point(0, -60).distance(ln) > 1600:
+                continue
+            pts = [ln.interpolate(d) for d in np.arange(0, ln.length, 4.0)] + [Point(ln.coords[-1])]
+            xs = np.array([p.x for p in pts]); zs = np.array([p.y for p in pts])
+            ys = ground(xs, zs) + .05
+            RD.append({"c": tg["highway"], "o": 1 if tg.get("oneway") == "yes" else 0,
+                       "p": [round(float(v), 2) for t in zip(xs, ys, zs) for v in t]})
+        (a.out / "roads.json").write_text(json.dumps({"roads": RD}, separators=(",", ":")))
+        print(f"traffic roads: {len(RD)}")
     # ---- shops, cafés, the market, benches, ecopontos, bus stops, lanterns, parked cars (realistic_shops.py)
     shops = {}
     if (a.domain / "osm_pois.json").is_file() and (a.domain / "osm_detail.json").is_file():
@@ -387,6 +407,21 @@ def main() -> None:
         try:
             ortho = RO.build(a.domain, info, tuple(float(v) for v in obox.split(",")), a.out)
             print("aerial photograph:", ortho["size"], "px at", ortho["res_m"], "m")
+            # mask (1 px = 1 m) of roads and buildings in the picture's box: no grass is drawn there
+            bx0, bz0, bx1, bz1 = ortho["box"]
+            mk = Image.new("L", (int(bx1 - bx0), int(bz1 - bz0)), 0)
+            md = ImageDraw.Draw(mk)
+            WID = {"motorway": 12, "trunk": 11, "primary": 10, "secondary": 9, "tertiary": 8, "residential": 7, "unclassified": 6,
+                   "living_street": 6, "pedestrian": 7, "service": 5, "track": 3.5, "footway": 2.5, "path": 2, "cycleway": 2.5, "steps": 3}
+            for wy in json.loads((a.domain / "osm_detail.json").read_text())["ways"]:
+                tg = wy.get("tags") or {}
+                if tg.get("highway") in WID and len(wy.get("utm") or []) >= 2:
+                    q = utm2(wy["utm"])
+                    md.line([(float(x - bx0), float(z - bz0)) for x, z in q], fill=255, width=int(WID[tg["highway"]]))
+            for pb in B:
+                md.polygon([(float(x - bx0), float(z - bz0)) for x, z in pb.exterior.coords], fill=255)
+            mk.save(a.out / "nograss.png", optimize=True)
+            ortho["mask"] = "nograss.png"
         except Exception as e:  # noqa: BLE001 - the scene works without it
             print("aerial photograph not built:", e)
     meta = {
@@ -398,7 +433,7 @@ def main() -> None:
         "sources": {"terrain": info.get("source", ""), "buildings": city.get("source", "OpenStreetMap"),
                     "trees": "positions from the satellite picture; shapes drawn",
                     "shops": "© OpenStreetMap contributors (ODbL): which business, its name and place; shopfronts drawn"},
-        "shops": shops, "signs": bool(shops.get("signs")), "ortho": ortho,
+        "shops": shops, "signs": bool(shops.get("signs")), "ortho": ortho, "roads": (a.out / "roads.json").is_file(),
         "built": time.strftime("%Y-%m-%d %H:%M"),
         # the viewer loads the scene only on this grid (the 20 m backup viewer covers another area)
         "grid": {k: json.loads((a.viewer_data / "metadata.json").read_text()).get(k) for k in ("width", "height", "cellsize", "bbox")}
