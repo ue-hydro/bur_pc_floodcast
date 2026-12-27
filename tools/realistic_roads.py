@@ -62,25 +62,40 @@ def ribbon(tri, pts, ground, w2, sf, mark, lift, step=2.0, raise_=0.0, offset=0.
     C = P + nn * offset
     Lp, Rp = C - nn * w2, C + nn * w2
     gc = gtop(ground, C[:, 0], C[:, 1])
-    gl, gr = gtop(ground, Lp[:, 0], Lp[:, 1]), gtop(ground, Rp[:, 0], Rp[:, 1])
-    gl = np.where(np.abs(gl - gc) > .6, gc, gl)      # embankment edges: follow the centre line
-    gr = np.where(np.abs(gr - gc) > .6, gc, gr)
-    y_l, y_r = gl + lift + raise_, gr + lift + raise_
+    # across the street too, a vertex every ~2 m: a wide street (the riverside promenade) laid as one quad between its
+    # edges let the bumps of the ground between them show through as dark patches (Diogo, 27 Dec 2026)
+    # (only where the ground really rises above the plain quad, to keep the scene light on phones)
+    m = max(1, int(np.ceil(2 * w2 / 2.5)))
+    tt = np.linspace(-w2, w2, m + 1)
+    cols, ys = [], []
+    for t_ in tt:
+        Q = C + nn * t_
+        g = gtop(ground, Q[:, 0], Q[:, 1])
+        g = np.where(np.abs(g - gc) > .6, gc, g)     # embankment edges: follow the centre line
+        cols.append(Q)
+        ys.append(g + lift + raise_)
+    if m > 1:
+        f = (tt + w2) / (2 * w2)
+        flat = [ys[0] + (ys[-1] - ys[0]) * f_ for f_ in f]
+        if max(float(np.max(ys[j] - flat[j])) for j in range(1, m)) < .5 * lift:
+            cols, ys, tt, m = [cols[0], cols[-1]], [ys[0], ys[-1]], tt[[0, -1]], 1
+    y_l, y_r = ys[0], ys[-1]
     for k in range(n):
-        A = [Lp[k, 0], y_l[k], Lp[k, 1]]
-        B = [Rp[k, 0], y_r[k], Rp[k, 1]]
-        Cq = [Rp[k + 1, 0], y_r[k + 1], Rp[k + 1, 1]]
-        D = [Lp[k + 1, 0], y_l[k + 1], Lp[k + 1, 1]]
-        uv = np.array([[ss[k], -w2 + offset], [ss[k], w2 + offset], [ss[k + 1], w2 + offset],
-                       [ss[k], -w2 + offset], [ss[k + 1], w2 + offset], [ss[k + 1], -w2 + offset]])
-        tri([A, B, Cq, A, Cq, D], [0, 1, 0], uv, 4, [sf, w2, mark])
+        for j in range(m):
+            A = [cols[j][k, 0], ys[j][k], cols[j][k, 1]]
+            B = [cols[j + 1][k, 0], ys[j + 1][k], cols[j + 1][k, 1]]
+            Cq = [cols[j + 1][k + 1, 0], ys[j + 1][k + 1], cols[j + 1][k + 1, 1]]
+            D = [cols[j][k + 1, 0], ys[j][k + 1], cols[j][k + 1, 1]]
+            a, b = tt[j] + offset, tt[j + 1] + offset
+            uv = np.array([[ss[k], a], [ss[k], b], [ss[k + 1], b], [ss[k], a], [ss[k + 1], b], [ss[k + 1], a]])
+            tri([A, B, Cq, A, Cq, D], [0, 1, 0], uv, 4, [sf, w2, mark])
         if kerb:                                     # kerb face on the road side of a raised pavement
             side = Lp if offset > 0 else Rp
-            ys = y_l if offset > 0 else y_r
-            a0 = [side[k, 0], ys[k] - raise_ - .02, side[k, 1]]
-            a1 = [side[k + 1, 0], ys[k + 1] - raise_ - .02, side[k + 1, 1]]
-            b1 = [side[k + 1, 0], ys[k + 1], side[k + 1, 1]]
-            b0 = [side[k, 0], ys[k], side[k, 1]]
+            yk = y_l if offset > 0 else y_r
+            a0 = [side[k, 0], yk[k] - raise_ - .02, side[k, 1]]
+            a1 = [side[k + 1, 0], yk[k + 1] - raise_ - .02, side[k + 1, 1]]
+            b1 = [side[k + 1, 0], yk[k + 1], side[k + 1, 1]]
+            b0 = [side[k, 0], yk[k], side[k, 1]]
             nk = -nn[k] if offset > 0 else nn[k]
             tri([a0, a1, b1, a0, b1, b0], [nk[0], 0, nk[1]], np.zeros((6, 2)) + [ss[k], 0], 4, [6, .1, 0])
     return n

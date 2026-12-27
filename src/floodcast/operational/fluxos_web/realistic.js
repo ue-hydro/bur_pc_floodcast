@@ -116,7 +116,16 @@
     // surroundings (a blurred look-up, about 16 m), so the ground does not show smudges where nothing stands
     " if(ok>0.){vec3 ob=texture2D(uOr,clamp(ou,0.,1.),6.).rgb;float gy=1.-smoothstep(.07,.16,max(oc.r,max(oc.g,oc.b))-min(oc.r,min(oc.g,oc.b)));" +
     "  float nr=1.-smoothstep(30.,140.,d);oc=mix(oc,max(oc,ob*.97),gy*nr*.9);" +
-    "  vec3 pv=vec3(dot(ob,vec3(.3,.59,.11)))*(.88+.20*fbm(w.xz*1.1))*(.93+.14*vn(w.xz*13.))*(1.-.12*smoothstep(.6,.75,fb3(w.xz*.35+1.)));oc=mix(oc,pv,gy*nr*.80);}" +
+    "  vec3 pv=vec3(dot(ob,vec3(.3,.59,.11)))*(.88+.20*fbm(w.xz*1.1))*(.93+.14*vn(w.xz*13.))*(1.-.12*smoothstep(.6,.75,fb3(w.xz*.35+1.)));oc=mix(oc,pv,gy*nr*.80);" +
+    // parked cars and their (bluish) shadows on grey paved ground further off too: a pixel much darker or brighter
+    // than its surroundings, where the surroundings are grey, takes the even paved tone
+    "  float rt=dot(oc,vec3(.3,.59,.11))/(dot(ob,vec3(.3,.59,.11))+.02),pav=1.-smoothstep(.05,.12,max(ob.r,max(ob.g,ob.b))-min(ob.r,min(ob.g,ob.b)));" +
+    "  float an=clamp(smoothstep(.88,.62,rt)+smoothstep(1.3,1.7,rt),0.,1.);oc=mix(oc,pv,an*pav*(1.-smoothstep(140.,520.,d))*.85);" +
+    // nearer than ~250 m, grey ground (judged on the pixel itself: the wide look-up picks up the roofs) loses the photo altogether: whole rows of parked cars
+    // darken even the blurred look-up, so the tone comes from a wider one (about 64 m), kept in a paved range
+    "  vec3 o8=texture2D(uOr,clamp(ou,0.,1.),8.).rgb;float veg=smoothstep(.0,.035,oc.g-max(oc.r,oc.b))+smoothstep(.06,.12,oc.r-oc.b);" +
+    "  vec3 p8=vec3(clamp(dot(o8,vec3(.3,.59,.11))*1.08,.34,.62))*(.88+.20*fbm(w.xz*1.1))*(.93+.14*vn(w.xz*13.))*(1.-.10*smoothstep(.6,.75,fb3(w.xz*.35+1.)));" +
+    "  float pvs=1.-smoothstep(.09,.17,max(oc.r,max(oc.g,oc.b))-min(oc.r,min(oc.g,oc.b)));oc=mix(oc,p8,pvs*(1.-clamp(veg,0.,1.))*(1.-smoothstep(70.,260.,d))*.95);}" +
     " c=mix(c,oc,ok);near*=1.-.65*ok;" +
     " float gr=clamp((c.g-max(c.r,c.b)*.96)*9.,0.,1.),br=clamp((c.r-c.b)*5.,0.,1.)*(1.-gr);" +   // vegetation / bare soil
     " c=lin(c);float l=dot(c,vec3(.3,.59,.11));c=mix(vec3(l),c,.72);c=c/(1.+.9*l)*1.02;" +   // sunny picture under a grey sky
@@ -259,7 +268,7 @@
     "  float rd=.5+.5*cos(q.x/.24*2.*PI),nn=smoothstep(.05,.55,-n.z);c*=mix(1.,.55+.62*rd,kf);c*=mix(1.,.78+.30*fract(qy/.40),1.-smoothstep(.06,.30,fu));c*=.86;wet=.30*uStorm+.25*uWet;" +
     "  float lc=smoothstep(.70,.78,vn(w.xz*2.9+7.))*.6+smoothstep(.74,.80,vn(w.xz*6.3+2.))*.6;c=mix(c,lin(vec3(.62,.60,.50)),clamp(lc,0.,1.)*.22);" +
     "  c=mix(c,vec3(.045,.055,.025),(1.-rd)*kf*nn*.55*smoothstep(.35,.65,fbm(w.xz*.7+1.)));" +
-    "  c=mix(c,orc*1.25*mix(1.,.80+.36*rd,kf*.7),.55*ok*smoothstep(.03,.12,orc.r-orc.b));" +   // the roof as photographed (DGT 2023), where the picture shows tiles
+    "  c=mix(c,orc*1.25*mix(1.,.80+.36*rd,kf*.7),.55*ok*smoothstep(.03,.12,orc.r-orc.b)*mix(.30,1.,smoothstep(25.,120.,dE)));" +   // the roof as photographed (DGT 2023), where the picture shows tiles; close up mostly the tiles themselves (the 25 cm photo is only blotches there)
     "  n=normalize(n+vec3(vn(w.xz*5.)-.5,0.,vn(w.zx*5.)-.5)*.10);" +
     " }else if(mt<1.75){c=lin(tc)*.8;c*=.75+.5*fbm(w.xz*.6);c=mix(c,c*vec3(.70,.74,.66),smoothstep(.55,.75,fbm(w.xz*.25+9.))*.6);wet=.5*max(uStorm,uWet);float pd=smoothstep(.5,.62,fbm(w.xz*.35+3.))*max(uStorm,uWet);wet+=.4*pd;c*=1.-.35*pd;c=mix(c,orc*1.1,.75*ok);" +
     " }else if(mt<2.5){c=tc*(.84+.16*n.y);ao=.92;wet=.1;" +   // plain paint / concrete (bridges, eaves, furniture), weathered:
