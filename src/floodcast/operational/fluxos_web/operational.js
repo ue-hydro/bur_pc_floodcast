@@ -52,6 +52,27 @@
     } catch (e) {}
     setTimeout(frameBudget, 50);
   })();
+  // The orbiting camera never goes below the ground: zooming in, tilting down or panning into a hill stops it a few
+  // metres above the terrain (Diogo, 27 Dec 2026). The camera rises on its orbit (or the point it looks at rises,
+  // when that point is itself under ground), so letting go leaves it where it stopped. Eye-level walking has its own.
+  try {
+    if (typeof OrbitCamera !== "undefined" && OrbitCamera.prototype.getEye) {
+      var origEye = OrbitCamera.prototype.getEye;
+      OrbitCamera.prototype.getEye = function () {
+        var e = origEye.call(this);
+        if (this.ground || typeof viewer === "undefined" || !viewer || !viewer.meta || !viewer.sampleTerrainAtWorld) return e;
+        var m = viewer.meta, zr = (m.z_max - m.z_min) || 1, k = viewer.exaggeration / zr;   // world Y per metre
+        var g = viewer.sampleTerrainAtWorld(e[0], e[2]);
+        if (g === null || g === undefined || !isFinite(g)) return e;
+        var floor = g + 3 * k;
+        if (e[1] >= floor) return e;
+        var t = this.target, need = floor - t[1];
+        if (need > 0 && need < this.distance * 0.999) this.phi = Math.max(this.phi, Math.asin(need / this.distance));
+        else t[1] += floor - e[1];
+        return origEye.call(this);
+      };
+    }
+  } catch (e) {}
   // The viewer loads the next 15 frames ahead; with fewer kept in memory (above) each of those loads pushed out the
   // frame on screen, and on a phone (3 frames) the picture stalled, stale or black (found 27 Dec 2026). Look ahead
   // only as far as the memory holds, leaving room for the frame shown and the one it blends into.

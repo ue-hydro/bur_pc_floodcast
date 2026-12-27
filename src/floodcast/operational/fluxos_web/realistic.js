@@ -125,13 +125,20 @@
     // darken even the blurred look-up, so the tone comes from a wider one (about 64 m), kept in a paved range
     "  vec3 o8=texture2D(uOr,clamp(ou,0.,1.),8.).rgb;float veg=smoothstep(.0,.035,oc.g-max(oc.r,oc.b))+smoothstep(.06,.12,oc.r-oc.b);" +
     "  vec3 p8=vec3(clamp(dot(o8,vec3(.3,.59,.11))*1.08,.34,.62))*(.88+.20*fbm(w.xz*1.1))*(.93+.14*vn(w.xz*13.))*(1.-.10*smoothstep(.6,.75,fb3(w.xz*.35+1.)));" +
-    "  float pvs=1.-smoothstep(.09,.17,max(oc.r,max(oc.g,oc.b))-min(oc.r,min(oc.g,oc.b)));oc=mix(oc,p8,pvs*(1.-clamp(veg,0.,1.))*(1.-smoothstep(70.,260.,d))*.95);}" +
+    "  float pvs=1.-smoothstep(.09,.17,max(oc.r,max(oc.g,oc.b))-min(oc.r,min(oc.g,oc.b)));oc=mix(oc,p8,pvs*(1.-clamp(veg,0.,1.))*(1.-smoothstep(70.,260.,d))*.95);" +
+    // tree crowns and their shadows printed in the photo lay flat on the ground as near-black patches under the 3-D trees
+    // (which bring their own crowns and sun shadows): dark coloured pixels take the ground under trees, dry grass and
+    // leaf litter, keeping a little of the photo's variation
+    "  float lo=dot(oc,vec3(.3,.59,.11)),cn=smoothstep(.24,.12,lo)*(1.-pvs*(1.-clamp(veg,0.,1.)));" +
+    "  vec3 lt=mix(vec3(.42,.39,.27),vec3(.31,.34,.21),fbm(w.xz*.45+2.))*(.86+.28*vn(w.xz*3.7))*(.92+.16*vn(w.xz*19.));" +
+    "  oc=mix(oc,lt*(.75+.5*lo/.24),cn*(1.-smoothstep(160.,650.,d))*.80);}" +
     " c=mix(c,oc,ok);near*=1.-.65*ok;" +
     " float gr=clamp((c.g-max(c.r,c.b)*.96)*9.,0.,1.),br=clamp((c.r-c.b)*5.,0.,1.)*(1.-gr);" +   // vegetation / bare soil
     " c=lin(c);float l=dot(c,vec3(.3,.59,.11));c=mix(vec3(l),c,.72);c=c/(1.+.9*l)*1.02;" +   // sunny picture under a grey sky
     // rice fields and other dark flat crops outside the town picture: the satellite shows them deep summer green, but
-    // floods come in the wet season, when they are stubble, mud and standing water: olive-brown, with faint rows
-    " float pdy=mix(1.,gr,ok)*smoothstep(.10,.04,l)*(1.-smoothstep(.02,.06,abs(hgt(uv+vec2(uTx.x,0.))-hgt(uv))+abs(hgt(uv+vec2(0.,uTx.y))-hgt(uv))));" +
+    // floods come in the wet season, when they are stubble, mud and standing water: olive-brown, with faint rows (inside the
+    // town picture only on the low floodplain: green lots and gardens up in the town are not paddies)
+    " float pdy=mix(1.,gr*smoothstep(6.,3.5,w.y),ok)*smoothstep(.10,.04,l)*(1.-smoothstep(.02,.06,abs(hgt(uv+vec2(uTx.x,0.))-hgt(uv))+abs(hgt(uv+vec2(0.,uTx.y))-hgt(uv))));" +
     " c=mix(c,vec3(.055,.050,.036)*(.85+.3*fbm(w.xz*.08))*(.9+.2*vn(vec2(w.x*.9+w.z*.15,w.z*.05))),pdy*.55);" +
     " c+=.045*(1.-smoothstep(0.,.06,l))*vec3(.9,1.,1.05)*(1.-uSunK*.5);" +                   // lift the baked sun shadows
     " c*=1.+near*(.30*(fbm(w.xz*3.1)-.5)+.20*(vn(w.xz*17.)-.5));" +
@@ -158,6 +165,9 @@
     // low-tide mud: flat ground the tide has just left, grey-brown and wet (the level field reaches it, see LV_DIL)
     " float md=(1.-smoothstep(.05,.50+.30*vn(w.xz*.7),w.y-L0w))*step(L0w,w.y)*smoothstep(.85,.97,n.y);" +
     " c=mix(c,vec3(.105,.092,.074)*(.75+.5*fbm(w.xz*.6)),md*.55);wb=max(wb,md*.55);" +
+    // bare soil, dry grass and scrub in the town picture came out about half as bright as photographed (next to bright
+    // roofs and paving they read as black): lift them back towards the photo
+    " c*=1.+ok*(1.-grey)*(1.-wb)*(.38+.20*gr);" +
     " float sh=shad(w,n)*cshad(w);c*=lit(n,sh,1.,0.);vec3 v=normalize(uEye-w);" +
     // fields and stubble seen at a low angle: the light scattered by blades and straw makes them paler (sheen),
     // so dark crops and rice fields do not go black towards the horizon
