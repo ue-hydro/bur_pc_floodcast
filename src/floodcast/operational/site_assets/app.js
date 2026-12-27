@@ -470,13 +470,19 @@
   // ---- the depth map (4.1) as an inset over the 3-D view: expand / shrink (Leaflet follows the window resize event)
   Array.prototype.forEach.call(document.querySelectorAll("#map-card.inset .inset-x"), function (bt) {
     var card = bt.closest("#map-card"), lab = bt.querySelector("span");
+    function text() {      // label and tooltip in the page's language (the attributes hold one text per language)
+      var t = bt.getAttribute(card.classList.contains("inset-big") ? "data-close" : "data-open");
+      try { var o = JSON.parse(t); t = o[root.getAttribute("data-lang")] || o.pt; } catch (e) {}   // older page: plain text
+      if (lab) lab.textContent = t; bt.title = t;
+    }
     function set(big) {
       card.classList.toggle("inset-big", big);
       bt.setAttribute("aria-expanded", big ? "true" : "false");
-      var t = big ? bt.getAttribute("data-close") : bt.getAttribute("data-open");
-      if (lab) lab.textContent = t; bt.title = t;
+      text();
       setTimeout(function () { try { window.dispatchEvent(new Event("resize")); } catch (e) {} }, 30);
     }
+    text();
+    new MutationObserver(text).observe(root, { attributes: true, attributeFilter: ["data-lang"] });
     bt.addEventListener("click", function (ev) { ev.stopPropagation(); set(!card.classList.contains("inset-big")); });
     card.addEventListener("click", function (ev) {    // a click on the small map opens it
       if (!card.classList.contains("inset-big") && !ev.target.closest(".inset-x")) set(true);

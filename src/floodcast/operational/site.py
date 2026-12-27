@@ -2535,7 +2535,7 @@ def _cycle_content(i18n: _I18n, latest, data: dict, prefix: str, data_rel: str, 
             + as_panel(hyd_html, "map-card").replace(
                 '<div class="panel" id="map-card"><h3>',
                 f'<div class="panel inset" id="map-card"><button type="button" class="inset-x" aria-expanded="false" '
-                f'data-open="{_esc(i18n.plain("inset_open"))}" data-close="{_esc(i18n.plain("inset_close"))}" '
+                f'data-open="{_esc(json.dumps(_texts("inset_open"), ensure_ascii=False))}" data-close="{_esc(json.dumps(_texts("inset_close"), ensure_ascii=False))}" '
                 f'title="{_esc(i18n.plain("inset_open"))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" '
                 f'stroke-width="2" stroke-linecap="round" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>'
                 f'<span>{i18n.raw("inset_open")}</span></button><h3>', 1)
