@@ -2503,7 +2503,6 @@ def _cycle_content(i18n: _I18n, latest, data: dict, prefix: str, data_rel: str, 
                if data.get("precip_ens") or data.get("hydrology") else "")
     s3 = _gauge_block(i18n, data.get("gauge"), data.get("hires_2m"))
     out.append(f'<div class="s12{" s123" if s3 else ""}">{s12_ctl}{s1}{s2}{s3}</div>')   # rain (1), flow (2), river level (3) side by side
-    out.append(_dams_block(i18n, data.get("dams")))
     # flood map (3) and 3-D animation (4) side by side on wide screens (same clock and scenario)
     strips: list = []
     ctl: list = []
@@ -2543,6 +2542,7 @@ def _cycle_content(i18n: _I18n, latest, data: dict, prefix: str, data_rel: str, 
     else:
         out.append(f'<div class="viz-outer">{grid_sw}{hyd_html}{anim_html}</div>')
     out.append(_impacts_section(i18n, s4["scenarios"], prefix, data_rel, sub=s4["sub"]))
+    out.append(_dams_block(i18n, data.get("dams")))
     out.append(_emergency_block(i18n))
     api = f'{prefix}api/{data_rel}/'
     out.append(
