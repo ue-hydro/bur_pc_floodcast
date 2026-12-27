@@ -206,6 +206,41 @@ ADAPTER_JS = Path(__file__).with_name("fluxos_web") / "operational.js"
 REALISTIC_JS = Path(__file__).with_name("fluxos_web") / "realistic.js"
 
 
+PHONE_SATELLITE = "satellite_m.jpg"
+PHONE_SATELLITE_PX = 2048
+
+
+def add_phone_satellite(webgl_dir: Path) -> None:
+    """Smaller copy of the ground picture for phones: the 2 m viewer's satellite.jpg (6045 px) needs about
+    150 MB when a browser opens it. Named in metadata.json as "satellite_m"; pictures already small get none.
+    Optional: on any failure the viewer keeps the full picture."""
+    from PIL import Image
+
+    src, meta_f = webgl_dir / "data" / "satellite.jpg", webgl_dir / "data" / "metadata.json"
+    dest = src.with_name(PHONE_SATELLITE)
+    if not (src.is_file() and meta_f.is_file()):
+        return
+    try:
+        if not dest.is_file():
+            with Image.open(src) as im:
+                if max(im.size) <= PHONE_SATELLITE_PX:
+                    return
+                im.draft("RGB", (PHONE_SATELLITE_PX, PHONE_SATELLITE_PX))   # reads the JPEG already reduced
+                im = im.convert("RGB")
+                im.thumbnail((PHONE_SATELLITE_PX, PHONE_SATELLITE_PX), Image.LANCZOS)
+                tmp = dest.with_suffix(".tmp")
+                im.save(tmp, "JPEG", quality=88)
+                tmp.replace(dest)
+        meta = json.loads(meta_f.read_text())
+        if meta.get("satellite_m") != PHONE_SATELLITE:     # only after the picture is in place
+            meta["satellite_m"] = PHONE_SATELLITE
+            tmp = meta_f.with_suffix(".tmp")
+            tmp.write_text(json.dumps(meta))
+            tmp.replace(meta_f)
+    except Exception as exc:  # noqa: BLE001
+        log.warning("phone satellite picture not written for %s: %s", webgl_dir, exc)
+
+
 def inject_operational_adapter(webgl_dir: Path) -> None:
     """Add the floodcast operational adapter (basic controls, synced rain/sun/time) and the realistic-view
     switch to a viewer."""
@@ -224,6 +259,7 @@ def inject_operational_adapter(webgl_dir: Path) -> None:
             html = re.sub(r'<script src="' + re.escape(js.name) + r'(\?v=[0-9a-f]*)?"></script>\n?', "", html)
             html = html.replace("</body>", tag + "\n</body>", 1) if "</body>" in html else html + tag
     page.write_text(html)
+    add_phone_satellite(webgl_dir)
 
 
 class FluxosEngine:
