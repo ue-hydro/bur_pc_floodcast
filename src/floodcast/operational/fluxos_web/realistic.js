@@ -32,7 +32,7 @@
   var HQ = MOBILE ? "" : "#define HQ\n";     // computers: sun shadows, peeling plaster, cracks, finer terrain
   var COMMON = [
     "const float PI=3.14159265;",
-    "uniform float uT; uniform vec3 uEye; uniform float uClip; uniform float uDay; uniform float uStorm; uniform float uCloud; uniform float uTurb;",
+    "uniform float uT; uniform vec3 uEye; uniform float uClip; uniform float uDay; uniform float uStorm; uniform float uCloud; uniform float uTurb; uniform float uWL;",
     // sun (metres frame: x east, y up, z south), its strength (0 overcast/night .. 1 clear), rain now, mist, wet surfaces
     "uniform vec3 uSunL; uniform float uSunK,uRainNow,uMist,uMistZ,uWet;",
     "uniform sampler2D uSM0,uSM1; uniform mat4 uLM0,uLM1; uniform float uHasSM; uniform vec4 uSMb; uniform vec2 uSMr;",
@@ -114,6 +114,10 @@
     " vec3 oc=texture2D(uOr,clamp(ou,0.,1.)).rgb;c=mix(c,oc,ok);near*=1.-.65*ok;" +
     " float gr=clamp((c.g-max(c.r,c.b)*.96)*9.,0.,1.),br=clamp((c.r-c.b)*5.,0.,1.)*(1.-gr);" +   // vegetation / bare soil
     " c=lin(c);float l=dot(c,vec3(.3,.59,.11));c=mix(vec3(l),c,.72);c=c/(1.+.9*l)*1.02;" +   // sunny picture under a grey sky
+    // rice fields and other dark flat crops outside the town picture: the satellite shows them deep summer green, but
+    // floods come in the wet season, when they are stubble, mud and standing water: olive-brown, with faint rows
+    " float pdy=mix(1.,gr,ok)*smoothstep(.10,.04,l)*(1.-smoothstep(.02,.06,abs(hgt(uv+vec2(uTx.x,0.))-hgt(uv))+abs(hgt(uv+vec2(0.,uTx.y))-hgt(uv))));" +
+    " c=mix(c,vec3(.055,.050,.036)*(.85+.3*fbm(w.xz*.08))*(.9+.2*vn(vec2(w.x*.9+w.z*.15,w.z*.05))),pdy*.55);" +
     " c+=.045*(1.-smoothstep(0.,.06,l))*vec3(.9,1.,1.05)*(1.-uSunK*.5);" +                   // lift the baked sun shadows
     " c*=1.+near*(.30*(fbm(w.xz*3.1)-.5)+.20*(vn(w.xz*17.)-.5));" +
     " vec3 n=normalize(vec3(hgt(uv-vec2(uTx.x,0.))-hgt(uv+vec2(uTx.x,0.)),2.*uCell,hgt(uv-vec2(0.,uTx.y))-hgt(uv+vec2(0.,uTx.y))));" +
@@ -130,10 +134,26 @@
     "  float L=a.a>.5&&b.a>.5?mix(ldec(a),ldec(b),uFrac):a.a>.5?ldec(a):b.a>.5?ldec(b):-1e4;" +
     "  wb=(1.-smoothstep(.03,.30+.25*vn(w.xz*.9),w.y-L))*step(L-3.,w.y);L0w=L;}" +
     " c*=1.-.26*wb*step(L0w,w.y);" +
-    " float sh=shad(w,n)*cshad(w);c*=lit(n,sh,1.,0.);vec3 v=normalize(uEye-w);float pud=max(smoothstep(.50,.66,fbm(w.xz*.23))*grey*uStorm,wb*.22);" +
+    // steep banks right at the river (bridge abutments, the carved channel): rock revetment (riprap), wet and dark
+    // below the tide line; it also hides the terraces of the carved 2 m channel
+    " if(L0w>-1e3&&n.y<.93&&w.y-L0w<3.5){vec2 rp=vec2(dot(w.xz,vec2(.8,.6)),w.y*1.4+dot(w.xz,vec2(-.6,.8))*.35)*1.7;vec2 ri=floor(rp),rf=fract(rp)-.5;" +
+    "  float jn=1.-smoothstep(.015,.07,abs(vn(rp*1.1)-.5))*.0-smoothstep(.07,.015,abs(vn(rp*1.1)-.5))-.6*smoothstep(.05,.01,abs(vn(rp*2.3+5.)-.5));" +   // joints between rocks
+    "  float ro=vn(rp*.55+9.);vec3 rc=mix(vec3(.30,.29,.26),vec3(.44,.42,.37),ro)*(.80+.25*fbm(rp*3.))*clamp(jn,.35,1.);rc*=mix(.55,1.,smoothstep(0.,1.2,w.y-L0w));" +
+    "  c=mix(c,rc*.75,(1.-smoothstep(.86,.93,n.y))*(1.-smoothstep(2.5,3.5,w.y-L0w))*.85);}" +
+    // low-tide mud: flat ground the tide has just left, grey-brown and wet (the level field reaches it, see LV_DIL)
+    " float md=(1.-smoothstep(.05,.50+.30*vn(w.xz*.7),w.y-L0w))*step(L0w,w.y)*smoothstep(.85,.97,n.y);" +
+    " c=mix(c,vec3(.105,.092,.074)*(.75+.5*fbm(w.xz*.6)),md*.55);wb=max(wb,md*.55);" +
+    " float sh=shad(w,n)*cshad(w);c*=lit(n,sh,1.,0.);vec3 v=normalize(uEye-w);" +
+    // fields and stubble seen at a low angle: the light scattered by blades and straw makes them paler (sheen),
+    // so dark crops and rice fields do not go black towards the horizon
+    " c+=lit(vec3(0,1,0),sh,1.,0.)*vec3(.95,.97,.90)*(gr*.10+br*.05+.02)*pow(1.-max(dot(n,v),0.),4.);" +
+    " float pud=max(smoothstep(.50,.66,fbm(w.xz*.23))*grey*uStorm,wb*.22);" +
     " vec3 r=reflect(-v,normalize(n+vec3(vn(w.xz*2.+uT)-.5,0.,vn(w.zx*2.-uT)-.5)*.05));" +
     " float f=.03+.97*pow(1.-max(dot(n,v),0.),5.);c=mix(c,sky(vec3(r.x,abs(r.y),r.z)),clamp(f*(.25+.75*pud)*max(grey,wb)*(.4+.6*max(uStorm,wb)),0.,.8));" +
-    " gl_FragColor=vec4(outc(haze(c,w)),1.);}";
+    // the edge of the modelled ground dissolves into the haze of the horizon (seen from the flyover's high views)
+    " float eg=min(min(uv.x,1.-uv.x)/uSatTx.x,min(uv.y,1.-uv.y)/uSatTx.y),ef=(1.-smoothstep(0.,550.,eg))*smoothstep(300.,1200.,d);" +
+    " vec3 hc=haze(c,w);vec3 vv=normalize(w-uEye);hc=mix(hc,sky(normalize(vec3(vv.x,max(vv.y,.015),vv.z))),ef);" +
+    " gl_FragColor=vec4(outc(hc),1.);}";
 
   // buildings and trees share one fragment shader (material: 0 wall, 1 tiles, 1.5 flat roof, 2 trunk/eave, 3 leaves)
   var CITY_FS_BODY =
@@ -210,12 +230,19 @@
     "  c=mix(c,orc*1.25*mix(1.,.80+.36*rd,kf*.7),.55*ok*smoothstep(.03,.12,orc.r-orc.b));" +   // the roof as photographed (DGT 2023), where the picture shows tiles
     "  n=normalize(n+vec3(vn(w.xz*5.)-.5,0.,vn(w.zx*5.)-.5)*.10);" +
     " }else if(mt<1.75){c=lin(tc)*.8;c*=.75+.5*fbm(w.xz*.6);c=mix(c,c*vec3(.70,.74,.66),smoothstep(.55,.75,fbm(w.xz*.25+9.))*.6);wet=.5*max(uStorm,uWet);float pd=smoothstep(.5,.62,fbm(w.xz*.35+3.))*max(uStorm,uWet);wet+=.4*pd;c*=1.-.35*pd;c=mix(c,orc*1.1,.75*ok);" +
-    " }else if(mt<2.5){c=tc*(.84+.16*n.y);ao=.92;wet=.1;" +
+    " }else if(mt<2.5){c=tc*(.84+.16*n.y);ao=.92;wet=.1;" +   // plain paint / concrete (bridges, eaves, furniture), weathered:
+    "  c*=.88+.22*fbm(w.xz*.35+w.y*.6);" +                                                               // blotchy grime
+    "  c*=1.-.12*smoothstep(.55,.9,vn(vec2(dot(w.xz,vec2(.7,.7))*9.,w.y*.8)))*(1.-abs(n.y));" +           // streaks down the sides
+    "  float stl=step(max(tc.r,tc.b)+.02,tc.g),rs=smoothstep(.60,.80,fbm(w.xz*1.7+w.y*2.3+n.xz*3.))*stl;" + // painted steel: rust blooms
+    "  c=mix(c,vec3(.26,.14,.07)*(.6+.5*vn(w.xz*9.+w.y*7.)),rs*.5);c=mix(c,c*vec3(1.05,1.,.92)+.015,stl*.25*(1.-rs));" +
     " }else if(mt<2.9){float yy=w.y,hz=dot(w.xz,vec2(.71,.71))+dot(w.xz,vec2(.71,-.71))*.6,cr=fract(yy/.85);" +   // masonry: rammed-earth courses, weathering
     "  c=tc*(.80+.30*fbm(vec2(hz*.8,yy*1.6)));c*=1.-.20*(1.-smoothstep(0.,.07,cr));c*=1.-.16*smoothstep(.55,.8,fbm(vec2(hz*2.2,yy*.25)));ao=.85;wet=.08;" +
     " }else if(mt<3.5){" +   // leaves
-    "  vec2 u=q-.5;float an=atan(u.y,u.x),rr=length(u);float k=.34+.09*sin(an*4.+tc.x*90.)+.09*sin(an*11.+tc.y*160.);if(rr>k||vn(q*9.+tc.xy*190.)<.36)discard;" +
-    "  c=tc*tc*2.6*(.72+.55*vn(q*9.+tc.yz*70.));c=mix(c,vec3(dot(c,vec3(.33))),.12);ao=1.;wet=.10;n=normalize(n);wrap=1.;" +
+    "  vec2 u=q-.5;float an=atan(u.y,u.x),rr=length(u);float k=.34+.09*sin(an*4.+tc.x*90.)+.09*sin(an*11.+tc.y*160.);if(rr>k||vn(q*9.+tc.xy*190.)<.36+.52*clamp((mt-3.)/.3,0.,1.))discard;" +   // winter: few leaves left
+    "  c=tc*tc*2.6*(.72+.55*vn(q*9.+tc.yz*70.));c=mix(c,vec3(dot(c,vec3(.33))),.12);ao=1.;wet=.025;n=normalize(n);wrap=1.;" +
+    " }else if(mt<3.9){if(reedA(q,tc.x*31.+tc.z*17.)<.5)discard;" +   // reeds: olive at the foot, winter straw above, darker seed heads
+    "  float rs=rdh(floor(q.x*19.+(tc.x*31.+tc.z*17.)*7.)*2.3);c=mix(vec3(.060,.068,.032),mix(vec3(.30,.25,.14),vec3(.22,.20,.11),rs),smoothstep(.05,.6,q.y));" +
+    "  c=mix(c,vec3(.16,.12,.08),step(.82,q.y)*.6);c*=tc*(.85+.3*rs);ao=.55+.45*q.y;wet=.03;wrap=1.;" +
     " }else if(mt<4.5){float sf=floor(tc.x+.01),hw=tc.y,al=q.x,ac=q.y;float fa=fwidth(al)+fwidth(ac)+1e-4;ao=1.;float sw=max(uStorm,uWet);" +   // street surfaces (realistic_roads.py)
     "  if(sf<.5){c=vec3(.15,.15,.16)*(.82+.30*fbm(w.xz*1.1))*(.9+.2*vn(w.xz*11.));c*=1.+.18*smoothstep(.62,.82,fbm(w.xz*.12+4.));wet=.22+.55*sw;" +   // asphalt, patched and stained
     "   c*=1.-.25*smoothstep(.62,.70,fb3(w.xz*.35+1.));c=mix(c,vec3(.22,.22,.22),smoothstep(.70,.72,fb3(w.xz*.18+6.))*.6);" +
@@ -282,20 +309,38 @@
     "  c*=.94+.08*vn(w.xz*3.+yy*7.);glass=.30;wet=.32;ao=.85+.15*smoothstep(.3,.8,yy);" +
     " }else if(mt<9.5){c=tc;glass=.55;ao=.8;" +   // car windows
     " }else{c=tc*.35;em=vec3(1.,.80,.50)*(.10+2.2*(1.-uDay));ao=1.;}" +   // lantern glass
+    // anything standing in the river (bridge piers, the quay wall, pontoons, hulls): a dark wet band with green-brown
+    // algae just above the water and a fainter tide stain above it, with a ragged top edge
+    " if(uWL>-1e3&&mt<2.95&&glass<.01){float dz=w.y-uWL,vf=1.-smoothstep(.5,.8,abs(n.y));if(dz<2.6&&dz>-1.&&vf>0.){" +
+    "  float e=vn(vec2(dot(w.xz,vec2(.8,.6))*1.3,w.y*.4)),a=(1.-smoothstep(.75+.35*e,1.25+.35*e,dz))*vf,t=(1.-smoothstep(1.7+.4*e,2.0+.5*e,dz))*vf;" +
+    "  float st=vn(vec2(dot(w.xz,vec2(.6,-.8))*6.,w.y*1.5));" +   // streaks running down
+    "  c=mix(c,c*vec3(.50,.48,.42)+vec3(.02,.022,.012),t*(.75+.25*st));" +
+    "  c=mix(c,vec3(.040,.048,.026)*(.6+.8*vn(w.xz*3.+w.y*5.))*(.8+.4*st),a*.92);wet=max(wet,a*.30+t*.12);}}" +
     " float sh=shad(w,n)*cshad(w);" +
     " c*=lit(n,sh,ao,wrap);vec3 r=reflect(-v,n);float f=.03+.97*pow(1.-max(dot(n,v),0.),5.);vec3 sr=sky(vec3(r.x,abs(r.y),r.z));" +
     " c=mix(c,sr,clamp(f*wet*1.6,0.,.55));if(glass>0.)c=mix(c,sr*.85,glass*clamp(.16+f,0.,.9));" +
     " c+=sunC()*pow(max(dot(r,uSunL),0.),220.)*(wet*1.5+glass*2.)*sh*uSunK;c+=em;" +   // sun glints on wet stone and glass; lit shop windows, signs and lanterns
-    " gl_FragColor=vec4(outc(haze(c,w)),1.);}";
-  var CITY_FS = "#extension GL_OES_standard_derivatives : enable\n" + FHEAD + HQ + COMMON + CITY_FS_BODY;
+    " float eg=min(uSpan.x*.5-abs(w.x),uSpan.y*.5-abs(w.z)),ef=(1.-smoothstep(0.,550.,eg))*smoothstep(300.,1200.,dE);" +   // fade at the edge of the model, as the ground
+    " vec3 hc=haze(c,w);hc=mix(hc,sky(normalize(vec3(-v.x,max(-v.y,.015),-v.z))),ef);gl_FragColor=vec4(outc(hc),1.);}";
+  // reed clumps (material 3.7, tools/realistic_reeds.py): blades and seed heads cut out of two crossed quads;
+  // q = (across, up) in 0..1, s = a seed per clump
+  var REED = "float rdh(float n){return fract(sin(n*91.3458)*47453.5453);}" +
+    "float reedA(vec2 q,float s){float x=q.x*19.+s*7.,i=floor(x),f=fract(x);float h=.55+.45*rdh(i+s*3.1);" +
+    " float ln=(rdh(i*1.7+s)-.5)*.9*q.y*q.y,wd=.62*(1.-.75*q.y/h),d=abs(f-.5-ln);" +
+    " float a=step(d,wd*.5)*step(q.y,h);float pl=step(h-.17,q.y)*step(q.y,h+.07)*step(d,.24)*step(.30,rdh(i*5.3+floor(q.y*46.)));return max(a,pl);}\n";
+  var CITY_FS = "#extension GL_OES_standard_derivatives : enable\n" + FHEAD + HQ + COMMON + REED + CITY_FS_BODY;
 
   var BLD_VS = "attribute vec3 a_p,a_n,a_t; attribute vec2 a_q; attribute float a_m;" + TOWORLD +
     "varying vec3 w,N,tc,tf; varying vec2 q; varying float mt;" +
-    "void main(){w=a_p;N=a_n;q=a_q;mt=a_m;tc=a_t;tf=a_t;gl_Position=proj(w);}";
+    "uniform float uT,uGust,uWL;" +
+    "void main(){w=a_p;N=a_n;q=a_q;mt=a_m;tc=a_t;tf=a_t;" +
+    " if(a_m>2.03&&a_m<2.07&&uWL>1.){w.y+=clamp(uWL-10.5,-2.2,4.)+.03*sin(uT*.9+a_p.x*.2);}" +   // boats and the pontoon float on the tide
+    " if(a_m>3.6&&a_m<3.8){float g=1.+uGust*1.5;w.x+=.10*g*q.y*q.y*sin(uT*1.6+a_p.x*.45+a_p.z*.3);w.z+=.07*g*q.y*q.y*sin(uT*2.1+a_p.z*.5);}" +   // reeds sway
+    " gl_Position=proj(w);}";
 
   // trees: one shared crown (leaf quads around a lumpy sphere) + trunk, instanced per tree (x, ground y, z, radius)
   var TREE_VS = "attribute vec3 a_o,a_c,a_n; attribute vec2 a_q; attribute float a_k,a_s; attribute vec4 a_i;" + TOWORLD +
-    "uniform float uT,uGust;varying vec3 w,N,tc,tf; varying vec2 q; varying float mt;" +
+    "uniform float uT,uGust,uSeason;varying vec3 w,N,tc,tf; varying vec2 q; varying float mt;" +
     "float hs(float x){return fract(sin(x)*43758.5453);}" +
     "void main(){float r=a_i.w,hg=r*.88+1.7,ang=hs(a_i.x*.137+a_i.z*.311)*6.2832,cs=cos(ang),sn=sin(ang);" +
     " mat2 R=mat2(cs,-sn,sn,cs);vec3 o=a_o,c=a_c,nn=a_n;o.xz=R*o.xz;c.xz=R*c.xz;nn.xz=R*nn.xz;" +
@@ -303,8 +348,12 @@
     // species: olive (low, wide, silvery), stone pine (flat umbrella crown on a tall trunk), the rest broadleaf
     " float olive=step(sp,.30)*step(r,4.5),pine=(1.-olive)*step(.30,sp)*step(sp,.46)*step(2.6,r);" +
     " vec3 sc=vec3(1.,mix(mix(.95,.72,olive),.40,pine),1.)*vec3(1.+.15*olive,1.,1.+.15*olive);hg=mix(mix(hg,r*.55+1.1,olive),r*.75+4.8,pine);" +
-    " vec3 lc=mix(mix(vec3(.175*hue,.205,.110*hue),vec3(.215,.235,.175)*hue,olive),vec3(.10,.155,.075)*hue,pine);" +
-    " if(a_k<.5){w=a_i.xyz+vec3(0.,hg,0.)+o*r*sc+c*(.75+r/9.);mt=3.;tc=lc*a_s*1.12;" +
+    " vec3 lc=mix(mix(vec3(.175*hue,.205,.110*hue),vec3(.205,.232,.150)*hue,olive),vec3(.10,.155,.075)*hue,pine);" +
+    // winter: most broadleaf trees (plane trees along the river, poplars, ashes) are bare or brown from December to
+    // February; olives, stone pines and the evergreen oaks stay green (uSeason: 0 summer .. 1 deep winter)
+    " float dec=step(.62,sp)*(1.-olive)*(1.-pine),win=uSeason*dec*(.75+.25*hs(a_i.z*.71));" +
+    " lc=mix(lc,vec3(.17,.115,.055)*hue,win*.85);" +
+    " if(a_k<.5){w=a_i.xyz+vec3(0.,hg,0.)+o*r*sc+c*(.75+r/9.);mt=3.+.3*win;tc=lc*a_s*1.12;" +
     "  float g=1.+uGust*(1.5+sin(uT*.7+a_i.x*.01));" +   // stronger sway in rain and wind
     "  w.x+=.07*g*sin(uT*1.9+w.x*.35+w.z*.2)*(a_q.y+.3);w.z+=.05*g*sin(uT*2.3+w.z*.4)*(a_q.x+.3);}" +
     " else{float wd=(.13+.035*r)*(1.-.45*o.y)*mix(1.,1.7,olive)*mix(1.,.8,pine);vec3 tw=vec3(o.x*wd,-.5+o.y*(hg+.5),o.z*wd);" +
@@ -368,10 +417,11 @@
     " vec3 n=vec3(0.,1.,0.);float sh=shad(w,n)*cshad(w);c*=lit(n,sh,.6+.4*bq.y,1.);gl_FragColor=vec4(outc(haze(c,w)),1.);}";
 
   // sun shadow maps: depth packed into RGBA (any WebGL); leaves cut out as in the drawn crowns
-  var SH_FS = FHEAD + "varying vec3 tc; varying vec2 q; varying float mt;" +
+  var SH_FS = FHEAD + "varying vec3 tc; varying vec2 q; varying float mt;" + REED +
     "float h1(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}" +
     "float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h1(i),h1(i+vec2(1,0)),f.x),mix(h1(i+vec2(0,1)),h1(i+vec2(1,1)),f.x),f.y);}" +
-    "void main(){if(mt>2.9&&mt<3.5){vec2 u=q-.5;float an=atan(u.y,u.x),rr=length(u);float k=.34+.09*sin(an*4.+tc.x*90.)+.09*sin(an*11.+tc.y*160.);if(rr>k||vn(q*9.+tc.xy*190.)<.36)discard;}" +
+    "void main(){if(mt>2.9&&mt<3.5){vec2 u=q-.5;float an=atan(u.y,u.x),rr=length(u);float k=.34+.09*sin(an*4.+tc.x*90.)+.09*sin(an*11.+tc.y*160.);if(rr>k||vn(q*9.+tc.xy*190.)<.36+.52*clamp((mt-3.)/.3,0.,1.))discard;}" +
+    " if(mt>3.6&&mt<3.8&&reedA(q,tc.x*31.+tc.z*17.)<.5)discard;" +
     " vec4 e=fract(gl_FragCoord.z*vec4(1.,255.,65025.,16581375.));e-=e.yzww*vec4(1./255.,1./255.,1./255.,0.);gl_FragColor=e;}";
 
   // water level field: one pass from the flood frame (steady water), then a few passes carrying the level outwards
@@ -401,17 +451,27 @@
     "uniform vec2 u_vel_range_x,u_vel_range_y,u_texel_size,uGWH;" + LVDEC +
     "varying vec2 v_uv;varying float v_depth;varying vec3 v_world_pos;varying vec2 v_flow;varying float v_keep;" +
     "void main(){v_uv=a_texcoord;vec2 tc=(a_texcoord/u_texel_size-a_texcoord+.5)*u_texel_size;" +
-    " vec2 gi=floor(floor(a_texcoord*(1./u_texel_size-1.)+.5)/uMs+.5),gt=(gi+.5)/uGWH;vec4 a=texture2D(uLa,gt),b=texture2D(uLb,gt);" +
+    // the level field holds one value per block of cells: blend the four blocks around the vertex (those that
+    // carry a level), so the surface and the shoreline do not step from block to block (27 Dec 2026)
+    " vec2 gp=floor(a_texcoord*(1./u_texel_size-1.)+.5)/uMs,g0=floor(gp),fr=gp-g0;float sa=0.,wa=0.,sb=0.,wb=0.;" +
+    " for(int k=0;k<4;k++){vec2 o=vec2(float(k-2*(k/2)),float(k/2));vec2 gt=(g0+o+.5)/uGWH;float wt=(o.x>.5?fr.x:1.-fr.x)*(o.y>.5?fr.y:1.-fr.y)+1e-4;" +
+    "  vec4 a=texture2D(uLa,gt),b=texture2D(uLb,gt);if(a.a>.5){sa+=ldec(a)*wt;wa+=wt;}if(b.a>.5){sb+=ldec(b)*wt;wb+=wt;}}" +
+    " vec2 gq=floor(gp+.5),gc=(gq+.5)/uGWH;bool va=texture2D(uLa,gc).a>.5,vb=texture2D(uLb,gc).a>.5;" +   // where the water reaches: as before (nearest block)
+    " float La=wa>0.?sa/wa:-1e4,Lb=wb>0.?sb/wb:-1e4;" +
     " vec4 hm=texture2D(u_heightmap,tc);float z=u_zmin+(hm.r+hm.g/256.)*u_z_range;" +
-    " float L=a.a>.5&&b.a>.5?mix(ldec(a),ldec(b),u_time_frac):a.a>.5?mix(ldec(a),z-.05,u_time_frac):b.a>.5?mix(z-.05,ldec(b),u_time_frac):-1e4;" +
+    " float L=va&&vb?mix(La,Lb,u_time_frac):va?mix(La,z-.05,u_time_frac):vb?mix(z-.05,Lb,u_time_frac):-1e4;" +
     " vec4 v0=texture2D(u_velocity,tc),v1=texture2D(u_velocity_next,tc),vt=mix(v0,v1,u_time_frac);" +
     " float wet=mix(step(.5,v0.a),step(.5,v1.a),u_time_frac);" +
     " v_flow=vec2(mix(u_vel_range_y.x,u_vel_range_y.y,vt.g),mix(u_vel_range_x.x,u_vel_range_x.y,vt.r))*wet;" +
-    " vec3 p=a_position;v_keep=L>-1e3?1.:0.;p.y=(v_keep>.5?L+.02:z-2.)*u_ky-u_zmin*u_ky;" +
+    // a vertex just outside the water keeps the blended level of its neighbours (not 2 m under the ground), so the
+    // triangles at the edge stay flat; the per-pixel shoreline then cuts them (before: pale sloping facets in steps)
+    " float Ls=wa>0.&&wb>0.?mix(La,Lb,u_time_frac):wa>0.?La:wb>0.?Lb:-1e4;" +
+    " vec3 p=a_position;v_keep=L>-1e3?1.:0.;p.y=(v_keep>.5?L+.02:Ls>-1e3?Ls+.02:z-2.)*u_ky-u_zmin*u_ky;" +
     " v_depth=L-z;v_world_pos=p;gl_Position=u_mvp*vec4(p,1.);}";
   var WATER_FS = FHEAD + HQ + COMMON +
     "varying vec2 v_uv; varying float v_depth; varying vec3 v_world_pos; varying vec2 v_flow; varying float v_keep;" +
     "uniform sampler2D uR,u_heightmap; uniform vec2 uRes,u_texel_size; uniform float uHasR,u_m2w,u_ky,u_zmin,uRain,u_z_range;" +
+    "uniform vec3 uPier[16]; uniform float uNP; uniform vec2 uSpanW;" +
     "float hz(vec2 t){vec4 h=texture2D(u_heightmap,t);return u_zmin+(h.r+h.g/256.)*u_z_range;}" +
     "float hb(vec2 uv){vec2 p=uv*(1./u_texel_size-1.),i=floor(p),f=fract(p);vec2 t=(i+.5)*u_texel_size,dx=vec2(u_texel_size.x,0.),dy=vec2(0.,u_texel_size.y);" +
     " return mix(mix(hz(t),hz(t+dx),f.x),mix(hz(t+dy),hz(t+dx+dy),f.x),f.y);}" +
@@ -426,19 +486,34 @@
     " vec2 fv=vec2(v_flow.x,-v_flow.y);float sp=length(fv);vec2 fl=sp>.02?fv/sp*min(sp*1.4,1.6):vec2(-.25,-.15);" +   // pattern drifts with the forecast flow
     " vec2 g=g2(p*.22-fl*uT*.16)*.055+g2(p*.75-fl*uT*.50+9.)*.050*fd+g2(p*2.6-fl*uT*1.1)*.038*fd*fd+g2(p*7.+vec2(uT*1.9,-uT*1.4))*.030*fd*fd*fd;" +
     " g*=mix(1.,.35,1.-smoothstep(0.,.25,dp));" +   // calmer in the shallows
+    // gusts: wide patches of rougher and of glassy water drifting over the river, as seen from a height
+    " float gu=smoothstep(.30,.72,fbm(p*.011+vec2(uT*.010,-uT*.006)+fbm(p*.004)*1.6));g*=mix(.70,1.45,gu);" +
     " float rk=(1.-smoothstep(25.,110.,d))*uRain;if(rk>0.)g+=rk*(rings(p,.75,0.)*.16+rings(p+3.3,.46,5.)*.11);" +
     " vec3 n=normalize(vec3(-g.x,1.,-g.y));float cs=max(dot(n,v),0.);float f=.05+.95*pow(1.-cs,3.4);f=min(f,.86);" +
-    " vec3 r;if(uHasR>.5){vec2 su=gl_FragCoord.xy/uRes;vec2 of=vec2(n.x,n.z)*vec2(.55,.9)*(.35+.65*fd);" +
-    "  r=texture2D(uR,clamp(su+vec2(of.x*.25,-abs(of.y)*.20-of.y*.15),.001,.999)).rgb;r=pow(r,vec3(2.2))*.92;}" +
-    " else{vec3 rd=reflect(-v,n);r=sky(vec3(rd.x,abs(rd.y),rd.z))*.8;}" +
+    " vec3 rd=reflect(-v,n),r=sky(vec3(rd.x,abs(rd.y),rd.z))*.8;if(uHasR>0.){vec2 su=gl_FragCoord.xy/uRes;vec2 of=vec2(n.x,n.z)*vec2(.55,.9)*(.35+.65*fd);" +
+    "  vec3 rm=texture2D(uR,clamp(su+vec2(of.x*.25,-abs(of.y)*.20-of.y*.15),.001,.999)).rgb;r=mix(r,pow(rm,vec3(2.2))*.92,uHasR);}" +   // the mirror fades out with height
     " float md=fbm(p*.035-fl*uT*.03)*.6+fbm(p*.22-fl*uT*.12)*.4;vec3 b=mix(vec3(.105,.079,.050),vec3(.165,.128,.083),smoothstep(.3,.7,md));" +
-    " vec3 bc=mix(vec3(.050,.058,.044),vec3(.068,.074,.052),smoothstep(.3,.7,md));b=mix(bc,b,uTurb);b*=lit(vec3(0,1,0),cshad(w),1.,0.)*.86;" +   // estuary green-grey (webcam) .. flood brown (high river flow)
+    " vec3 bc=mix(vec3(.068,.076,.054),vec3(.092,.097,.066),smoothstep(.3,.7,md));b=mix(bc,b,uTurb);b*=lit(vec3(0,1,0),cshad(w),1.,0.)*.86;" +   // estuary green-grey (webcam) .. flood brown (high river flow)
     " float tr=exp(-dp*mix(9.,24.,uTurb));float ed=smoothstep(0.,.035,dp);vec3 c=mix(b,r,f);" +
     " float sc=smoothstep(.62,.80,fbm(p*.9-fl*uT*.3+fbm(p*.3)*3.))*.10*fd*(.5+sp);c=mix(c,mix(vec3(.30,.33,.33),vec3(.42,.39,.33),uTurb),clamp(sc*(.4+.6*uTurb),0.,.3));" +
+    // wakes behind the bridge piers that stand in the river (scene meta "piers"): a V of foam lines opening
+    // downstream, churned water right behind the pier and a pressure wave at its nose; grows with the forecast current
+    " float wk=0.;if(sp>.05&&uNP>.5){vec2 fdn=fv/sp,pq=vec2(-fdn.y,fdn.x);for(int i=0;i<16;i++){if(float(i)>=uNP)break;vec3 P=uPier[i];vec2 d=p-P.xy;" +
+    "  float al=dot(d,fdn),ac=dot(d,pq);if(al>-P.z*2.&&al<42.){float sw=P.z+max(al,0.)*.22;" +
+    "   float vv=exp(-pow((abs(ac)-sw)/(.30+al*.035),2.))*(1.-smoothstep(4.,42.,al))*step(0.,al)*(.6+.4*vn(vec2(al*.6-uT*sp*1.5,ac)));" +
+    "   float tb=exp(-ac*ac/(P.z*P.z*1.5))*(1.-smoothstep(0.,26.,al))*step(-P.z*.5,al)*smoothstep(.35,.75,vn(p*1.4-fv*uT*.7));" +
+    "   float bw=exp(-dot(d,d)/(P.z*P.z*2.4))*step(al,0.);wk+=vv*.9+tb+bw*.5;}}}" +
+    " wk=clamp(wk*min(sp*1.4,1.),0.,1.);c=mix(c,mix(vec3(.36,.37,.36),vec3(.46,.43,.37),uTurb)*mix(.25,1.,uDay),wk*.55*fd);" +
     // a thin line of scum and foam along the shore, broken up and drifting
     " float sl=(1.-smoothstep(.0,.05+.05*vn(p*2.3+uT*.2),dp))*smoothstep(.35,.65,vn(p*1.6-fl*uT*.25));c=mix(c,mix(vec3(.34,.35,.33),vec3(.44,.40,.33),uTurb)*mix(.25,1.,uDay),sl*.45*fd);" +
     " vec3 hr=reflect(-v,n);c+=sunC()*pow(max(dot(hr,uSunL),0.),380.)*4.*uSunK*cshad(w)*fd;" +   // the sun glittering on the ripples
-    " float a=clamp(1.-tr*(1.-f),0.,1.)*ed;a=max(a,sl*.45*fd*ed);gl_FragColor=vec4(outc(haze(c,w)),a);}";
+    // far away the ripples are too small to see: a broad, soft glitter path towards the sun, brighter on the gusty patches,
+    // and the glassy patches show the sky more clearly
+    " vec3 hf=reflect(-v,vec3(0,1,0));float gp=pow(max(dot(hf,uSunL),0.),mix(18.,60.,1.-gu));c+=sunC()*gp*(.25+.75*gu)*.55*uSunK*cshad(w)*(1.-fd);" +
+    " c=mix(c,r,(1.-gu)*f*.35*(1.-fd));" +
+    " float a=clamp(1.-tr*(1.-f),0.,1.)*ed;a=max(a,sl*.45*fd*ed);" +
+    " float eg=min(min(v_uv.x,1.-v_uv.x)*uSpanW.x,min(v_uv.y,1.-v_uv.y)*uSpanW.y),ef=(1.-smoothstep(0.,550.,eg))*smoothstep(300.,1200.,d);" +
+    " vec3 hc=haze(c,w);hc=mix(hc,sky(normalize(vec3(-v.x,max(-v.y,.015),-v.z))),ef);gl_FragColor=vec4(outc(hc),a);}";
 
   // rain: streaks around the eye (two boxes: near and far), as in the card
   var RAIN_VS = "attribute float a_k,a_i;" + TOWORLD +
@@ -557,7 +632,25 @@
     this.quality = MOBILE ? 0 : 2;     // 2 full, 1 no mirror, 0 phone
     this.level = null; this._lvT = 0; this._lvKey = "";
     this._fps = []; this._lastT = 0;
+    this._step = 0;                    // place on the speed ladder (below)
+    var self = this;
+    window.addEventListener("resize", function () { self._applyRes(); });
   }
+  // speed ladder, cheapest last: [most pixels per CSS pixel, quality]. The realistic shaders cost per pixel, so on a
+  // 2x or 3x screen fewer pixels come first (the film pass smooths the edges); then the mirror, then shadows / film / grass
+  var LADDER = MOBILE ? [[2, 0], [1.5, 0], [1.1, 0]] : [[3, 2], [1.5, 2], [1.5, 1], [1.2, 1], [1, 0]];
+  Realistic.prototype._applyStep = function () {
+    var L = LADDER[this._step]; this.quality = L[1]; this._cullKey = ""; this._applyRes();
+  };
+  Realistic.prototype._applyRes = function () {
+    var c = this.v.gl.canvas, dpr = window.devicePixelRatio || 1;
+    var pr = this.on ? Math.max(1, Math.min(dpr, LADDER[this._step][0])) : dpr;
+    var w = Math.round(window.innerWidth * pr), h = Math.round(window.innerHeight * pr);
+    if (c.width !== w || c.height !== h) {
+      c.width = w; c.height = h;
+      if (this.v.rebuildPostFBOs) try { this.v.rebuildPostFBOs(); } catch (e) {}
+    }
+  };
   Realistic.prototype.toggle = async function () {
     if (this.on) { this.setOn(false); return; }
     if (!this.ready) {
@@ -580,7 +673,7 @@
         v.exaggeration = this._exag; this._syncExag(); v.rebuildTerrainMesh();
       }
     }
-    this.on = on; this.ui();
+    this.on = on; this._applyRes(); this.ui();
   };
   Realistic.prototype._syncExag = function () {
     var v = this.v, sl = document.getElementById("sl-exag"), vl = document.getElementById("v-exag");
@@ -867,7 +960,8 @@
     gl.uniform1f(p.u("u_m2w"), U.m2w); gl.uniform1f(p.u("u_ky"), U.ky); gl.uniform1f(p.u("u_zmin"), U.zmin);
     gl.uniform3fv(p.u("uSunL"), U.sunL); gl.uniform1f(p.u("uSunK"), U.sunK); gl.uniform1f(p.u("uRainNow"), U.rainNow);
     gl.uniform1f(p.u("uMist"), U.mist); gl.uniform1f(p.u("uMistZ"), U.mistZ); gl.uniform1f(p.u("uWet"), U.wet);
-    gl.uniform1f(p.u("uGust"), U.gust);
+    gl.uniform1f(p.u("uGust"), U.gust); gl.uniform1f(p.u("uWL"), U.wl == null ? -1e4 : U.wl);
+    gl.uniform1f(p.u("uSeason"), U.season || 0);
     var sm = U.sm;
     gl.uniform1f(p.u("uHasSM"), sm ? 1 : 0);
     if (sm && p.u("uSM0")) {
@@ -1166,10 +1260,7 @@
     if (U.mirror && this._coarse()) {            // the mirror is blurred by the ripples: a coarse terrain is enough
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.cIBO);
       gl.drawElements(gl.TRIANGLES, this.cN, this.cType, 0);
-    } else {
-      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, v.terrainIBO);
-      gl.drawElements(gl.TRIANGLES, v.terrainMesh.nIndices, v.terrainMesh.useUint32 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, 0);
-    }
+    } else this._drawGround(U);
     off(gl, ls, ext);
     // grass near the eye (main view only, close to the ground)
     if (!U.mirror && U.grass && this.P.grass) {
@@ -1258,6 +1349,93 @@
     });
   };
   // index buffer over the viewer's terrain vertices taking every k-th row and column
+  // ground detail by distance (27 Dec 2026). The viewer's ground mesh is the full DEM everywhere (8 million triangles on
+  // the 2 m grid) and it was drawn twice a frame, for the ground and for the water: most of each frame. Now the mesh is
+  // cut into tiles of 64 cells; a tile near the eye keeps every cell, farther ones keep every 2nd, 4th, 8th or 16th
+  // row and column. Tile edges always keep every vertex (the coarse cells along an edge are fanned to them), so
+  // neighbouring tiles of different detail meet without gaps. Same vertex buffer as the viewer: only the indices change.
+  Realistic.prototype._lod = function (eyeM) {
+    var v = this.v, tm = v.terrainMesh, gl = v.gl, m = v.meta;
+    if (!tm || !tm.meshW || !tm.useUint32 || typeof sampleHeight !== "function") return null;
+    if (tm.meshW * tm.meshH < 600000) return null;   // a small mesh (the 20 m grid: 300 x 300) costs little whole
+    var W = tm.meshW, H = tm.meshH, T = 64, L = this._lodS;
+    if (!L || L.tm !== tm) {
+      L = this._lodS = { tm: tm, nx: Math.ceil((W - 1) / T), ny: Math.ceil((H - 1) / T), cache: new Map(), lev: null, key: "",
+        ok: new Uint8Array(W * H), buf: L && L.buf || gl.createBuffer(), n: 0 };
+    }
+    var SX = m.width * m.cellsize, SZ = m.height * m.cellsize;
+    var key = Math.round(eyeM[0] / 25) + ":" + Math.round(eyeM[1] / 25) + ":" + Math.round(eyeM[2] / 25);
+    if (key === L.key && L.n) return L;
+    L.key = key;
+    var f = MOBILE ? 260 : 420, dy = Math.max(0, eyeM[1] - (m.z_min + m.z_max) / 2), nT = L.nx * L.ny, lev = new Uint8Array(nT), tx, ty, same = !!L.lev;
+    for (ty = 0; ty < L.ny; ty++) for (tx = 0; tx < L.nx; tx++) {
+      var x0 = (tx * T / (W - 1) - .5) * SX, x1 = (Math.min(tx * T + T, W - 1) / (W - 1) - .5) * SX;
+      var z0 = (ty * T / (H - 1) - .5) * SZ, z1 = (Math.min(ty * T + T, H - 1) / (H - 1) - .5) * SZ;
+      var ddx = Math.max(x0 - eyeM[0], 0, eyeM[0] - x1), ddz = Math.max(z0 - eyeM[2], 0, eyeM[2] - z1), d = Math.sqrt(ddx * ddx + ddz * ddz + dy * dy);
+      var k = d < f ? 1 : d < 2 * f ? 2 : d < 4 * f ? 4 : d < 8 * f ? 8 : 16, i = ty * L.nx + tx;
+      lev[i] = k; if (same && L.lev[i] !== k) same = false;
+    }
+    if (same && L.n) return L;
+    var self = this, parts = [], tot = 0;
+    for (var i = 0; i < nT; i++) {
+      var ck = lev[i] * 1e6 + i, a = L.cache.get(ck);
+      if (!a) { a = self._lodTile(L, i % L.nx, Math.floor(i / L.nx), lev[i], W, H, T); L.cache.set(ck, a); }
+      parts.push(a); tot += a.length;
+    }
+    var ix = new Uint32Array(tot), o = 0;
+    for (i = 0; i < parts.length; i++) { ix.set(parts[i], o); o += parts[i].length; }
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, L.buf); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, ix, gl.DYNAMIC_DRAW);
+    L.n = tot; L.lev = lev;
+    if (L.cache.size > 900) {                      // forget full-detail tiles that are not in use (about 100 kB each)
+      L.cache.forEach(function (_, ck) { var j = ck % 1e6, k = Math.floor(ck / 1e6); if (k === 1 && lev[j] !== 1) L.cache.delete(ck); });
+    }
+    return L;
+  };
+  Realistic.prototype._lodTile = function (L, tx, ty, s, W, H, T) {
+    var v = this.v, hd = v.heightData, mw = v.meta.width, mh = v.meta.height, ok = L.ok, out = [];
+    var c0 = tx * T, c1 = Math.min(c0 + T, W - 1), r0 = ty * T, r1 = Math.min(r0 + T, H - 1);
+    function id(r, c) { return r * W + c; }
+    function good(i) {                              // same NoData rule as the viewer's mesh (no triangle on a missing cell)
+      var q = ok[i];
+      if (!q) { var r = Math.floor(i / W), c = i - r * W; var h = sampleHeight(hd, mw, mh, c / (W - 1), r / (H - 1)); q = ok[i] = h && h.valid !== false ? 1 : 2; }
+      return q === 1;
+    }
+    function tri(a, b, c) { if (a !== b && b !== c && a !== c && good(a) && good(b) && good(c)) out.push(a, b, c); }
+    function fine(ra, rb, ca, cb) {
+      for (var r = ra; r < rb; r++) for (var c = ca; c < cb; c++) { var tl = id(r, c), tr = tl + 1, bl = tl + W, br = bl + 1; tri(tl, bl, tr); tri(tr, bl, br); }
+    }
+    s = Math.max(1, Math.min(s, c1 - c0, r1 - r0));
+    if (s === 1) { fine(r0, r1, c0, c1); return new Uint32Array(out); }
+    var cols = [], rows = [], c, r;
+    for (c = c0; c < c1; c += s) cols.push(c); cols.push(c1);
+    for (r = r0; r < r1; r += s) rows.push(r); rows.push(r1);
+    for (var j = 0; j < rows.length - 1; j++) for (var i = 0; i < cols.length - 1; i++) {
+      var ra = rows[j], rb = rows[j + 1], ca = cols[i], cb = cols[i + 1];
+      var eT = j === 0, eB = j === rows.length - 2, eL = i === 0, eR = i === cols.length - 2;
+      if (!(eT || eB || eL || eR)) { var tl = id(ra, ca), tr = id(ra, cb), bl = id(rb, ca), br = id(rb, cb); tri(tl, bl, tr); tri(tr, bl, br); continue; }
+      // perimeter in the mesh's winding: down the left edge, along the bottom, up the right, back along the top
+      var P = [], q, k = -1;
+      if (eL) for (q = ra; q < rb; q++) P.push(id(q, ca)); else P.push(id(ra, ca));
+      var iBL = P.length;
+      if (eB) for (q = ca; q < cb; q++) P.push(id(rb, q)); else P.push(id(rb, ca));
+      var iBR = P.length;
+      if (eR) for (q = rb; q > ra; q--) P.push(id(q, cb)); else P.push(id(rb, cb));
+      var iTR = P.length;
+      if (eT) for (q = cb; q > ca; q--) P.push(id(ra, q)); else P.push(id(ra, cb));
+      // fan from a corner whose two sides carry no extra vertices
+      if (!eL && !eT) k = 0; else if (!eL && !eB) k = iBL; else if (!eB && !eR) k = iBR; else if (!eR && !eT) k = iTR;
+      if (k < 0) { fine(ra, rb, ca, cb); continue; }
+      for (var t = 1; t < P.length - 1; t++) tri(P[k], P[(k + t) % P.length], P[(k + t + 1) % P.length]);
+    }
+    return new Uint32Array(out);
+  };
+  Realistic.prototype._drawGround = function (U) {
+    var v = this.v, gl = v.gl, L = this._lod(U.eyeM);
+    if (L && L.n) { gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, L.buf); gl.drawElements(gl.TRIANGLES, L.n, gl.UNSIGNED_INT, 0); return; }
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, v.terrainIBO);
+    gl.drawElements(gl.TRIANGLES, v.terrainMesh.nIndices, v.terrainMesh.useUint32 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, 0);
+  };
+
   Realistic.prototype._coarse = function () {
     var v = this.v, tm = v.terrainMesh, gl = v.gl;
     if (!tm || !tm.meshW) return false;
@@ -1305,6 +1483,9 @@
     var U = { T: now / 1000, eyeM: eyeM, eyeW: eyeW, clip: -1e5, day: Math.max(0, Math.min(1, (S.sunDir[1] + .12) / .22)),
               storm: Math.max(cloud * .9 - .1, .65 * Math.min(1, rain * 1.6)), cloud: cloud, turb: turb, mvp: S.mvp, iv: S.invVP, m2w: m2w, ky: ky, zmin: zmin, mirror: false };
     U.day = U.day * U.day * (3 - 2 * U.day);
+    // season for the trees: from the month of the forecast (the page's own date: forecasts are for the coming days)
+    if (this._season == null) { var mo = new Date().getMonth(); this._season = [1, 1, .6, .25, 0, 0, 0, 0, 0, .25, .6, 1][mo]; }
+    U.season = this._season;
     // the sun: "full daylight" (default) is a winter afternoon sun from the south-west, 30 degrees up; with the
     // page's local light conditions it follows the forecast hour (east in the morning, west in the evening,
     // never higher than the December sun at Alcacer). Its strength falls with the cloud of the forecast rain.
@@ -1319,6 +1500,10 @@
     // low mist over the valley in rain, and at dawn and dusk with the local light conditions on
     U.mist = Math.min(.7, .06 + .28 * Math.min(1, wx ? wx.rain6 : 0) + .30 * rain + (v.sunFollowSim ? .30 * (1 - sm(.04, .22, U.sunL[1])) * sm(-.12, 0, U.sunL[1]) : 0));
     var lvl = this._levelNear(S.velTex, eyeM), hasR = false;
+    U.wl = lvl;
+    // the mirror (a second drawing of the whole scene) fades out between 300 and 450 m above the water: from that high
+    // the river shows little of the banks and the sky reflection is enough, and the high views are the slow ones
+    var mirK = lvl === null ? 0 : Math.min(1, Math.max(0, (450 - (eyeM[1] - lvl)) / 150));
     U.mistZ = (lvl !== null ? lvl : m.z_min + 3) + 1;
     // water level fields of the two frames shown, and the sun's shadow maps
     U.lv = null;
@@ -1332,7 +1517,7 @@
     var ge = sampleHeight(v.heightData, m.width, m.height, eyeM[0] / (m.width * m.cellsize) + .5, eyeM[2] / (m.height * m.cellsize) + .5);
     U.grass = this.quality >= 1 && ge && ge.valid !== false && eyeM[1] - (m.z_min + ge.z * (m.z_max - m.z_min)) < 45;
     // mirror of the town in the water near the eye
-    if (lvl !== null && this.quality >= 2 && v.showWater && eyeM[1] > lvl + .2) {
+    if (lvl !== null && mirK > 0 && this.quality >= 2 && v.showWater && eyeM[1] > lvl + .2) {
       var rw = Math.max(64, S.cw >> 1), rh = Math.max(64, S.ch >> 1);
       this._reflTarget(rw, rh);
       var Lw = (lvl - zmin) * ky, Rm = new Float32Array([1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 0, 0, 2 * Lw, 0, 1]);
@@ -1362,12 +1547,18 @@
       gl.uniform1f(p.u("u_z_range"), m.z_max - m.z_min); gl.uniform1f(p.u("u_exaggeration"), v.exaggeration);
       gl.uniform2f(p.u("u_texel_size"), 1 / m.width, 1 / m.height);
       gl.uniform2f(p.u("u_vel_range_x"), m.vx_min, m.vx_max); gl.uniform2f(p.u("u_vel_range_y"), m.vy_min, m.vy_max);
-      gl.uniform2f(p.u("uRes"), S.cw, S.ch); gl.uniform1f(p.u("uHasR"), hasR ? 1 : 0); gl.uniform1f(p.u("uRain"), rain);
+      gl.uniform2f(p.u("uRes"), S.cw, S.ch); gl.uniform1f(p.u("uHasR"), hasR ? mirK : 0); gl.uniform1f(p.u("uRain"), rain);
+      if (!this._pierArr) {                        // piers in the river, for the wakes (meta.json "piers": x, z, radius)
+        var pr = (this.meta && this.meta.piers) || [], pa = new Float32Array(48);
+        pr.slice(0, 16).forEach(function (q, i) { pa[3 * i] = q[0]; pa[3 * i + 1] = q[1]; pa[3 * i + 2] = q[2]; });
+        this._pierArr = pa; this._nPier = Math.min(16, pr.length);
+      }
+      gl.uniform3fv(p.u("uPier"), this._pierArr); gl.uniform1f(p.u("uNP"), this._nPier);
+      gl.uniform2f(p.u("uSpanW"), m.width * m.cellsize, m.height * m.cellsize);
       this._bindLv(p, U);
       gl.bindBuffer(gl.ARRAY_BUFFER, v.terrainVBO);
       ls = [attr(gl, p, "a_position", 3, 20, 0, false, ext), attr(gl, p, "a_texcoord", 2, 20, 12, false, ext)];
-      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, v.terrainIBO);
-      gl.drawElements(gl.TRIANGLES, v.terrainMesh.nIndices, v.terrainMesh.useUint32 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, 0);
+      this._drawGround(U);
       off(gl, ls, ext);
       gl.disable(gl.POLYGON_OFFSET_FILL); gl.depthMask(true); gl.disable(gl.BLEND);
     }
@@ -1453,7 +1644,7 @@
     gl.enable(gl.DEPTH_TEST);
   };
 
-  // too slow: drop the mirror, then switch off. Median frame time over ~3 s windows; loading stalls
+  // too slow: drop the mirror, then the shadows and film, then switch off. Median frame time over ~3 s windows; loading stalls
   // (a frame over 0.4 s: scene files, a new flood frame, a jump to eye level) start the window again.
   Realistic.prototype._watch = function (now) {
     if (this._noWatch) return;
@@ -1464,8 +1655,13 @@
     if (now - this._t0 < 3000 || this._fps.length < 30) return;
     var a = this._fps.slice().sort(function (x, y) { return x - y; }), ms = a[a.length >> 1];
     this._fps = []; this._t0 = now;
-    if (ms > 55 && this.quality >= 2) { this.quality = 1; this._cullKey = ""; this._strikes = 0; return; }
-    this._strikes = ms > 85 ? (this._strikes || 0) + 1 : 0;
+    // step down before giving up (27 Dec 2026: the flyover's high views tripped the switch-off on ordinary laptops,
+    // leaving the plain view): full -> no mirror -> phone level (no shadows, film or grass); off only if still very slow
+    if (ms > 55 && this._step < LADDER.length - 1) { this._step++; this._applyStep(); this._strikes = 0; this._fast = 0; return; }
+    // and back up when frames are quick again for ~10 s (the flyover's low passes cost much less than its high views)
+    this._fast = ms < 26 ? (this._fast || 0) + 1 : 0;
+    if (this._fast >= 3 && this._step > 0) { this._step--; this._applyStep(); this._fast = 0; }
+    this._strikes = ms > 120 ? (this._strikes || 0) + 1 : 0;
     if (this._strikes >= 2) {
       this._strikes = 0; this.setOn(false);
       this.toast(txt("Vista realista desligada: este aparelho é lento demais. A mostrar a vista simples.", "Realistic view switched off: this device is too slow. Showing the plain view.", "Vista realista desactivada: este dispositivo es demasiado lento. Se muestra la vista simple."));

@@ -325,6 +325,31 @@ CAR_TYPES = {
 }
 
 
+def smooth_normals(rows, crease_deg=48.0):
+    """rounded bodywork without more triangles: each vertex takes the mean normal of the faces that meet it at less
+    than crease_deg (same material); sharper edges (bumper corners, wheel arches, glass against paint) stay crisp"""
+    P = np.array([r[0] for r in rows], float)
+    N = np.array([r[1] for r in rows], float)
+    Mt = np.array([r[3] for r in rows], float)
+    key = [(round(p[0], 3), round(p[1], 3), round(p[2], 3), m) for p, m in zip(P, Mt)]
+    groups = {}
+    for i, k in enumerate(key):
+        groups.setdefault(k, []).append(i)
+    c = np.cos(np.radians(crease_deg))
+    out = list(rows)
+    for idx in groups.values():
+        if len(idx) < 2:
+            continue
+        nn = N[idx] / np.maximum(np.linalg.norm(N[idx], axis=1, keepdims=True), 1e-9)
+        for a_, i in enumerate(idx):
+            sel = nn @ nn[a_] > c
+            m = nn[sel].sum(0)
+            m /= max(np.linalg.norm(m), 1e-9)
+            r = rows[i]
+            out[i] = (r[0], tuple(float(x) for x in m), r[2], r[3])
+    return out
+
+
 def car_mesh(kind="hatch"):
     """local car mesh (x right, y up, z forward from the centre): rows of (position, normal, uv, material)
     uv = (metres from the front bumper, metres above the road); materials 8 paint, 9 glass, 2 tyre, 2.2 rim"""
@@ -846,7 +871,7 @@ def build(tri, M, pois, ways, utm2, ground, B, tree, tops, out_dir):
     wl = 10.5                                         # water line: 0.5 m above mean sea level (DEM datum + 10 m)
     pon_a, pon_b = np.array([28.0, 22.0]), np.array([104.0, -6.0])
     du = (pon_b - pon_a) / np.hypot(*(pon_b - pon_a)); dn = np.array([du[1], -du[0]])
-    M.mat = 2
+    M.mat = 2.05                                      # afloat: the viewer lifts it with the water level (wl = 10.5 here)
     box(M, (pon_a + pon_b) / 2 - dn * 2.4, du, dn, np.hypot(*(pon_b - pon_a)) / 2, 1.3, wl - .3, wl + .35, (.62, .61, .58))
     for k, (bx_, bz_) in enumerate(((40.0, 15.0), (62.0, 7.0), (82.0, 1.0))):
         c = np.array([bx_, bz_]); Lb, Bb, Hb = 13.0 - k * 1.5, 3.6, 1.5
@@ -881,7 +906,7 @@ def build(tri, M, pois, ways, utm2, ground, B, tree, tops, out_dir):
     import json as _json
     meshes = {}
     for kd in ("hatch", "sedan", "suv", "van"):
-        cm = car_mesh(kd)
+        cm = smooth_normals(car_mesh(kd))
         meshes[kd] = {"L": CAR_TYPES[kd][0], "W": CAR_TYPES[kd][1], "v": [round(float(x), 3) for p, nn, uv, m in cm for x in (*p, *nn, *uv, m)]}
     (Path(out_dir) / "car.json").write_text(_json.dumps({"kinds": ["hatch", "sedan", "suv", "van"], "meshes": meshes,
                                                          "parked": [x for r in SHADOWS for x in r]}, separators=(",", ":")))

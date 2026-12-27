@@ -334,18 +334,17 @@
   // Default motion until someone takes the camera (click, touch, Ctrl + wheel): a flyover in a loop.
   // Key points in lat / lon (converted to the viewer's grid through its bounding box, so both grids work);
   // a viewer elsewhere, or without a bounding box, slowly turns instead.
-  // Diogo, 27 Dec 2026: fly along the river, from upstream down to the town, then focus on the town front.
-  // RIVER: the Sado's centreline through the 2 m model area, downstream order (OpenStreetMap way 83600916, every ~120 m);
-  // the camera follows it 260 m behind and above, looking downstream. TOWN: low along the riverfront, looking at the town
-  // from the river side. BACK: up and back upstream to the start.
-  var RIVER = [[-8.4882, 38.36701], [-8.49211, 38.36616], [-8.49568, 38.36546], [-8.50064, 38.36158], [-8.50303, 38.36011],
-    [-8.50561, 38.36125], [-8.50745, 38.36562], [-8.50744, 38.36846], [-8.50750, 38.37069]];
+  // Diogo, 27 Dec 2026: start high above the river, dive into the town following the channel, a short low pass along
+  // the town front, and back up: about a minute. RIVER: the Sado's centreline from the bend south of town to the road
+  // bridge (OpenStreetMap way 83600916); the camera follows it looking downstream, coming down from 1.5 km to 260 m.
+  var RIVER = [[-8.50064, 38.36158], [-8.50303, 38.36011], [-8.50561, 38.36125], [-8.50745, 38.36562], [-8.50744, 38.36846],
+    [-8.50750, 38.37069]];
+  var TOP = [-8.5040, 38.3640, 2700, 1.05, 6];   // high above the bend, looking down
   var TOWN = [   // lon, lat, distance m, elevation, azimuth, seconds to the next key
-    [-8.5052, 38.3714, 210, .13, .75, 14], [-8.5068, 38.3711, 140, .11, .60, 14], [-8.5095, 38.3710, 128, .10, .48, 14],
-    [-8.5122, 38.3711, 135, .10, .38, 14], [-8.5150, 38.3713, 175, .11, .30, 12]];
-  var BACK = [[-8.5110, 38.3716, 1500, .30, .55, 12], [-8.4985, 38.3660, 2000, .34, 1.10, 12]];
+    [-8.5066, 38.3711, 175, .15, .62, 7], [-8.5100, 38.3710, 160, .14, .46, 7], [-8.5135, 38.3712, 190, .15, .34, 6]];
+  var BACK = [[-8.5095, 38.3700, 1600, .62, .55, 6]];
   function autoRotate() {
-    var on = true, last = 0, t0 = null, keys = null;
+    var on = true, last = 0, t0 = null, keys = null, from = null;
     function stop(e) { if (e.target && e.target.tagName === "CANVAS" && (e.type !== "wheel" || e.ctrlKey || e.metaKey || bigView())) on = false; }
     ["mousedown", "touchstart", "wheel"].forEach(function (ev) { window.addEventListener(ev, stop, { capture: true, passive: true }); });
     window.addEventListener("message", function (ev) {
@@ -354,15 +353,19 @@
     function tourKeys() {
       var m = viewer.meta || {}, b = m.bbox;
       if (!b || !m.width || !m.cellsize) return null;
-      var all = RIVER.concat(TOWN, BACK);
+      var all = RIVER.concat(TOWN, BACK, [TOP]);
       if (!all.every(function (k) { return k[0] > b.sw_lon && k[0] < b.ne_lon && k[1] > b.sw_lat && k[1] < b.ne_lat; })) return null;
       var clat = (b.sw_lat + b.ne_lat) / 2, clon = (b.sw_lon + b.ne_lon) / 2, span = m.height * m.cellsize;
       function xz(k) { return [(k[0] - clon) * Math.cos(clat * Math.PI / 180) * 111320 / span, -(k[1] - clat) * 110574 / span]; }
-      var K = [];
-      RIVER.forEach(function (k, i) {          // look downstream: the camera stands upstream of the point
-        var p = xz(k), q = xz(RIVER[Math.min(i + 1, RIVER.length - 1)]), o = xz(RIVER[Math.max(i - 1, 0)]);
-        var dx = q[0] - o[0], dz = q[1] - o[1];
-        K.push([p[0], p[1], 260 / span, .22, Math.atan2(-dx, -dz), 8]);
+      var K = [], n = RIVER.length;
+      function downTheta(i) {
+        var q = xz(RIVER[Math.min(i + 1, n - 1)]), o = xz(RIVER[Math.max(i - 1, 0)]);
+        return Math.atan2(-(q[0] - o[0]), -(q[1] - o[1]));
+      }
+      var tp = xz(TOP); K.push([tp[0], tp[1], TOP[2] / span, TOP[3], downTheta(0), TOP[4]]);
+      RIVER.forEach(function (k, i) {          // diving: lower and closer at each point, looking downstream
+        var p = xz(k), f = i / (n - 1);
+        K.push([p[0], p[1], Math.exp(Math.log(1500) + (Math.log(260) - Math.log(1500)) * f) / span, .62 + (.20 - .62) * f, downTheta(i), 4]);
       });
       TOWN.concat(BACK).forEach(function (k) { var p = xz(k); K.push([p[0], p[1], k[2] / span, k[3], k[4], k[5]]); });
       return K;
@@ -394,8 +397,17 @@
             var th1 = a1[4], th0 = unwrap(a0[4], th1), th2 = unwrap(a2[4], th1), th3 = unwrap(a3[4], th2);
             var x = cr(a0[0], a1[0], a2[0], a3[0], f), z = cr(a0[1], a1[1], a2[1], a3[1], f);
             var ld = cr(Math.log(a0[2]), Math.log(a1[2]), Math.log(a2[2]), Math.log(a3[2]), f);
-            cam.target[0] = x; cam.target[2] = z; cam.target[1] = groundY(x, z);
-            cam.distance = Math.exp(ld); cam.phi = cr(a0[3], a1[3], a2[3], a3[3], f); cam.theta = cr(th0, th1, th2, th3, f);
+            var ph = cr(a0[3], a1[3], a2[3], a3[3], f), th = cr(th0, th1, th2, th3, f), ty = groundY(x, z);
+            // the first 4 s: glide from the page's opening view into the flyover (no jump)
+            if (from === null) from = [cam.target[0], cam.target[1], cam.target[2], Math.log(cam.distance), cam.phi, cam.theta];
+            var e = Math.min(1, (now - t0) / 4000); e = e * e * (3 - 2 * e);
+            if (e < 1) {
+              var fth = unwrap(from[5], th);
+              x = from[0] + (x - from[0]) * e; z = from[2] + (z - from[2]) * e; ty = from[1] + (ty - from[1]) * e;
+              ld = from[3] + (ld - from[3]) * e; ph = from[4] + (ph - from[4]) * e; th = fth + (th - fth) * e;
+            }
+            cam.target[0] = x; cam.target[2] = z; cam.target[1] = ty;
+            cam.distance = Math.exp(ld); cam.phi = ph; cam.theta = th;
           } else {
             cam.theta += dt * 0.00006;                // ~1 turn / 105 s
           }

@@ -280,6 +280,16 @@ def bascule(M, ctx, bs):
         p2 = a + ax * sp
         M.beam(P3(p2 - sd * (w2 + .3), dy(sp) - .7), P3(p2 + sd * (w2 + .3), dy(sp) - .7), .7, .35, K["concrete"])
         oval_pier(M, ctx, p2, sd, w2 - 1.1, 1.7, min(ctx.g(p2), ctx.off - 3) - .5, dy(sp) - 1.0, K["concrete"])
+        # fender piles (dolphins) off both pier noses, up and down stream: a ring of tarred timber / steel piles
+        # bound by a rusty band (photo catalogue: "clusters of steel fender piles next to the piers, rust-red to black")
+        yb, yt = min(ctx.g(p2), ctx.off - 3) - .5, dy(sp) - 2.2
+        for side in (-1, 1):
+            cc = p2 + sd * side * (w2 - 1.1 + 1.7 + 2.6)
+            for k in range(7):
+                q = cc if k == 6 else cc + np.array([np.cos(k * 1.047), np.sin(k * 1.047)]) * .55
+                M.column(q[0], q[1], yb, yt + (.25 if k == 6 else (k % 3) * .08), .17, np.array([.10, .085, .07]), 8)
+            for yy in (yt - .6, yt - 1.9):
+                M.column(cc[0], cc[1], yy, yy + .25, .78, np.array([.30, .15, .08]), 12)
     tw = bs["tower"]                             # lifting tower: four legs, side bracing, top frame, sheaves, cabin
     ta, tb, H = tw["from"], tw["to"], tw["height_m"]
     yd = dy((ta + tb) / 2) + .45
@@ -431,6 +441,30 @@ def axis_points(ctx, bs):
         return [c0 + ax * bs["axis_from_m"], c0 + ax * bs["axis_to_m"]] + list(ctx.utm2(bs.get("ramp_utm", [])))
     A = ctx.utm2(bs["axis_utm"])
     return [A[0], A[-1]]
+
+
+def piers_in_water(ctx, bspec, bounds, most=16):
+    """[x, z, radius] of the piers and columns that stand in the river (ground below mean sea level), for the
+    viewer's wakes behind them (the current parts round each one)"""
+    hx, hz = bounds
+    out = []
+    for bs in bspec:
+        a, ax, sd, L = frame(ctx, bs)
+        if bs["kind"] == "bascule_truss":
+            st, r = list(bs.get("piers_m", [])), 2.0
+        elif bs["kind"] == "through_truss":
+            st, r = list(bs.get("piers_m", [])), float(bs.get("pier_radius_m", 1.5))
+        elif bs["kind"] == "girder_viaduct":
+            sp = float(bs.get("span_m", 40))
+            st = list(np.arange(sp, L - 1, sp)) + list(bs.get("main_span_m", []))
+            r = float(bs.get("column_radius_m", .9))
+        else:
+            continue
+        for s_ in st:
+            p2 = a + ax * float(s_)
+            if abs(p2[0]) < hx and abs(p2[1]) < hz and ctx.g(p2) - ctx.off < -.2:
+                out.append([round(float(p2[0]), 2), round(float(p2[1]), 2), r])
+    return out[:most]
 
 
 def build_all(M, ctx, bspec, bounds):

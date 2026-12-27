@@ -43,6 +43,7 @@ import realistic_landmarks as RL  # noqa: E402
 import realistic_roads as RR  # noqa: E402
 import realistic_shops as RS  # noqa: E402
 import realistic_ortho as RO  # noqa: E402
+import realistic_reeds as REEDS  # noqa: E402
 
 Image.MAX_IMAGE_PIXELS = None
 
@@ -142,6 +143,32 @@ def main() -> None:
         B.append(p.simplify(.25))
         if b.get("height_m"):
             rec[len(B) - 1] = float(b["height_m"])
+    # buildings missing from OpenStreetMap: the Microsoft outlines checked on the DGT photo for the impacts table
+    # (DOMAIN/impact/buildings.geojson, src "ms", made by build_buildings.py); without them the photo's roofs lie flat
+    # on the ground where a house should stand
+    n_ms = 0
+    bj = a.domain / "impact" / "buildings.geojson"
+    if bj.is_file():
+        from pyproj import Transformer
+        to_utm = Transformer.from_crs(4326, int(info.get("epsg", 32629)), always_xy=True)
+        osm_tree = STRtree(B) if B else None
+        for f in json.loads(bj.read_text())["features"]:
+            if (f.get("properties") or {}).get("src") != "ms" or (f.get("geometry") or {}).get("type") != "Polygon":
+                continue
+            ring = np.asarray(f["geometry"]["coordinates"][0], float)
+            ex, ny = to_utm.transform(ring[:, 0], ring[:, 1])
+            p = Polygon(utm2(np.column_stack([ex, ny]))).buffer(0)
+            if p.geom_type == "MultiPolygon":
+                p = max(p.geoms, key=lambda g: g.area)
+            if p.is_empty or p.area < 14 or p.area > 6000:
+                continue
+            if abs(p.centroid.x) > SX / 2 - 5 or abs(p.centroid.y) > SZ / 2 - 5:
+                continue
+            if osm_tree is not None and any(B[i].intersection(p).area > .2 * p.area for i in osm_tree.query(p)):
+                continue
+            if any(p.buffer(-.3).intersects(bl) for bl in bridge_lines):
+                continue
+            B.append(p.simplify(.25)); n_ms += 1
     tree = STRtree(B)
     V: list[np.ndarray] = []
     VD: list[np.ndarray] = []                   # small details (chimneys, eaves, streets, merlons, railings): drawn near only
@@ -337,8 +364,37 @@ def main() -> None:
         print("shops and street furniture:", ", ".join(f"{k} {v}" for k, v in shops.items()))
     # ---- bridges (the LiDAR terrain has them taken out): drawn from photographs, see bridges.json
     bridges_drawn = RB.build_all(M, bctx, bspec, (SX / 2, SZ / 2))
+    piers = RB.piers_in_water(bctx, bspec, (SX / 2, SZ / 2))
     n_bridge = len(bridges_drawn)
     print("bridges:", ", ".join(bridges_drawn))
+
+    # ---- reed beds on the low mud along the river (realistic_reeds.py): small detail, drawn near only
+    road_lines = []                             # streets, tracks and paths (no reeds on them)
+    if (a.domain / "osm_detail.json").is_file():
+        HW = {"motorway": 7, "trunk": 6, "primary": 5, "secondary": 4.5, "tertiary": 4, "residential": 3.5,
+              "unclassified": 3.5, "service": 3, "pedestrian": 3, "track": 2.5, "footway": 1.8, "path": 1.5,
+              "cycleway": 1.8, "steps": 1.5}
+        for wy in json.loads((a.domain / "osm_detail.json").read_text())["ways"]:
+            hw = wy["tags"].get("highway")
+            if hw and len(wy.get("utm") or []) > 1:
+                road_lines.append(LineString(utm2(wy["utm"])).buffer(HW.get(hw.replace("_link", ""), 3) / 2 + 1.2))
+    road_tree = STRtree(road_lines) if road_lines else None
+
+    def keep_reed(x, z):
+        pts = points(np.column_stack([x, z]))
+        hit = np.zeros(len(x), bool)
+        pi, _ = tree.query(pts, predicate="within")
+        hit[pi] = True
+        if road_tree is not None:
+            pi, _ = road_tree.query(pts, predicate="within")
+            hit[pi] = True
+        for bl in bridge_lines:
+            hit |= distance(pts, bl) < 9
+        return ~hit
+    DET["on"] = True
+    n_reed = REEDS.build(tri, dem, cs, off, SX, SZ, np.random.default_rng(23), keep_reed, ground=ground)
+    DET["on"] = False
+    print("reed clumps:", n_reed)
     a.out.mkdir(parents=True, exist_ok=True)
     # triangles sorted into 200 m tiles, so a phone can draw only the tiles near the camera; the small details
     # come after the main geometry in tiles of their own, drawn over a shorter distance
@@ -363,7 +419,7 @@ def main() -> None:
     mesh_d, dtiles = tiled(VD, len(mesh_b))
     mesh = np.vstack([mesh_b, mesh_d])
     write_gz(a.out / "buildings.bin.gz", mesh.astype(np.float32).tobytes())
-    print(f"buildings {len(B)} (heights: LiDAR {n_dsm}, OpenStreetMap {n_rec}, estimated {n_est}), "
+    print(f"buildings {len(B)} ({n_ms} added from the checked Microsoft outlines; heights: LiDAR {n_dsm}, OpenStreetMap {n_rec}, estimated {n_est}), "
           f"vertices {len(mesh)}, {time.time() - t00:.1f} s")
 
     # ---- trees: dark green blobs of the picture, not inside a building
@@ -429,7 +485,7 @@ def main() -> None:
         "frame": "metres from the grid centre: X east, Z south; Y = heightmap elevation (DEM datum)",
         "tile_m": TILE, "tiles": tiles,   # [centre x, centre z, first vertex, vertex count]
         "detail_tiles": dtiles, "n_detail_vertices": int(len(mesh_d)),
-        "span_m": [SX, SZ], "n_buildings": len(B), "n_vertices": int(len(mesh)), "n_trees": int(len(T)), "n_bridges": n_bridge, "bridges": bridges_drawn,
+        "span_m": [SX, SZ], "n_buildings": len(B), "n_vertices": int(len(mesh)), "n_trees": int(len(T)), "n_bridges": n_bridge, "bridges": bridges_drawn, "piers": piers,
         "heights": {"lidar": n_dsm, "openstreetmap": n_rec, "estimated": n_est},
         "sources": {"terrain": info.get("source", ""), "buildings": city.get("source", "OpenStreetMap"),
                     "trees": "positions from the satellite picture; shapes drawn",
