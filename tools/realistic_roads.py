@@ -38,7 +38,16 @@ def surface(t, inside_old):
     return 0
 
 
-def ribbon(tri, pts, ground, w2, sf, mark, lift, step=4.0, raise_=0.0, offset=0.0, kerb=False):
+def gtop(ground, x, z, r=1.1):
+    """the highest ground within r m (5 points): a ribbon laid at the bare ground at its vertices sank under the bumps of
+    the 2 m terrain between them, and the ground photo showed through the street in patches (Diogo, 27 Dec 2026)"""
+    g = ground(x, z)
+    for dx, dz in ((r, 0), (-r, 0), (0, r), (0, -r)):
+        g = np.maximum(g, ground(x + dx, z + dz))
+    return g
+
+
+def ribbon(tri, pts, ground, w2, sf, mark, lift, step=2.0, raise_=0.0, offset=0.0, kerb=False):
     """lay a ribbon (half width w2, centred `offset` m to the left) along the 2-D polyline pts"""
     line = LineString(pts)
     L = line.length
@@ -52,8 +61,8 @@ def ribbon(tri, pts, ground, w2, sf, mark, lift, step=4.0, raise_=0.0, offset=0.
     nn = np.column_stack([-d[:, 1], d[:, 0]])
     C = P + nn * offset
     Lp, Rp = C - nn * w2, C + nn * w2
-    gc = ground(C[:, 0], C[:, 1])
-    gl, gr = ground(Lp[:, 0], Lp[:, 1]), ground(Rp[:, 0], Rp[:, 1])
+    gc = gtop(ground, C[:, 0], C[:, 1])
+    gl, gr = gtop(ground, Lp[:, 0], Lp[:, 1]), gtop(ground, Rp[:, 0], Rp[:, 1])
     gl = np.where(np.abs(gl - gc) > .6, gc, gl)      # embankment edges: follow the centre line
     gr = np.where(np.abs(gr - gc) > .6, gc, gr)
     y_l, y_r = gl + lift + raise_, gr + lift + raise_

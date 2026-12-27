@@ -111,7 +111,13 @@
     " vec3 c=uHasSat>.5?texture2D(uSat,uv+jt).rgb:vec3(.45,.44,.40);" +
     // the town: the 2023 DGT picture from above (25 cm), faded in over the coarser one inside its box
     " vec2 ou=(w.xz-uOrBox.xy)/(uOrBox.zw-uOrBox.xy);float ok=uHasOr*smoothstep(0.,.02,min(min(ou.x,1.-ou.x),min(ou.y,1.-ou.y)));" +
-    " vec3 oc=texture2D(uOr,clamp(ou,0.,1.)).rgb;c=mix(c,oc,ok);near*=1.-.65*ok;" +
+    " vec3 oc=texture2D(uOr,clamp(ou,0.,1.)).rgb;" +
+    // close up, the cars and the dark shadows printed in the photo on paved grey ground are lifted towards the
+    // surroundings (a blurred look-up, about 16 m), so the ground does not show smudges where nothing stands
+    " if(ok>0.){vec3 ob=texture2D(uOr,clamp(ou,0.,1.),6.).rgb;float gy=1.-smoothstep(.07,.16,max(oc.r,max(oc.g,oc.b))-min(oc.r,min(oc.g,oc.b)));" +
+    "  float nr=1.-smoothstep(30.,140.,d);oc=mix(oc,max(oc,ob*.97),gy*nr*.9);" +
+    "  vec3 pv=vec3(dot(ob,vec3(.3,.59,.11)))*(.88+.20*fbm(w.xz*1.1))*(.93+.14*vn(w.xz*13.))*(1.-.12*smoothstep(.6,.75,fb3(w.xz*.35+1.)));oc=mix(oc,pv,gy*nr*.80);}" +
+    " c=mix(c,oc,ok);near*=1.-.65*ok;" +
     " float gr=clamp((c.g-max(c.r,c.b)*.96)*9.,0.,1.),br=clamp((c.r-c.b)*5.,0.,1.)*(1.-gr);" +   // vegetation / bare soil
     " c=lin(c);float l=dot(c,vec3(.3,.59,.11));c=mix(vec3(l),c,.72);c=c/(1.+.9*l)*1.02;" +   // sunny picture under a grey sky
     // rice fields and other dark flat crops outside the town picture: the satellite shows them deep summer green, but
@@ -158,11 +164,37 @@
   // buildings and trees share one fragment shader (material: 0 wall, 1 tiles, 1.5 flat roof, 2 trunk/eave, 3 leaves)
   var CITY_FS_BODY =
     "varying vec3 w,N,tc,tf; varying vec2 q; varying float mt;" +
-    "uniform sampler2D uVel,uVel2,uHm,uSign,uOr; uniform float uFrac,uHmax,uZr,uZmin,uHasOr; uniform vec2 uSpan; uniform vec4 uOrBox;" +
+    "uniform sampler2D uVel,uVel2,uHm,uSign,uOr; uniform float uFrac,uHmax,uZr,uZmin,uHasOr,uImp; uniform vec2 uSpan; uniform vec4 uOrBox;" +
     "float bx(vec2 p,vec2 a,vec2 b,vec2 f){vec2 s=smoothstep(a-f,a+f,p)*(1.-smoothstep(b-f,b+f,p));return s.x*s.y;}" +
     "float lev(vec3 p){vec2 t=vec2(p.x/uSpan.x+.5,p.z/uSpan.y+.5);vec4 a=texture2D(uVel,t),b=texture2D(uVel2,t);" +
     " float dp=mix(a.b*step(.5,a.a),b.b*step(.5,b.a),uFrac)*uHmax;if(dp<.02)return -1e4;vec4 h=texture2D(uHm,t);return uZmin+(h.r+h.g/256.)*uZr+dp;}" +
-    "void main(){if(w.y<uClip)discard;vec3 n=normalize(N),v=normalize(uEye-w);vec3 c,em=vec3(0.);float glass=0.,ao=1.,wet=.06,wrap=0.;float dE=distance(w,uEye);vec4 sg=texture2D(uSign,clamp(q,0.,1.));vec2 ou=(w.xz-uOrBox.xy)/(uOrBox.zw-uOrBox.xy);float ok=uHasOr*smoothstep(0.,.02,min(min(ou.x,1.-ou.x),min(ou.y,1.-ou.y)));vec3 orc=lin(texture2D(uOr,clamp(ou,0.,1.)).rgb);vec3 dpx=dFdx(w),dpy=dFdy(w);vec2 dux=dFdx(q),duy=dFdy(q);vec3 Tg=normalize(dpx*duy.y-dpy*dux.y+1e-6);" +
+    // flooded-buildings analysis (button in the 3-D view): every building a see-through shell with dark edges, coloured
+    // by the water depth next to it at the time shown, in the classes of the 2-D Buildings layer; the water line drawn
+    // on the facade. Depth = the most found just outside the walls (both sides, the DEM has no buildings) and in a
+    // ring 4.5 m around the point (roofs), as a level above the building's ground. uImp 1: opaque pass without the shells; 2: the shells, after the water.
+    "vec4 impc(vec3 n){vec3 o=vec3(n.x,0.,n.z);float ol=length(o);o=ol>.3?o/ol:vec3(0.);" +
+    " vec3 P[8];P[0]=w+o*1.5;P[1]=w-o*1.5;for(int k=0;k<6;k++){float a=float(k)*1.0472+.4;P[k+2]=w+vec3(cos(a),0.,sin(a))*4.5;}" +
+    // the water level next to the building against the building's own ground (wall: its foot; roof: the bare-earth DEM
+    // under it), so the river beside a quay does not count, only water standing above the building's ground
+    " vec2 tg=vec2(w.x/uSpan.x+.5,w.z/uSpan.y+.5);vec4 hg=texture2D(uHm,tg);float base=mt<.5?w.y-q.y:uZmin+(hg.r+hg.g/256.)*uZr;" +
+    " float lw=-1e4;for(int k=0;k<8;k++)lw=max(lw,lev(P[k]));float d=max(0.,lw-base);" +
+    " vec3 cc=d<.10?vec3(.78,.80,.83):d<.5?vec3(1.,.894,.361):d<1.?vec3(1.,.569,0.):vec3(.878,0.,.302);float wetb=step(.10,d);" +
+    " float al=mix(.12,.24,wetb),eg=0.;" +
+    " if(mt<.5){float H=floor(tf.z/1000.+.0001)/10.,L=mod(tf.z,1000.),x=q.x*L,y=q.y,ex=fwidth(x)*1.3+.02,ey=fwidth(y)*1.3+.02;" +
+    "  eg=max(max(1.-step(ex,x),1.-step(ex,L-x)),max(1.-step(ey,y),1.-step(ey,H-y)));" +
+    "  if(wetb>.5&&w.y<lw)al=.68;" +   // below the water line: strong fill
+    "  float wl=1.-smoothstep(0.,fwidth(w.y)*1.5+.01,abs(w.y-lw));if(wetb>.5&&wl>.01)return vec4(1.,1.,1.,.95*wl+al*(1.-wl));}" +
+    " else{eg=1.-step(fwidth(q.y)*1.3+.03,q.y);al=mix(.08,.22,wetb);}" +
+    " cc*=.80+.20*abs(n.y)+.10*n.x;" +
+    " return eg>.5?vec4(vec3(.08,.10,.14),mix(.55,.9,wetb)):vec4(cc,al);}" +
+    // irregular hand-laid stones (calcada, granite setts): cells of a jittered grid, the nearest centre wins;
+    // returns (gap to the next stone in cell units, stone id)
+    "vec3 stones(vec2 g){vec2 ip=floor(g),fp=fract(g);float d1=8.,d2=8.;vec2 id=ip;" +
+    " for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 o=vec2(float(i),float(j)),r=o+.12+.76*h2(ip+o)-fp;float d=dot(r,r);if(d<d1){d2=d1;d1=d;id=ip+o;}else if(d<d2)d2=d;}" +
+    " return vec3(sqrt(d2)-sqrt(d1),id);}" +
+    "void main(){if(w.y<uClip)discard;vec3 n=normalize(N),v=normalize(uEye-w);" +
+    " if(uImp>.5){bool shl=mt<1.75||(mt>4.5&&mt<7.5);if(uImp<1.5){if(shl)discard;}else{if(mt>1.75)discard;gl_FragColor=impc(n);return;}}" +
+    " vec3 c,em=vec3(0.);float glass=0.,ao=1.,wet=.06,wrap=0.;float dE=distance(w,uEye);vec4 sg=texture2D(uSign,clamp(q,0.,1.));vec2 ou=(w.xz-uOrBox.xy)/(uOrBox.zw-uOrBox.xy);float ok=uHasOr*smoothstep(0.,.02,min(min(ou.x,1.-ou.x),min(ou.y,1.-ou.y)));vec3 orc=lin(texture2D(uOr,clamp(ou,0.,1.)).rgb);vec3 dpx=dFdx(w),dpy=dFdy(w);vec2 dux=dFdx(q),duy=dFdy(q);vec3 Tg=normalize(dpx*duy.y-dpy*dux.y+1e-6);" +
     " if(mt<.5){" +   // plastered wall (Alcacer photos: mostly bright white; trims painted; iron balconies), weathered
     "  float nb=floor(tf.x+.01),fl=fract(tf.x+.01)>.25?1.:0.,hs=tf.y,H=floor(tf.z/1000.+.0001)/10.,L=mod(tf.z,1000.),x=q.x*L,y=q.y;vec2 fw=vec2(fwidth(x),fwidth(y))*.6+.004;" +
     "  float age=fract(hs*7.13),wear=.22+.78*age*age;" +   // 0 freshly painted .. 1 old and worn, per house
@@ -253,22 +285,27 @@
     "   float ck=abs(vn(w.xz*.9+fb3(w.xz*.4)*1.8)-.5);c*=1.-.55*(1.-smoothstep(.004,.004+fa*.6,ck))*smoothstep(.45,.65,fb3(w.xz*.21+3.));" +
     "   float mh=length(vec2(mod(al+11.,37.)-18.5,ac-hw*.25));if(mh<.36){float rg=smoothstep(.30,.31,mh);c=mix(vec3(.13,.12,.11)*(.8+.35*step(.5,fract(mh*16.))),vec3(.05),rg);wet=.5;}" +
     "   vec2 dg=vec2(mod(al+5.,23.)-11.5,abs(ac)-(hw-.32));if(abs(dg.x)<.28&&abs(dg.y)<.16){c=vec3(.06)+vec3(.10)*step(.5,fract(dg.x*14.));wet=.4;}" +
-    "  }else if(sf<1.5||(sf>3.5&&sf<4.5)){vec2 sz=sf<1.5?vec2(.11,.11):vec2(.20,.10);vec2 g=vec2(al,ac)/sz;g.x+=.5*step(.5,fract(g.y*.5));vec2 id=floor(g),f=fract(g);" +   // granite setts / paving blocks
+    "  }else if(sf<1.5){vec3 st=stones(w.xz/.11+vec2(vn(w.xz*3.),vn(w.zx*3.))*.6);float j=st.x,kf=1.-smoothstep(.12,.5,fa/.11);" +   // granite setts, irregular
+    "   c=vec3(.42,.41,.39)*(.72+.38*h1(st.yz+7.))*mix(vec3(1.),vec3(1.06,1.,.92),step(.7,h1(st.yz+2.)));c*=mix(1.,.35+.65*smoothstep(.04,.20,j),kf);c*=.88+.20*fbm(w.xz*.5);wet=.30+.55*sw;" +
+    "   c*=mix(1.,.94+.10*smoothstep(.0,.45,j),kf);c=mix(c,vec3(.09,.10,.06),(1.-smoothstep(.02,.10,j))*kf*.30*smoothstep(.45,.7,fbm(w.xz*.8)));" +
+    "   c*=1.-.10*(1.-smoothstep(0.,max(hw*.5,.8),abs(ac)));wet+=.10*(1.-smoothstep(0.,hw*.5+.5,abs(ac)));" +
+    "  }else if(sf>3.5&&sf<4.5){vec2 sz=vec2(.20,.10);vec2 g=vec2(al,ac)/sz;g.x+=.5*step(.5,fract(g.y*.5));vec2 id=floor(g),f=fract(g);" +   // granite setts / paving blocks
     "   float j=min(min(f.x,1.-f.x),min(f.y,1.-f.y));float kf=1.-smoothstep(.15,.6,fa/sz.y);" +
-    "   c=(sf<1.5?vec3(.47,.44,.40):vec3(.56,.55,.53))*(.74+.40*h1(id+7.));c*=mix(1.,.40+.60*smoothstep(.03,.14,j),kf);c*=.85+.25*fbm(w.xz*.5);wet=.30+.55*sw;" +
+    "   c=vec3(.54,.53,.51)*(.86+.20*h1(id+7.));c*=mix(1.,.62+.38*smoothstep(.03,.14,j),kf);c*=.85+.25*fbm(w.xz*.5);wet=.30+.55*sw;" +
     "   c=mix(c,vec3(.10,.12,.06),(1.-smoothstep(.02,.09,j))*kf*.35*smoothstep(.4,.7,fbm(w.xz*.8)));" +   // weeds and dirt in the joints
-    "   c*=1.-.14*(1.-smoothstep(0.,max(hw*.5,.8),abs(ac)));wet+=.10*(1.-smoothstep(0.,hw*.5+.5,abs(ac)));c*=1.-.65*step(.988,h1(id+11.))*kf;" +   // polished walking line, a missing stone
-    "  }else if(sf<2.5){vec2 jt=vec2(vn(w.xz*4.3),vn(w.zx*4.7))*1.3+vec2(vn(w.xz*13.),vn(w.zx*11.))*.35;vec2 g=w.xz/.065+jt;vec2 id=floor(g),f=fract(g);float j=min(min(f.x,1.-f.x),min(f.y,1.-f.y));float kf=1.-smoothstep(.10,.4,fa/.075);" +   // white limestone calcada
-    "   c=vec3(.72,.70,.65)*(.82+.26*h1(id));c*=mix(1.,.55+.45*smoothstep(.05,.18,j),kf);c*=.82+.25*fbm(w.xz*.4);c*=1.-.18*smoothstep(.55,.8,fb3(w.xz*.3+2.));" +
+    "   c*=1.-.14*(1.-smoothstep(0.,max(hw*.5,.8),abs(ac)));wet+=.10*(1.-smoothstep(0.,hw*.5+.5,abs(ac)));c*=1.-.18*step(.992,h1(id+11.))*kf;" +   // polished walking line, an odd darker block
+    "  }else if(sf<2.5){vec3 st=stones(w.xz/.07+vec2(vn(w.xz*5.),vn(w.zx*5.))*.5);vec2 id=st.yz;float j=st.x;float kf=1.-smoothstep(.10,.45,fa/.07);" +   // white limestone calcada, hand-laid
+    "   c=vec3(.71,.69,.64)*(.84+.22*h1(id))*mix(vec3(1.),vec3(1.03,.99,.90),step(.82,h1(id+4.)));c*=mix(1.,.55+.45*smoothstep(.05,.22,j),kf);c*=mix(1.,.95+.08*smoothstep(0.,.5,j),kf);" +
+    "   c*=.86+.20*fbm(w.xz*.4);c*=1.-.14*smoothstep(.55,.8,fb3(w.xz*.3+2.));" +
     "   float bd=step(hw-.32,abs(ac))*step(abs(ac),hw-.12)*step(.9,hw);c=mix(c,vec3(.12,.12,.12),bd*.85*kf);wet=.25+.5*sw;" +   // dark basalt border
-    "   c*=1.-.16*(1.-smoothstep(0.,hw*.6+.4,abs(ac)));c*=1.-.6*step(.990,h1(id+5.))*kf;c=mix(c,vec3(.10,.10,.09),step(.9965,h1(floor(w.xz*9.)))*.7);" +   // grimy walking line, gaps, chewing-gum spots
+    "   c*=1.-.16*(1.-smoothstep(0.,hw*.6+.4,abs(ac)));c*=1.-.22*step(.990,h1(id+5.))*kf;c=mix(c,vec3(.10,.10,.09),step(.9965,h1(floor(w.xz*9.)))*.7);" +   // grimy walking line, gaps, chewing-gum spots
     "  }else if(sf<3.5){c=vec3(.45,.38,.28)*(.72+.42*fbm(w.xz*.7));c*=.9+.15*vn(w.xz*6.);wet=.04+.35*sw;c*=1.-.25*smoothstep(.55,.7,fb3(w.xz*.4))*sw;" +   // earth / gravel, puddled when wet
     "  }else if(sf<5.5){float pl=fract(al/.18);c=vec3(.38,.28,.18)*(.8+.3*h1(vec2(floor(al/.18),0.)))*(1.-.5*(1.-smoothstep(0.,.08,min(pl,1.-pl))));wet=.15;" +   // timber
     "  }else{c=vec3(.70,.69,.66)*(.85+.2*fbm(w.xz*2.));wet=.2;}" +   // kerb stone
     // raindrops splashing on the street near the eye
     "  if(uRainNow>.01&&dE<45.){vec2 g=w.xz*3.,id=floor(g),f=fract(g)-.5;float ph=fract(uT*1.7+h1(id)*7.);float on=step(.55,h1(id+floor(uT*1.7+h1(id)*7.)*3.1));" +
     "   float rr=length(f-(h2(id)-.5)*.5);c+=vec3(.22)*on*(1.-ph)*(1.-smoothstep(.0,.035,abs(rr-ph*.32)))*uRainNow*(1.-smoothstep(20.,45.,dE));}" +
-    "  c=mix(c,orc*1.05*(.85+.3*(c.r+c.g+c.b)),.40*ok*(1.-smoothstep(25.,0.,dE)*.6));" +   // the real street surface, less close up (cars in it)
+    "  c=mix(c,orc*1.05*(.85+.3*(c.r+c.g+c.b)),(sf<.5?.34:.18)*ok*smoothstep(35.,140.,dE));" +   // the real street surface, only far off (close up it brings in the cars and shadows of the photo)
      "}else if(mt<5.5){float hf=floor(tc.x/100.)/10.,W=mod(tc.x,100.),kd=floor(tc.y+.01),hs=tc.z,x=q.x,y=q.y;vec2 fw=vec2(fwidth(x),fwidth(y))*.6+.003;" +   // shopfront (realistic_shops.py)
     "  vec3 fr=hs<.2?vec3(.09,.20,.13):hs<.38?vec3(.30,.07,.06):hs<.52?vec3(.05,.05,.055):hs<.66?vec3(.34,.21,.11):hs<.82?vec3(.84,.83,.79):vec3(.52,.53,.55);if(kd>3.5&&kd<4.5)fr=vec3(.55,.56,.58);" +
     "  c=fr*(.82+.28*fb3(vec2(x*2.3,y*3.1)+hs*9.));c*=1.-.18*(1.-smoothstep(0.,.35,y));float rs=.50;" +
@@ -307,6 +344,15 @@
     "  c*=1.-.55*sideF*(1.-smoothstep(.006,.018,abs(zf-1.18)))*step(.32,yy)*step(yy,1.02);c*=1.-.45*sideF*(1.-smoothstep(.006,.018,abs(zf-2.30)))*step(.32,yy)*step(yy,1.0);" +
     "  c=mix(c,vec3(.05,.05,.055),(1.-smoothstep(.36,.40,yy))*.75);c=mix(c,c*.72+vec3(.07,.062,.05),(1.-smoothstep(.30,.80,yy))*.45);" +
     "  c*=.94+.08*vn(w.xz*3.+yy*7.);glass=.30;wet=.32;ao=.85+.15*smoothstep(.3,.8,yy);" +
+    // the wheels show in their arches on the sides (the real ones sit inside the body); lamps and number plates at the ends
+    "  float Lc=tf.y,Wc=tf.z,lx=tf.x;if(Lc>1.){float wz=zf<Lc*.5?zf-.80:zf-(Lc-.82);vec2 dw=vec2(wz,yy-.31);float rw=length(dw);" +
+    "   if(abs(lx)>Wc*.5-.18&&rw<.37){glass=.04;wet=.12;ao=.8;if(rw>.315)c=vec3(.010);else if(rw>.205)c=vec3(.028)*(1.+.5*smoothstep(.27,.31,rw));" +
+    "    else{float sp=step(.45,fract(atan(dw.y,dw.x)*.7958+.1));c=mix(vec3(.34,.35,.36),vec3(.05),(1.-sp)*step(.065,rw)*step(rw,.185));c=mix(c,vec3(.12),1.-smoothstep(.19,.205,rw));glass=.25;}}" +
+    "   float end=max(1.-step(.12,zf),step(Lc-.12,zf)),lamp=step(abs(abs(lx)-Wc*.34),.16)*step(.64,yy)*step(yy,.76)*end;" +
+    "   if(lamp>.5){if(zf<.5){c=vec3(.70,.70,.68);em=vec3(1.,.95,.85)*(1.-uDay)*.9;}else{c=vec3(.30,.015,.015);em=vec3(.7,.03,.01)*(1.-uDay)*.6;}glass=.65;}" +
+    "   if(end>.5&&abs(lx)<.26&&yy>.40&&yy<.51){c=vec3(.80,.80,.76);glass=.05;}" +
+    "   if(zf<.12&&abs(lx)<.42&&yy>.52&&yy<.62)c*=.25;}" +   // grille
+
     " }else if(mt<9.5){c=tc;glass=.55;ao=.8;" +   // car windows
     " }else{c=tc*.35;em=vec3(1.,.80,.50)*(.10+2.2*(1.-uDay));ao=1.;}" +   // lantern glass
     // anything standing in the river (bridge piers, the quay wall, pontoons, hulls): a dark wet band with green-brown
@@ -333,8 +379,17 @@
   var BLD_VS = "attribute vec3 a_p,a_n,a_t; attribute vec2 a_q; attribute float a_m;" + TOWORLD +
     "varying vec3 w,N,tc,tf; varying vec2 q; varying float mt;" +
     "uniform float uT,uGust,uWL;" +
+    // boats and the pontoon float on the water where they are: the level field of the two flood frames shown,
+    // blended like the water surface, so they rise and fall with the forecast (Diogo, 27 Dec 2026)
+    "uniform sampler2D uBLa,uBLb;uniform float uBL0,uBLs,uBMs,uBFr,uBHas;uniform vec2 uBGWH,uBSpan,uBWH;" +
+    "float bdec(vec4 c){return uBL0+(c.r*65280.+c.g*255.)/65535.*uBLs;}" +
+    "float boatL(vec2 xz){vec2 gp=((xz/uBSpan+.5)*uBWH-.5)/uBMs,g0=floor(gp),fr=gp-g0;float sa=0.,wa=0.,sb=0.,wb=0.;" +
+    " for(int k=0;k<4;k++){vec2 o=vec2(float(k-2*(k/2)),float(k/2));vec2 gt=(g0+o+.5)/uBGWH;float wt=(o.x>.5?fr.x:1.-fr.x)*(o.y>.5?fr.y:1.-fr.y)+1e-4;" +
+    "  vec4 a=texture2D(uBLa,gt),b=texture2D(uBLb,gt);if(a.a>.5){sa+=bdec(a)*wt;wa+=wt;}if(b.a>.5){sb+=bdec(b)*wt;wb+=wt;}}" +
+    " return wa>0.&&wb>0.?mix(sa/wa,sb/wb,uBFr):wa>0.?sa/wa:wb>0.?sb/wb:-1e4;}" +
     "void main(){w=a_p;N=a_n;q=a_q;mt=a_m;tc=a_t;tf=a_t;" +
-    " if(a_m>2.03&&a_m<2.07&&uWL>1.){w.y+=clamp(uWL-10.5,-2.2,4.)+.03*sin(uT*.9+a_p.x*.2);}" +   // boats and the pontoon float on the tide
+    " if(a_m>2.03&&a_m<2.07){float L=uBHas>.5?boatL(a_p.xz):-1e4;if(L<-1e3)L=uWL;" +
+    "  if(L>1.)w.y+=clamp(L-10.5,-2.2,4.)+.03*sin(uT*.9+a_p.x*.2);}" +
     " if(a_m>3.6&&a_m<3.8){float g=1.+uGust*1.5;w.x+=.10*g*q.y*q.y*sin(uT*1.6+a_p.x*.45+a_p.z*.3);w.z+=.07*g*q.y*q.y*sin(uT*2.1+a_p.z*.5);}" +   // reeds sway
     " gl_Position=proj(w);}";
 
@@ -363,10 +418,10 @@
 
   // moving traffic: one car mesh, instanced (position, heading, colour); local x = right, z = forward
   var CAR_VS = "attribute vec3 a_p,a_n; attribute vec2 a_q; attribute float a_m; attribute vec3 a_o,a_col; attribute vec2 a_h;" + TOWORLD +
-    "varying vec3 w,N,tc,tf; varying vec2 q; varying float mt;" +
+    "varying vec3 w,N,tc,tf; varying vec2 q; varying float mt;uniform float uCarL,uCarW;" +
     "void main(){vec2 f=a_h,r=vec2(-f.y,f.x);w=vec3(a_o.x+r.x*a_p.x+f.x*a_p.z,a_o.y+a_p.y,a_o.z+r.y*a_p.x+f.y*a_p.z);" +
     " N=vec3(r.x*a_n.x+f.x*a_n.z,a_n.y,r.y*a_n.x+f.y*a_n.z);mt=a_m;tc=a_m<8.5&&a_m>7.5?a_col:a_m<9.5&&a_m>8.5?vec3(.03,.035,.04):a_m>9.5?vec3(1.,.95,.85):a_m>2.1&&a_m<2.3?vec3(.62,.63,.65):vec3(.035);" +
-    " tf=vec3(0.);q=a_q;gl_Position=proj(w);}";
+    " tf=vec3(a_p.x,uCarL,uCarW);q=a_q;gl_Position=proj(w);}";   // the body's size, for wheels and lamps drawn on it
 
   // people walking: one low figure, instanced; legs and arms swing about the hip and the shoulder
   var PEOPLE_VS = "attribute vec3 a_p,a_n; attribute float a_m; attribute vec3 a_o,a_col; attribute vec3 a_h;" + TOWORLD +
@@ -974,7 +1029,7 @@
   // ---- traffic: cars follow the OpenStreetMap roads, keep to the right, take a connected road at each end
   var CAR_PAL = [[.55, .56, .58], [.55, .56, .58], [.86, .86, .85], [.86, .86, .85], [.05, .05, .06], [.05, .05, .06], [.12, .20, .42], [.55, .06, .06], [.30, .32, .30]];
   Realistic.prototype._initTraffic = function (raw) {
-    this._initPeople(raw);
+    // no walking people: in an operational flood tool they read as a game (Diogo, 27 Dec 2026)
     raw = raw.filter(function (r) { return !r.w || r.c === "living_street"; });
     var R = raw.map(function (r) {
       var p = new Float32Array(r.p), n = p.length / 3, L = new Float32Array(n);
@@ -1105,6 +1160,20 @@
     gl.uniform1f(p.u("uL0"), L.l0); gl.uniform1f(p.u("uLs"), L.ls); gl.uniform1f(p.u("uMs"), L.ms);
     gl.uniform2f(p.u("uGWH"), L.gw, L.gh); gl.uniform1f(p.u("uFrac"), this.v.timeFrac || 0);
   };
+  // the same level fields for the boats (vertex shader), on units 8 and 9: the city pass already uses 0-7
+  Realistic.prototype._bindBoatLv = function (p, U) {
+    var gl = this.v.gl, L = U.lv, m = this.v.meta;
+    if (this._bu === undefined) this._bu = gl.getParameter(gl.MAX_COMBINED_TEXTURE_IMAGE_UNITS) >= 10 && gl.getParameter(gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS) >= 2;
+    var ok = !!(L && this._bu && p.u("uBLa"));
+    gl.uniform1f(p.u("uBHas"), ok ? 1 : 0);
+    if (!ok) return;
+    gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D, L.a); gl.uniform1i(p.u("uBLa"), 8);
+    gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D, L.b); gl.uniform1i(p.u("uBLb"), 9);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.uniform1f(p.u("uBL0"), L.l0); gl.uniform1f(p.u("uBLs"), L.ls); gl.uniform1f(p.u("uBMs"), L.ms);
+    gl.uniform2f(p.u("uBGWH"), L.gw, L.gh); gl.uniform1f(p.u("uBFr"), this.v.timeFrac || 0);
+    gl.uniform2f(p.u("uBSpan"), m.width * m.cellsize, m.height * m.cellsize); gl.uniform2f(p.u("uBWH"), m.width, m.height);
+  };
   function newTex(gl, w, h, filter) {
     var t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
@@ -1190,7 +1259,7 @@
       gl.clearColor(1, 1, 1, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.BLEND);
       var Us = Object.assign({}, U, { mvp: lmw, sm: null });
-      var p = this.P.shBld; this._common(p, Us);
+      var p = this.P.shBld; this._common(p, Us); this._bindBoatLv(p, Us);
       gl.bindBuffer(gl.ARRAY_BUFFER, this.bBuf);
       var ls = [attr(gl, p, "a_p", 3, 48, 0, false, ext), attr(gl, p, "a_n", 3, 48, 12, false, ext), attr(gl, p, "a_q", 2, 48, 24, false, ext),
                 attr(gl, p, "a_m", 1, 48, 32, false, ext), attr(gl, p, "a_t", 3, 48, 36, false, ext)];
@@ -1263,7 +1332,7 @@
     } else this._drawGround(U);
     off(gl, ls, ext);
     // grass near the eye (main view only, close to the ground)
-    if (!U.mirror && U.grass && this.P.grass) {
+    if (!U.mirror && U.grass && this.P.grass && !this.imp) {
       var G = this.grass; p = this.P.grass; this._common(p, U);
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, v.heightmapTex); gl.uniform1i(p.u("uHm"), 0);
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, v.satelliteTex || v.hillshadeTex); gl.uniform1i(p.u("uSat"), 1);
@@ -1279,17 +1348,14 @@
       ext.drawArraysInstancedANGLE(gl.TRIANGLES, 0, 12, G.n);
       off(gl, gls, ext);
     }
-    // buildings
-    p = this.P.bld; this._common(p, U); this._cityTex(p, S);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.bBuf);
-    ls = [attr(gl, p, "a_p", 3, 48, 0, false, ext), attr(gl, p, "a_n", 3, 48, 12, false, ext), attr(gl, p, "a_q", 2, 48, 24, false, ext),
-          attr(gl, p, "a_m", 1, 48, 32, false, ext), attr(gl, p, "a_t", 3, 48, 36, false, ext)];
-    this.drawTiles.forEach(function (t) { gl.drawArrays(gl.TRIANGLES, t[2], t[3]); });
-    off(gl, ls, ext);
+    // buildings (in the flooded-buildings analysis: everything but the shells, which are drawn after the water)
+    this._drawBld(S, U, this.imp ? 1 : 0);
+    if (this.imp) return;                          // analysis: no cars, people or trees in the way
     if (this.carKinds && this.P.car) {               // parked cars (the shared bodies, instanced)
       p = this.P.car; this._common(p, U); this._cityTex(p, S);
       this.carKinds.forEach(function (kd) {
         if (!kd.count) return;
+        gl.uniform1f(p.u("uCarL"), kd.L); gl.uniform1f(p.u("uCarW"), kd.W);
         gl.bindBuffer(gl.ARRAY_BUFFER, kd.buf);
         var kl = [attr(gl, p, "a_p", 3, 36, 0, false, ext), attr(gl, p, "a_n", 3, 36, 12, false, ext), attr(gl, p, "a_q", 2, 36, 24, false, ext), attr(gl, p, "a_m", 1, 36, 32, false, ext)];
         gl.bindBuffer(gl.ARRAY_BUFFER, kd.ibuf);
@@ -1300,7 +1366,8 @@
     }
     if (!U.mirror && U.nCars && this.P.car) {         // moving traffic
       p = this.P.car; this._common(p, U); this._cityTex(p, S);
-      var cm = this.carMesh;
+      var cm = this.carMesh, k0 = this.carKinds && this.carKinds[0];
+      gl.uniform1f(p.u("uCarL"), k0 ? k0.L : 0); gl.uniform1f(p.u("uCarW"), k0 ? k0.W : 0);
       gl.bindBuffer(gl.ARRAY_BUFFER, cm.buf);
       var cl = [attr(gl, p, "a_p", 3, 36, 0, false, ext), attr(gl, p, "a_n", 3, 36, 12, false, ext), attr(gl, p, "a_q", 2, 36, 24, false, ext), attr(gl, p, "a_m", 1, 36, 32, false, ext)];
       gl.bindBuffer(gl.ARRAY_BUFFER, cm.ibuf);
@@ -1347,6 +1414,16 @@
       ext.drawArraysInstancedANGLE(gl.TRIANGLES, 0, mesh.n, l.count);
       off(gl, a, ext);
     });
+  };
+  Realistic.prototype._drawBld = function (S, U, imp) {
+    var gl = this.v.gl, ext = this.inst, p = this.P.bld;
+    this._common(p, U); this._cityTex(p, S); this._bindBoatLv(p, U);
+    gl.uniform1f(p.u("uImp"), imp);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.bBuf);
+    var ls = [attr(gl, p, "a_p", 3, 48, 0, false, ext), attr(gl, p, "a_n", 3, 48, 12, false, ext), attr(gl, p, "a_q", 2, 48, 24, false, ext),
+              attr(gl, p, "a_m", 1, 48, 32, false, ext), attr(gl, p, "a_t", 3, 48, 36, false, ext)];
+    this.drawTiles.forEach(function (t) { gl.drawArrays(gl.TRIANGLES, t[2], t[3]); });
+    off(gl, ls, ext);
   };
   // index buffer over the viewer's terrain vertices taking every k-th row and column
   // ground detail by distance (27 Dec 2026). The viewer's ground mesh is the full DEM everywhere (8 million triangles on
@@ -1513,7 +1590,7 @@
     }
     U.nCars = this.traffic ? this._traffic(now, eyeM) : 0;
     U.nPeople = this.people ? this._walkers(now, eyeM) : 0;
-    U.sm = this.quality >= 1 ? this._shadows(S, U, eyeM, fw) : null;
+    U.sm = this.quality >= 1 && !this.imp ? this._shadows(S, U, eyeM, fw) : null;
     var ge = sampleHeight(v.heightData, m.width, m.height, eyeM[0] / (m.width * m.cellsize) + .5, eyeM[2] / (m.height * m.cellsize) + .5);
     U.grass = this.quality >= 1 && ge && ge.valid !== false && eyeM[1] - (m.z_min + ge.z * (m.z_max - m.z_min)) < 45;
     // mirror of the town in the water near the eye
@@ -1528,7 +1605,7 @@
       this._scene(S, Object.assign({}, U, { mvp: mvpR, iv: ivR, eyeW: eW2, eyeM: [eyeM[0], 2 * lvl - eyeM[1], eyeM[2]], clip: lvl - .05, mirror: true }));
       hasR = true;
     }
-    var film = this.P.ppC && this.quality >= 1 && this._filmTargets(S.cw, S.ch);
+    var film = this.P.ppC && this.quality >= 1 && !this.imp && this._filmTargets(S.cw, S.ch);
     gl.bindFramebuffer(gl.FRAMEBUFFER, film ? this.pp.fb : null); gl.viewport(0, 0, S.cw, S.ch);
     gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.disable(gl.BLEND);
@@ -1562,8 +1639,13 @@
       off(gl, ls, ext);
       gl.disable(gl.POLYGON_OFFSET_FILL); gl.depthMask(true); gl.disable(gl.BLEND);
     }
+    if (this.imp) {                                // the building shells, see-through, over the water
+      gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+      this._drawBld(S, U, 2);
+      gl.depthMask(true); gl.disable(gl.BLEND);
+    }
     // falling rain, only when the forecast has rain
-    if (rain > .01) {
+    if (rain > .01 && !this.imp) {
       var r = this.P.rain, a;
       this._common(r, U);
       gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
@@ -1691,6 +1773,7 @@
       b.textContent = this.loading ? txt("A carregar…", "Loading…", "Cargando…") : "🏘 " + txt("Vista realista", "Realistic view", "Vista realista");
     }
     if (l) { l.hidden = !this.on; l.textContent = this.label(); }
+    if (this.impBtn) this._impUi();
   };
   Realistic.prototype.mount = function () {
     var self = this, b = document.createElement("button"), l = document.createElement("div");
@@ -1710,7 +1793,56 @@
       "font:12px/1.35 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;border:1px solid rgba(201,138,0,.55)";
     document.body.appendChild(l);              // no switch: the realistic view is the 3-D view
     this.lab = l; this.ui();
+    this._mountImp();
     window.addEventListener("hashchange", function () { lang = (location.hash.match(/lang=(pt|en|es)/) || [0, lang])[1]; self.ui(); });
+  };
+
+  // Flooded-buildings analysis (Diogo, 27 Dec 2026): a button that turns every building into a see-through shell with
+  // dark edges, coloured by the water next to it at the time shown (classes of the 2-D Buildings layer), with the
+  // water line on the facades; trees, cars and people are hidden so nothing stands in the way.
+  var IMP_CLS = [["#ffe45c", "0,1–0,5 m", "0.1–0.5 m"], ["#ff9100", "0,5–1 m", "0.5–1 m"], ["#e0004d", "> 1 m", "> 1 m"]];
+  Realistic.prototype._mountImp = function () {
+    var self = this, b = document.createElement("button"), g = document.createElement("div");
+    b.id = "btn-imp"; b.type = "button"; b.setAttribute("aria-pressed", "false");
+    var st = document.createElement("style");
+    st.textContent = "#btn-imp{position:fixed;right:12px;bottom:14px;z-index:23;padding:6px 11px;border-radius:6px;cursor:pointer;" +
+      "font:600 12px/1.2 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#e6ebf2;background:rgba(12,16,24,.86);" +
+      "border:1px solid rgba(150,165,185,.45);display:flex;align-items:center;gap:7px}" +
+      "#btn-imp .sw{width:12px;height:12px;border:1.5px solid #c9d2de;border-radius:2px;background:linear-gradient(135deg,#ffe45c 0 33%,#ff9100 33% 66%,#e0004d 66%);opacity:.85}" +
+      "#btn-imp.active{background:#e6ebf2;color:#0c1018;border-color:#e6ebf2}" +
+      "#imp-leg{position:fixed;right:12px;bottom:52px;z-index:23;background:rgba(12,16,24,.90);color:#e6ebf2;padding:8px 11px;border-radius:6px;" +
+      "font:12px/1.4 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;border:1px solid rgba(150,165,185,.35);max-width:250px}" +
+      "#imp-leg b{font-weight:600;display:block;margin-bottom:4px}#imp-leg .r{display:flex;align-items:center;gap:7px}" +
+      "#imp-leg i{display:inline-block;width:16px;height:10px;border:1px solid #1a1f2b}#imp-leg small{display:block;margin-top:5px;color:#aab4c2;font-size:11px}" +
+      "@media (max-width:640px){#imp-leg{bottom:auto;top:118px;right:8px;font-size:11px;padding:6px 9px}#imp-leg small{display:none}}";
+    document.head.appendChild(st);
+    b.addEventListener("click", function () { self.setImp(!self.imp); });
+    g.id = "imp-leg"; g.hidden = true;
+    document.body.appendChild(b); document.body.appendChild(g);
+    this.impBtn = b; this.impLeg = g; this._impUi();
+    window.addEventListener("hashchange", function () { self._impUi(); });
+  };
+  Realistic.prototype.setImp = function (on) {
+    this.imp = !!on; this._impUi();
+    if (this.v && this.v.requestRender) try { this.v.requestRender(); } catch (e) {}
+  };
+  Realistic.prototype._impUi = function () {
+    var b = this.impBtn, g = this.impLeg; if (!b) return;
+    b.hidden = !this.on;
+    b.classList.toggle("active", !!this.imp); b.setAttribute("aria-pressed", this.imp ? "true" : "false");
+    b.innerHTML = '<span class="sw"></span>' + txt("Edifícios inundados", "Flooded buildings", "Edificios inundados");
+    b.title = txt("Mostrar os edifícios transparentes, coloridos pela profundidade da água junto às fachadas no instante mostrado",
+      "Show buildings see-through, coloured by the water depth next to their walls at the time shown",
+      "Mostrar los edificios transparentes, coloreados por la profundidad del agua junto a las fachadas en el instante mostrado");
+    g.hidden = !(this.on && this.imp);
+    var en = lang === "en";
+    g.innerHTML = "<b>" + txt("Água junto às fachadas", "Water next to the walls", "Agua junto a las fachadas") + "</b>" +
+      IMP_CLS.map(function (c) { return '<div class="r"><i style="background:' + c[0] + '"></i>' + (en ? c[2] : c[1]) + "</div>"; }).join("") +
+      '<div class="r"><i style="background:rgba(200,205,212,.35)"></i>' + txt("sem água (< 0,1 m)", "dry (< 0.1 m)", "sin agua (< 0,1 m)") + "</div>" +
+      '<div class="r"><i style="background:#fff;height:2px;border:0"></i>' + txt("nível da água na fachada", "water level on the wall", "nivel del agua en la fachada") + "</div>" +
+      "<small>" + txt("Instante mostrado na barra de tempo. Árvores, carros e pessoas ocultos.",
+        "At the time shown on the time bar. Trees, cars and people hidden.",
+        "En el instante de la barra de tiempo. Árboles, coches y personas ocultos.") + "</small>";
   };
 
   function start() {

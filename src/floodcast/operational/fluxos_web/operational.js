@@ -15,6 +15,59 @@
   // Who owns the clock: the page embedding us (iframe) or the page that opened us (pop-up window).
   var CTRL = window.parent !== window ? window.parent : (window.opener || null);
   var lang = (location.hash.match(/lang=(pt|en|es)/) || [0, "pt"])[1];  // the site passes #lang=pt|en|es
+  // Memory on phones (Diogo, 27 Dec 2026: "in my phone, the page crashes"). The 2 m grid made each flood frame a
+  // 2015 x 2015 picture (16 MB on the graphics card) and the viewer keeps up to 30 of them, about 500 MB, on top of a
+  // 6045 x 6045 satellite picture (150 MB): a phone browser closes the page. Keep frames to a memory budget (phones
+  // 48 MB, computers 256 MB, at least 3: the one shown, the next, one ahead) and give phones a 2048 px satellite (data/satellite_m.jpg when metadata.json names it, else shrunk here).
+  var SMALL = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+  try {
+    if (SMALL && typeof FloodViewer3D !== "undefined") {
+      var origLoad = FloodViewer3D.prototype.loadImage;
+      FloodViewer3D.prototype.loadImage = function (gl, url, filter) {
+        if (!/satellite\.jpg/.test(url)) return origLoad.call(this, gl, url, filter);
+        if (this.meta && this.meta.satellite_m) return origLoad.call(this, gl, url.replace("satellite.jpg", this.meta.satellite_m), filter);   // 2048 px copy (2 m viewers)
+        return new Promise(function (res, rej) {
+          var im = new Image();
+          im.onload = function () {
+            var k = Math.min(1, 2048 / Math.max(im.naturalWidth, im.naturalHeight));
+            if (k >= 1) { res(createTex(gl, filter, im, 0, 0)); return; }
+            var c = document.createElement("canvas");
+            c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
+            var x2 = c.getContext("2d"); x2.drawImage(im, 0, 0, c.width, c.height);
+            res(createTex(gl, filter, x2.getImageData(0, 0, c.width, c.height), 0, 0));
+          };
+          im.onerror = function () { rej(new Error("Failed to load image: " + url)); };
+          im.src = url;
+        });
+      };
+    }
+  } catch (e) {}
+  (function frameBudget() {
+    try {
+      if (typeof viewer !== "undefined" && viewer && viewer.meta && viewer.meta.width) {
+        var mb = viewer.meta.width * viewer.meta.height * 4 / 1048576;
+        viewer.frameCacheMax = Math.max(3, Math.min(30, Math.floor((SMALL ? 48 : 256) / mb)));
+        return;
+      }
+    } catch (e) {}
+    setTimeout(frameBudget, 50);
+  })();
+  // The viewer loads the next 15 frames ahead; with fewer kept in memory (above) each of those loads pushed out the
+  // frame on screen, and on a phone (3 frames) the picture stalled, stale or black (found 27 Dec 2026). Look ahead
+  // only as far as the memory holds, leaving room for the frame shown and the one it blends into.
+  try {
+    if (typeof FloodViewer3D !== "undefined" && FloodViewer3D.prototype.preload) {
+      var origPreload = FloodViewer3D.prototype.preload;
+      FloodViewer3D.prototype.preload = function () {
+        var ahead = Math.min(15, Math.max(1, (this.frameCacheMax || 30) - 2)), n = this.meta.n_timesteps;
+        if (ahead >= 15) return origPreload.call(this);
+        for (var i = 1; i <= ahead; i++) {
+          var fi = (this.currentFrame + i) % n;
+          if (!this.frameCache.has(fi)) this.loadVelFrame(fi);
+        }
+      };
+    }
+  } catch (e) {}
   // View lock (page button "Vista bloqueada"): while locked, mouse/touch/keys on the 3-D canvas do not
   // move the camera (the page scrolls instead), but the viewer's own controls panel keeps working.
   var LOCKED = false;   // unlocked by default; the page's lock button can lock the camera
@@ -335,14 +388,18 @@
   // Key points in lat / lon (converted to the viewer's grid through its bounding box, so both grids work);
   // a viewer elsewhere, or without a bounding box, slowly turns instead.
   // Diogo, 27 Dec 2026: start high above the river, dive into the town following the channel, a short low pass along
-  // the town front, and back up: about a minute. RIVER: the Sado's centreline from the bend south of town to the road
+  // the town front, and back up: about 75 s. RIVER: the Sado's centreline from the bend south of town to the road
   // bridge (OpenStreetMap way 83600916); the camera follows it looking downstream, coming down from 1.5 km to 260 m.
   var RIVER = [[-8.50064, 38.36158], [-8.50303, 38.36011], [-8.50561, 38.36125], [-8.50745, 38.36562], [-8.50744, 38.36846],
     [-8.50750, 38.37069]];
   var TOP = [-8.5040, 38.3640, 2700, 1.05, 6];   // high above the bend, looking down
-  var TOWN = [   // lon, lat, distance m, elevation, azimuth, seconds to the next key
-    [-8.5066, 38.3711, 175, .15, .62, 7], [-8.5100, 38.3710, 160, .14, .46, 7], [-8.5135, 38.3712, 190, .15, .34, 6]];
-  var BACK = [[-8.5095, 38.3700, 1600, .62, .55, 6]];
+  // TOWN: past the road bridge (the truss) the camera goes on slowly down the river, low over the water and a little
+  // behind, looking ahead and to the right at the riverfront (Avenida João Soares Branco) as far as the footbridge
+  // (Diogo, 27 Dec 2026). The points are on the front; the camera sits about 140 m upstream of each, over the channel.
+  var TOWN = [   // lon, lat (a point on the riverfront), distance m, elevation, azimuth, seconds to the next key
+    [-8.5088, 38.37125, 200, .16, .75, 6], [-8.5100, 38.37120, 150, .11, 1.20, 8], [-8.5118, 38.37095, 145, .11, 1.28, 8],
+    [-8.5136, 38.37066, 145, .11, 1.35, 8], [-8.5154, 38.37055, 160, .12, 1.42, 7]];
+  var BACK = [[-8.5120, 38.3700, 1600, .62, .45, 6]];
   function autoRotate() {
     var on = true, last = 0, t0 = null, keys = null, from = null;
     function stop(e) { if (e.target && e.target.tagName === "CANVAS" && (e.type !== "wheel" || e.ctrlKey || e.metaKey || bigView())) on = false; }
@@ -451,7 +508,7 @@
       viewer.satelliteTex = tex; viewer.useSatellite = true; viewer.showWater = false; waterBtn();
     }
     if (layerTex[k]) { apply(layerTex[k]); return; }
-    Promise.all([img("data/satellite.jpg" + (viewer._v || "")).catch(function () { return img("data/hillshade.png"); }),
+    Promise.all([img("data/" + (SMALL && viewer.meta.satellite_m ? viewer.meta.satellite_m : "satellite.jpg") + (viewer._v || "")).catch(function () { return img("data/hillshade.png"); }),
                  img(LAYER_IMG[k])]).then(function (r) {
       var c = document.createElement("canvas"); c.width = r[0].naturalWidth; c.height = r[0].naturalHeight;
       var x = c.getContext("2d");
