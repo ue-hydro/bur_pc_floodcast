@@ -20,6 +20,7 @@ import numpy as np
 log = logging.getLogger(__name__)
 
 FLOODED_M = 0.10      # building/road considered flooded
+MAX_ROADS, MAX_FACILITIES = 60, 80   # longest lists stored per scenario
 IMPASSABLE_M = 0.30   # roads unsafe for ordinary vehicles (ARR H2 limit is 0.3 m for small cars)
 DEEP_M = 0.50
 
@@ -105,6 +106,18 @@ def _outline(f: dict) -> tuple[np.ndarray, np.ndarray]:
             np.array([p[1] for p in pts] + [np.mean([p[1] for p in pts])]))
 
 
+def _building_at(lon: float, lat: float, outlines: list[tuple[np.ndarray, np.ndarray]]):
+    """Sample points of the building a map point stands in (None if it stands in none)."""
+    for x, y in outlines:
+        if not (x.min() <= lon <= x.max() and y.min() <= lat <= y.max()):
+            continue
+        a, b, c, d = x[:-2], y[:-2], x[1:-1], y[1:-1]     # edges (the last point is the centre)
+        cross = (b > lat) != (d > lat)
+        if np.count_nonzero(lon < (c - a)[cross] * (lat - b[cross]) / (d - b)[cross] + a[cross]) % 2:
+            return x, y
+    return None
+
+
 OUTLINES = "buildings.json"            # geometry/: outlines for the flood map (once per site)
 BUILDING_FRAMES = "building_frames.json"   # one per scenario: depth class of every building with water
 BUILDING_CLASSES_M = (FLOODED_M, DEEP_M, 1.0)   # class 1, 2, 3 (0 = no water)
@@ -162,6 +175,12 @@ class BuildingFrames:
         path.write_text(json.dumps({"v": self.version, "t": self.t, "b": {
             int(i): [int(top[i]), "".join(map(str, fr[:, i]))] for i in np.flatnonzero(top)}}, separators=(",", ":")))
         return True
+
+
+def _layer(imp: Path, osm: str, added: str) -> list[dict]:
+    """An OSM extract plus what it lacked (build_infrastructure.py; optional)."""
+    return [f for n in (osm, added) if (imp / f"{n}.geojson").is_file()
+            for f in json.loads((imp / f"{n}.geojson").read_text())["features"]]
 
 
 def _densify(coords, tf, step_m: float):
@@ -298,9 +317,10 @@ def compute(scn_dir: Path, domain_root: Path, info: dict, crs: str, sim_start: d
                               **timing(iy[ok], ix[ok], lon[ok], lat[ok], depth[iy[ok], ix[ok]] >= FLOODED_M)})
 
     # roads: length flooded / impassable, and the roads cut with their first flooding time
-    flooded_km = impass_km = 0.0
+    # farm and forest tracks are counted apart and never listed (they follow the rice fields)
+    flooded_km = impass_km = track_km = 0.0
     cut: dict[str, dict] = {}
-    for f in json.loads((imp / "osm_roads.geojson").read_text())["features"]:
+    for f in _layer(imp, "osm_roads", "roads_added"):
         if f["geometry"]["type"] != "LineString":
             continue
         if f["properties"].get("bridge") not in (None, "no") or f["properties"].get("tunnel") not in (None, "no"):
@@ -311,9 +331,14 @@ def compute(scn_dir: Path, domain_root: Path, info: dict, crs: str, sim_start: d
             continue
         d = depth[iy[ok], ix[ok]]
         frac_w, frac_i = float((d >= FLOODED_M).mean()), float((d >= IMPASSABLE_M).mean())
-        flooded_km += length * frac_w / 1000
-        impass_km += length * frac_i / 1000
+        length *= float(ok.mean())   # only the part inside the model area
         p = f["properties"]
+        if p.get("highway") == "track":
+            track_km += length * frac_w / 1000
+            continue
+        if p.get("area") != "yes":   # the outline of a square is not a road length
+            flooded_km += length * frac_w / 1000
+            impass_km += length * frac_i / 1000
         label = p.get("ref") or p.get("name")
         if label and frac_i > 0 and (p.get("highway") in {"motorway", "trunk", "primary", "secondary", "tertiary"}
                                      or p.get("railway") or p.get("name")):
@@ -330,10 +355,13 @@ def compute(scn_dir: Path, domain_root: Path, info: dict, crs: str, sim_start: d
 
     # key facilities
     pois = []
-    for f in json.loads((imp / "osm_pois.geojson").read_text())["features"]:
+    outlines = [_outline(f) for f in building_features(domain_root) if f["geometry"]["type"] == "Polygon"]
+    for f in _layer(imp, "osm_pois", "facilities_added"):
         g = f["geometry"]
         pts = [g["coordinates"]] if g["type"] == "Point" else (g["coordinates"][0] if g["type"] == "Polygon" else g["coordinates"])
         plon, plat = np.array([p[0] for p in pts], float), np.array([p[1] for p in pts], float)
+        if g["type"] == "Point" and (b := _building_at(plon[0], plat[0], outlines)):
+            plon, plat = np.append(b[0], plon), np.append(b[1], plat)   # as the building counts: any corner wet
         iy, ix, ok = cells(plon, plat)
         if not ok.any():
             continue
@@ -343,8 +371,8 @@ def compute(scn_dir: Path, domain_root: Path, info: dict, crs: str, sim_start: d
         a = arrival[iy[ok], ix[ok]] if arrival is not None else None
         hz = int(hazard[iy[ok], ix[ok]].max()) if hazard is not None else None
         pr = f["properties"]
-        pois.append({"name": pr.get("name") or pr.get("amenity") or pr.get("man_made") or pr.get("power"),
-                     "type": pr.get("amenity") or pr.get("man_made") or pr.get("power"),
+        kind = pr.get("amenity") or pr.get("tourism") or pr.get("man_made") or pr.get("power")
+        pois.append({"name": pr.get("name") or kind, "type": kind,
                      "max_depth_m": round(d, 2), "hazard": f"H{hz}" if hz else None,
                      "first_utc": when(float(np.nanmin(a)) if a is not None and np.isfinite(a).any() else None),
                      **timing(iy[ok], ix[ok], plon[ok], plat[ok], depth[iy[ok], ix[ok]] >= FLOODED_M)})
@@ -360,10 +388,12 @@ def compute(scn_dir: Path, domain_root: Path, info: dict, crs: str, sim_start: d
         "buildings_flooded": int(b_flooded), "buildings_deep": int(b_deep),
         "named_buildings": sorted(named, key=lambda r: -r["max_depth_m"])[:15],
         "roads_flooded_km": round(flooded_km, 2), "roads_impassable_km": round(impass_km, 2),
-        "roads_cut": sorted(cut.values(), key=lambda r: r["first_utc"] or "9")[:15],
-        "facilities": pois[:20],
+        "tracks_flooded_km": round(track_km, 2) if (imp / "roads_added.geojson").is_file() else None,
+        "roads_cut": sorted(cut.values(), key=lambda r: r["first_utc"] or "9")[:MAX_ROADS],
+        "facilities": pois[:MAX_FACILITIES],
         "thresholds_m": {"flooded": FLOODED_M, "impassable": IMPASSABLE_M, "deep": DEEP_M},
         "has_timing": peak is not None and dry is not None,
         "source": "© OpenStreetMap contributors (ODbL)" + (
-            "; buildings also Microsoft Global ML Building Footprints (ODbL), INE Censos 2021, DGT COS 2025" if b_file.is_file() else ""),
+            "; buildings also Microsoft Global ML Building Footprints (ODbL), INE Censos 2021, DGT COS 2025" if b_file.is_file() else "") + (
+            "; transformer stations E-REDES (CC BY 4.0)" if (imp / "facilities_added.geojson").is_file() else ""),
     }

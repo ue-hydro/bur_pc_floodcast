@@ -227,6 +227,28 @@ T: dict[str, tuple[str, str]] = {
     "dec_more": ("Ver detalhes ↓", "Full details ↓"),
     "imp_k_road": ("estrada / arruamento", "road / street"),
     "imp_k_bld": ("edifício", "building"),
+    "imp_track": ("de caminhos rurais inundados", "of farm tracks flooded"),
+    "ft_clinic": ("centro de saúde / clínica", "clinic"),
+    "ft_pharmacy": ("farmácia", "pharmacy"),
+    "ft_fire_station": ("bombeiros", "fire station"),
+    "ft_police": ("polícia / GNR", "police"),
+    "ft_townhall": ("câmara municipal", "town hall"),
+    "ft_marketplace": ("mercado", "market"),
+    "ft_fuel": ("posto de combustível", "fuel station"),
+    "ft_school": ("escola", "school"),
+    "ft_kindergarten": ("jardim de infância", "kindergarten"),
+    "ft_place_of_worship": ("local de culto", "place of worship"),
+    "ft_substation": ("subestação / posto de transformação", "electrical substation"),
+    "ft_transformer": ("posto de transformação elétrica", "transformer station"),
+    "ft_wastewater_plant": ("ETAR", "wastewater treatment plant"),
+    "ft_pumping_station": ("estação elevatória", "pumping station"),
+    "ft_library": ("biblioteca", "library"),
+    "ft_museum": ("museu", "museum"),
+    "ft_post_office": ("correios", "post office"),
+    "ft_courthouse": ("tribunal", "court"),
+    "ft_bus_station": ("terminal rodoviário", "bus station"),
+    "ft_theatre": ("teatro", "theatre"),
+    "ft_cinema": ("cinema / auditório", "cinema / auditorium"),
     "imp_c_place": ("Local", "Place"),
     "imp_c_depth": ("Profundidade máx.", "Max. depth"),
     "imp_c_wet": ("Começa a ter água", "Water arrives"),
@@ -239,16 +261,16 @@ T: dict[str, tuple[str, str]] = {
     "imp_notiming": ("As horas de chegada, pico e secagem por local aparecem a partir da próxima previsão (esta simulação foi feita antes de serem calculadas).",
                      "Arrival, peak and drying times per place appear from the next forecast (this simulation ran before they were computed)."),
     "imp_m_h": ("Como foram determinados os locais afetados", "How the affected places were determined"),
-    "imp_m_src": ("<b>Fonte:</b> edifícios, estradas/arruamentos e equipamentos do OpenStreetMap (© contribuidores OSM, ODbL), extraídos uma vez para a área do modelo. Não é o cadastro oficial: podem faltar elementos ou nomes.",
-                  "<b>Source:</b> buildings, roads/streets and facilities from OpenStreetMap (© OSM contributors, ODbL), extracted once for the model area. It is not the official register: features or names may be missing."),
+    "imp_m_src": ("<b>Fonte:</b> edifícios, estradas/arruamentos e equipamentos do OpenStreetMap (© contribuidores OSM, ODbL), extraídos uma vez para a área do modelo; postos de transformação do Portal Open Data da E-REDES (CC BY 4.0). Não é o cadastro oficial: podem faltar elementos ou nomes.",
+                  "<b>Source:</b> buildings, roads/streets and facilities from OpenStreetMap (© OSM contributors, ODbL), extracted once for the model area; transformer stations from the E-REDES Open Data Portal (CC BY 4.0). It is not the official register: features or names may be missing."),
     "imp_m_depth": ("<b>Água:</b> para cada célula de {g} m do modelo FLUXOS usa-se a profundidade máxima simulada em todo o período da previsão do cenário selecionado.",
                     "<b>Water:</b> for each {g} m cell of the FLUXOS model the maximum simulated depth over the whole forecast period of the selected scenario is used."),
     "imp_m_bld": ("<b>Edifícios:</b> verifica-se a água nos vértices e no centro de cada edifício; conta como «com água» se algum desses pontos tiver ≥ 0,10 m, e «com mais de 0,5 m» se tiver ≥ 0,50 m. Os edifícios não existem no terreno do modelo (a água pode ocupar a célula onde estão), por isso isto indica exposição, não água dentro de casa.",
                   "<b>Buildings:</b> water is checked at each building's corners and centre; it counts as «with water» if any of those points has ≥ 0.10 m, and «deeper than 0.5 m» if ≥ 0.50 m. Buildings are not in the model terrain (water can occupy their cell), so this means exposure, not water inside."),
-    "imp_m_road": ("<b>Estradas:</b> pontos a cada 10 m ao longo do eixo de cada estrada; comprimento «inundado» com ≥ 0,10 m e «intransitável» com ≥ 0,30 m (limite da norma australiana ARR 2019 para veículos ligeiros). Uma estrada com nome ou número aparece como «cortada» se algum troço estiver intransitável. Pontes e túneis são excluídos (o terreno do modelo não os representa).",
-                   "<b>Roads:</b> points every 10 m along each road's centre line; length «flooded» with ≥ 0.10 m and «impassable» with ≥ 0.30 m (Australian ARR 2019 limit for small vehicles). A named or numbered road is listed as «cut» if any stretch is impassable. Bridges and tunnels are excluded (the model terrain does not represent them)."),
-    "imp_m_fac": ("<b>Equipamentos:</b> os do OSM nesta área — escolas e jardins de infância, centros de saúde, farmácias, bombeiros, polícia, câmara municipal, mercados, postos de combustível, locais de culto, subestações elétricas, ETAR e estações elevatórias — com ≥ 0,10 m em algum ponto; indica-se a perigosidade ARR máxima (H1–H6).",
-                  "<b>Facilities:</b> those in OSM for this area — schools and kindergartens, clinics, pharmacies, fire and police stations, town hall, markets, fuel stations, places of worship, electrical substations, wastewater and pumping stations — with ≥ 0.10 m at any point; the maximum ARR hazard (H1–H6) is shown."),
+    "imp_m_road": ("<b>Estradas:</b> pontos a cada 10 m ao longo do eixo de cada estrada; comprimento «inundado» com ≥ 0,10 m e «intransitável» com ≥ 0,30 m (limite da norma australiana ARR 2019 para veículos ligeiros). Uma estrada com nome ou número aparece como «cortada» se algum troço estiver intransitável. As ruas pedonais estão incluídas; os caminhos rurais são contados à parte e não aparecem na lista. Pontes e túneis são excluídos (o terreno do modelo não os representa).",
+                   "<b>Roads:</b> points every 10 m along each road's centre line; length «flooded» with ≥ 0.10 m and «impassable» with ≥ 0.30 m (Australian ARR 2019 limit for small vehicles). A named or numbered road is listed as «cut» if any stretch is impassable. Pedestrian streets are included; farm tracks are counted separately and are not listed. Bridges and tunnels are excluded (the model terrain does not represent them)."),
+    "imp_m_fac": ("<b>Equipamentos:</b> os conhecidos nesta área — escolas e jardins de infância, centros de saúde, farmácias, bombeiros, polícia, câmara municipal, mercados, postos de combustível, locais de culto, subestações e postos de transformação elétrica, ETAR e estações elevatórias, biblioteca, museus, correios, tribunal e terminal rodoviário — com ≥ 0,10 m em algum ponto; indica-se a perigosidade ARR máxima (H1–H6). Os lares de idosos ainda não estão incluídos.",
+                  "<b>Facilities:</b> those known in this area — schools and kindergartens, clinics, pharmacies, fire and police stations, town hall, markets, fuel stations, places of worship, electrical substations and transformer stations, wastewater and pumping stations, library, museums, post offices, court and bus station — with ≥ 0.10 m at any point; the maximum ARR hazard (H1–H6) is shown. Care homes are not included yet."),
     "bu_h": ('Edifícios com água por utilização',
         'Buildings with water by use'),
     "bu_c_use": ('Utilização provável',
@@ -709,11 +731,11 @@ T: dict[str, tuple[str, str]] = {
     "credits": (
         "Projeto BUR_PC (INTERREG-POCTEP), Universidade de Évora e parceiros. "
         "Dados meteorológicos: ECMWF Open Data (IFS), licença CC-BY-4.0, © ECMWF. "
-        "Modelos: SUMMA, mizuRoute e FLUXOS (com o visualizador 3D FLUXOS e a sua camada de ruas). Mapa de base, ruas, edifícios e equipamentos: © contribuidores do OpenStreetMap (ODbL). Contornos de edifícios em falta: Microsoft (ODbL). Uso do solo: COS 2025, Direção-Geral do Território. "
+        "Modelos: SUMMA, mizuRoute e FLUXOS (com o visualizador 3D FLUXOS e a sua camada de ruas). Mapa de base, ruas, edifícios e equipamentos: © contribuidores do OpenStreetMap (ODbL). Contornos de edifícios em falta: Microsoft (ODbL). Postos de transformação: E-REDES, Portal Open Data (CC BY 4.0). Uso do solo: COS 2025, Direção-Geral do Território. "
         "Este sítio não utiliza cookies nem ferramentas de seguimento.",
         "BUR_PC project (INTERREG-POCTEP), University of Évora and partners. "
         "Weather data: ECMWF Open Data (IFS), CC-BY-4.0 licence, © ECMWF. "
-        "Models: SUMMA, mizuRoute and FLUXOS (with the FLUXOS 3-D viewer and its street layer). Base map, streets, buildings and facilities: © OpenStreetMap contributors (ODbL). Missing building outlines: Microsoft (ODbL). Land use: COS 2025, Direção-Geral do Território. "
+        "Models: SUMMA, mizuRoute and FLUXOS (with the FLUXOS 3-D viewer and its street layer). Base map, streets, buildings and facilities: © OpenStreetMap contributors (ODbL). Missing building outlines: Microsoft (ODbL). Transformer stations: E-REDES Open Data Portal (CC BY 4.0). Land use: COS 2025, Direção-Geral do Território. "
         "This site uses no cookies and no tracking.",
     ),
 }
@@ -1755,6 +1777,17 @@ def _landuse_table(i18n: _I18n, lu: dict | None, fine: bool) -> str:
             + ("" if fine else f'<p class="notice">{i18n.raw("lu_coarse")}</p>') + '</div>')
 
 
+def _facility(i18n: _I18n, f: dict) -> tuple[str, str]:
+    """Name and type (HTML, every language) of a facility; one without a name is called by its type."""
+    kind = f.get("type") or ""
+    known = f"ft_{kind}" in T
+    name = f.get("name") or ""
+    if name in ("", kind):
+        name = i18n.plain(f"ft_{kind}") if known else kind
+        name = name[:1].upper() + name[1:]
+    return name, (i18n.raw(f"ft_{kind}") if known else _esc(kind))
+
+
 def _impacts_section(i18n: _I18n, scenarios: list[dict], prefix: str, data_rel: str, sub: str = "hydraulics") -> str:
     fine = sub != "hydraulics"
     """Section 4: exposure per scenario (the page-wide scenario switch picks which one shows), every
@@ -1770,9 +1803,9 @@ def _impacts_section(i18n: _I18n, scenarios: list[dict], prefix: str, data_rel: 
         b = sc.get("bounds_wgs84") or {}
         img = f"{prefix}{data_rel}/{sub}/{pid}/{sc.get('image', 'max_depth.png')}"
         bounds = json.dumps([[b.get("south"), b.get("west")], [b.get("north"), b.get("east")]]) if b else ""
-        items = ([("road", r["road"], i18n.plain(f"imp_k_road"), r) for r in im.get("roads_cut", [])]
-                 + [("fac", f.get("name") or f.get("type"), f.get("type") or "", f) for f in im.get("facilities", [])]
-                 + [("bld", n["name"], i18n.plain("imp_k_bld"), n) for n in im.get("named_buildings", [])])
+        items = ([("road", r["road"], i18n.raw("imp_k_road"), r) for r in im.get("roads_cut", [])]
+                 + [("fac", *_facility(i18n, f), f) for f in im.get("facilities", [])]
+                 + [("bld", n["name"], i18n.raw("imp_k_bld"), n) for n in im.get("named_buildings", [])])
         items.sort(key=lambda it: (it[3].get("wet_from_utc") or it[3].get("first_utc") or "9", -float(it[3].get("max_depth_m") or 0)))
         rows = []
         for kind, name, typ, it in items:
@@ -1783,7 +1816,7 @@ def _impacts_section(i18n: _I18n, scenarios: list[dict], prefix: str, data_rel: 
                     f'aria-label="{_esc(i18n.plain("imp_snap"))}" title="{_esc(i18n.plain("imp_snap"))}">📷</button>'
                     if it.get("lat") is not None and bounds else "")
             hz = f' <span class="hz">{_esc(it["hazard"])}</span>' if it.get("hazard") else ""
-            rows.append(f'<tr class="k-{kind}"><td><strong>{_esc(name)}</strong><br><span class="muted">{_esc(typ)}</span></td>'
+            rows.append(f'<tr class="k-{kind}"><td><strong>{_esc(name)}</strong><br><span class="muted">{typ}</span></td>'
                         f'<td class="num">{_num(it.get("max_depth_m"), 2)} m{hz}</td>'
                         f'<td>{_short_t(wet) if wet else "–"}</td><td>{_short_t(it.get("peak_utc")) if it.get("peak_utc") else "–"}</td>'
                         f'<td>{dry}</td><td class="c">{snap}</td></tr>')
@@ -1791,12 +1824,15 @@ def _impacts_section(i18n: _I18n, scenarios: list[dict], prefix: str, data_rel: 
                  f'<th>{i18n.raw("imp_c_wet")}</th><th>{i18n.raw("imp_c_peak")}</th><th>{i18n.raw("imp_c_dry")}</th>'
                  f'<th>{i18n.raw("imp_c_snap")}</th></tr></thead><tbody>{"".join(rows)}</tbody></table></div>') if rows else \
                 f'<p class="muted">{i18n.raw("imp_none")}</p>'
+        # at 20 m the field dikes are missing, so tracks through the rice look flooded on any day
+        tracks = (f'<span><b>{_num(im["tracks_flooded_km"], 1)} km</b> {i18n.raw("imp_track")}</span>'
+                  if fine and im.get("tracks_flooded_km") is not None else "")
         blocks.append(
             f'<div class="imp imp-{names.get(pid, pid)}">'
             f'<div class="impfig"><span><b>{im.get("buildings_flooded", 0)}</b> {i18n.raw("imp_bld")}</span>'
             f'<span><b>{im.get("buildings_deep", 0)}</b> {i18n.raw("imp_bld_deep")}</span>'
             f'<span><b>{_num(im.get("roads_flooded_km"), 1)} km</b> {i18n.raw("imp_road")}</span>'
-            f'<span><b>{_num(im.get("roads_impassable_km"), 1)} km</b> {i18n.raw("imp_road_imp")}</span></div>'
+            f'<span><b>{_num(im.get("roads_impassable_km"), 1)} km</b> {i18n.raw("imp_road_imp")}</span>{tracks}</div>'
             f'{table}{_building_uses(i18n, im.get("buildings_by_use"))}{_landuse_table(i18n, im.get("landuse"), fine)}</div>')
     note = "" if timed else f'<p class="notice">{i18n.raw("imp_notiming")}</p>'
     method = "<ul>" + "".join(
@@ -2158,7 +2194,8 @@ def _decision_block(i18n: _I18n, data: dict) -> str:
         if not sc:
             continue
         im = sc["impacts"]
-        roads = ", ".join(r["road"] for r in im.get("roads_cut", [])[:3])
+        roads = ", ".join(r["road"] for r in sorted(   # roads for cars first
+            im.get("roads_cut", []), key=lambda r: r.get("kind") == "pedestrian")[:3])
         first = _fmt_ts(_first_utc(sc)) if _first_utc(sc) else None
         nothing = not im.get("buildings_flooded") and not (im.get("roads_impassable_km") or 0) and not roads
         if nothing:   # only fields / floodplain wet: no "first flooding" time that reads like the town
@@ -2886,8 +2923,11 @@ def _chat_context(latest: dict | None, data: dict, history: list[dict]) -> dict:
     if imp:
         ctx["impacts_by_scenario"] = {
             {"p10": "lower", "p50": "central", "p90": "upper"}.get(k, k):
-            {kk: v.get(kk) for kk in ("buildings_flooded", "buildings_deep", "roads_flooded_km", "roads_impassable_km",
-                                      "roads_cut", "facilities")} for k, v in imp.items()}
+            {**{kk: v.get(kk) for kk in ("buildings_flooded", "buildings_deep", "roads_flooded_km", "roads_impassable_km")},
+             # short lists for the assistant: roads for cars first, transformer stations last
+             "roads_cut": sorted(v.get("roads_cut") or [], key=lambda r: r.get("kind") == "pedestrian")[:15],
+             "facilities": sorted(v.get("facilities") or [], key=lambda f: f.get("type") == "transformer")[:20]}
+            for k, v in imp.items()}
     td = data.get("tide") or {}
     if td.get("high_tides"):
         ctx["high_tides_sado_mouth"] = td["high_tides"][:6]

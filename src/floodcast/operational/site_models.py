@@ -641,6 +641,10 @@ def _impact(b: _B) -> None:
     b.p(f"Os edifícios que faltam no OpenStreetMap foram acrescentados a partir de contornos detetados em imagens de satélite ({ms}). A utilização provável vem do OpenStreetMap ou da carta de uso do solo.",
         f"Buildings missing from OpenStreetMap were added from outlines detected on satellite images ({ms}). The likely use comes from OpenStreetMap or the land-use map.",
         f"Los edificios que faltan en OpenStreetMap se añadieron a partir de contornos detectados en imágenes de satélite ({ms}). El uso probable viene de OpenStreetMap o del mapa de usos del suelo.")
+    er = _a("https://e-redes.opendatasoft.com/", "E-REDES")
+    b.p(f"Os postos de transformação elétrica vêm do Portal Open Data da {er} (CC BY 4.0). Os caminhos rurais são contados à parte das estradas. Os lares de idosos ainda não estão incluídos.",
+        f"Electrical transformer stations come from the {er} Open Data Portal (CC BY 4.0). Farm tracks are counted apart from roads. Care homes are not included yet.",
+        f"Los centros de transformación eléctrica vienen del Portal Open Data de {er} (CC BY 4.0). Los caminos rurales se cuentan aparte de las carreteras. Las residencias de mayores aún no están incluidas.")
     cos = _a("https://www.dgterritorio.gov.pt/", "DGT")
     b.p(f"A área com água é também repartida por uso do solo, com a carta COS 2025 da {cos}: cada célula do modelo recebe a classe do seu centro. Os arrozais têm linha própria, porque são alagados de propósito durante parte do ano.",
         f"The area with water is also split by land use, with the COS 2025 map of {cos}: each model cell takes the class at its centre. Rice fields have their own row, because they are flooded on purpose for part of the year.",
