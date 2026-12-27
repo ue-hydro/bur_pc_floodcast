@@ -291,8 +291,8 @@ T: dict[str, tuple[str, str]] = {
         '0.5–1 m'),
     "bo_3": ('> 1 m',
         '> 1 m'),
-    "imp_m_out": ('<strong>Edifícios no mapa 4.1.</strong> A caixa «Edifícios» desenha os contornos. Cada um muda de cor à hora em que o modelo põe pelo menos 0,1 m de água num dos seus vértices ou no centro.',
-        '<strong>Buildings on map 4.1.</strong> The “Buildings” box draws the outlines. Each one changes colour at the hour the model puts at least 0.1 m of water at one of its corners or its centre.'),
+    "imp_m_out": ('<strong>Edifícios no mapa 4.2.</strong> A caixa «Edifícios» desenha os contornos. Cada um muda de cor à hora em que o modelo põe pelo menos 0,1 m de água num dos seus vértices ou no centro.',
+        '<strong>Buildings on map 4.2.</strong> The “Buildings” box draws the outlines. Each one changes colour at the hour the model puts at least 0.1 m of water at one of its corners or its centre.'),
     "dm_h": ('Barragens a montante',
         'Dams upstream'),
     "dm_p": ('Água guardada em cada barragem e o que muda em Alcácer se encherem.',
@@ -443,7 +443,7 @@ T: dict[str, tuple[str, str]] = {
     ),
     "updated": ("Última atualização", "Last update"),
     "grp_h": ("Previsão de áreas inundadas", "Flooded area forecast"),
-    "ctl_l": ("Mostrar no mapa 4.1 e na animação 4.2:", "Show on map 4.1 and animation 4.2:"),
+    "ctl_l": ("Mostrar na vista 3D 4.1 e no mapa 4.2:", "Show on 3D view 4.1 and map 4.2:"),
     "strips_h": ("Chuva, caudal e maré em todo o período da previsão", "Rain, river flow and tide over the whole forecast period"),
     "strips_p": ("— a linha vertical marca o instante mostrado no mapa e na animação.",
                  "— the vertical line marks the moment shown on the map and in the animation."),
@@ -1814,7 +1814,7 @@ def _hydraulics_block(i18n: _I18n, scenarios: list[dict], status: dict, prefix: 
     if not scenarios:
         stage = (status.get("stages") or {}).get("hydraulics") or {}
         if stage.get("state") == "skipped":
-            return (f'<section class="card" id="map-card"><h2><span class="num">4.1</span>{i18n.raw("map_h")}</h2>'
+            return (f'<section class="card" id="map-card"><h2><span class="num">4.2</span>{i18n.raw("map_h")}</h2>'
                     f'<p class="muted">{i18n.raw("map_none")}</p></section>')
         return ""
     base = f"{prefix}{data_rel}/{sub}/"
@@ -1881,7 +1881,7 @@ def _hydraulics_block(i18n: _I18n, scenarios: list[dict], status: dict, prefix: 
                  f'<span class="muted">{i18n.raw("lk_note")}</span></div>') if cfg["likelihood"] else ""
     mapdata = json.dumps(cfg).replace("</", "<\\/")
     return (
-        f'<section class="card" id="map-card"><h2><span class="num">4.1</span>{i18n.raw("map_h")}</h2>'
+        f'<section class="card" id="map-card"><h2><span class="num">4.2</span>{i18n.raw("map_h")}</h2>'
         f'<div class="mapctl">{"" if ctl_out is not None else buttons}'
         f'<span class="muted map-info">{info}</span></div>'
         f'<div id="map" role="region" aria-label="{_esc(i18n.plain("map_h"))}"></div>{fallback}'
@@ -2074,7 +2074,7 @@ def _animation_block(i18n: _I18n, scenarios: list[dict], prefix: str, data_rel: 
     if strips_out is not None:
         strips_out.append(strips)
     return (
-        f'<section class="card" id="anim-card"><h2><span class="num">4.2</span>{i18n.raw("anim_h")}</h2><p class="muted">{i18n.raw("anim_p")}</p>'
+        f'<section class="card" id="anim-card"><h2><span class="num">4.1</span>{i18n.raw("anim_h")}</h2><p class="muted">{i18n.raw("anim_p")}</p>'
         f'{switch}<script type="application/json" class="anim-views">{data}</script>'
         f'{"" if strips_out is not None else strips}'
         f'<script type="application/json" class="anim-forcing">{json.dumps({"start": (first.get("_forcing") or {}).get("sim_start_utc"), "inflow": (first.get("_forcing") or {}).get("inflow", []), "rain": (first.get("_forcing") or {}).get("rain", [])}).replace("</", "<\\/")}</script>'
@@ -2116,7 +2116,7 @@ def _animation_block(i18n: _I18n, scenarios: list[dict], prefix: str, data_rel: 
 
 
 def _mesh_block(i18n: _I18n, scenarios: list[dict]) -> str:
-    """Map of the model's cells over the satellite image (technical details of 4.1 and 4.2): the four
+    """Map of the model's cells over the satellite image (technical details of 4.2 and 4.1): the four
     corners of the grid in latitude/longitude; the page interpolates the cell lines between them."""
     sc = next((x for x in scenarios if x.get("bounds_wgs84")), None)
     if not sc:
@@ -2528,7 +2528,7 @@ def _cycle_content(i18n: _I18n, latest, data: dict, prefix: str, data_rel: str, 
             f'<div class="strips-row{" with-cam" if cams else ""}">'
             f'<div class="strips-wrap"><p class="muted strips-h"><strong>{i18n.raw("strips_h")}</strong> {i18n.raw("strips_p")}</p>'
             f'<div class="strip3">{strips[0]}</div></div>{cams}</div>{bar}'   # scenario/layer bar right above map + animation
-            # 26 Dec 2026: the 3-D street view (4.2) is the main view; the depth map (4.1) is an inset in its corner
+            # 26 Dec 2026: the 3-D street view (4.1) is the main view; the depth map (4.2) is an inset in its corner
             # that expands (computers; on phones they stack, 3-D first)
             f'<div class="viz-pair main3d">{anim_panel}'
             + as_panel(hyd_html, "map-card").replace(
@@ -2540,7 +2540,9 @@ def _cycle_content(i18n: _I18n, latest, data: dict, prefix: str, data_rel: str, 
                 f'<span>{i18n.raw("inset_open")}</span></button><h3>', 1)
             + '</div></section></div>')
     else:
-        out.append(f'<div class="viz-outer">{grid_sw}{hyd_html}{anim_html}</div>')
+        if not anim_html:      # the depth map alone: it is then 4.1
+            hyd_html = hyd_html.replace('<span class="num">4.2</span>', '<span class="num">4.1</span>', 1)
+        out.append(f'<div class="viz-outer">{grid_sw}{anim_html}{hyd_html}</div>')
     out.append(_impacts_section(i18n, s4["scenarios"], prefix, data_rel, sub=s4["sub"]))
     out.append(_dams_block(i18n, data.get("dams")))
     out.append(_emergency_block(i18n))

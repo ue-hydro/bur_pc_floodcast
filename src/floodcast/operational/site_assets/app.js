@@ -467,7 +467,7 @@
     if (w && ev.key === "Escape") wgFallback(w, false);
   });
 
-  // ---- the depth map (4.1) as an inset over the 3-D view: expand / shrink (Leaflet follows the window resize event)
+  // ---- the depth map (4.2) as an inset over the 3-D view: expand / shrink (Leaflet follows the window resize event)
   Array.prototype.forEach.call(document.querySelectorAll("#map-card.inset .inset-x"), function (bt) {
     var card = bt.closest("#map-card"), lab = bt.querySelector("span");
     function text() {      // label and tooltip in the page's language (the attributes hold one text per language)
@@ -1647,7 +1647,7 @@
     });
   });
 
-  // ---- computational mesh (grid icon after the layer buttons of 4.1): the model's cells drawn over the
+  // ---- computational mesh (grid icon after the layer buttons of 4.2): the model's cells drawn over the
   // satellite image. The grid is square in UTM; over a few km its lines are straight in latitude /
   // longitude to within centimetres, so they are interpolated between the four corners.
   Array.prototype.forEach.call(document.querySelectorAll(".meshmap"), function (el) {
