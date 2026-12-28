@@ -1732,7 +1732,7 @@
     var self = this, d = document.createElement("div"), row = document.createElement("div"), b = document.createElement("label"), g = document.createElement("div");
     var st = document.createElement("style");
     st.textContent = "#rv-dock{position:fixed;right:12px;top:60px;z-index:23;display:flex;flex-direction:column;align-items:flex-end;gap:6px;pointer-events:none}" +
-      "#rv-dock>*{pointer-events:auto}#rv-dock .rw{display:flex;gap:8px;align-items:center}#rv-dock .rv-ca,#rv-dock .rv-cb{display:flex;flex-direction:column;gap:6px;align-items:inherit}#rv-dock .rv-cb:empty{display:none}#rv-dock .rv-ca>*,#rv-dock .rv-cb>*,#rv-dock>*{flex-shrink:0}" +
+      "#rv-dock>*{pointer-events:auto}#rv-dock.compact small{display:none}#rv-dock.short #btn-vec,#rv-dock.short #btn-imp,#rv-dock.short #btn-str{min-width:0!important;padding:7px 10px!important;font-size:13px!important}#rv-dock .rw{display:flex;gap:8px;align-items:center}#rv-dock .rv-ca,#rv-dock .rv-cb{display:flex;flex-direction:column;gap:6px;align-items:inherit}#rv-dock .rv-cb:empty{display:none}#rv-dock .rv-ca>*,#rv-dock .rv-cb>*,#rv-dock>*{flex-shrink:0}" +
       "#rv-dock .rv-mini{max-width:min(300px,calc(100vw - 40px));background:rgba(12,16,24,.80);color:#d9cfae;padding:4px 9px;border-radius:6px;cursor:pointer;" +
       "font:11px/1.35 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;border:1px solid rgba(201,138,0,.45);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}" +
       "#rv-dock .rv-mini::before{content:'ⓘ ';color:#f1c36b}#rv-dock .rv-mini.open{white-space:normal}" +
@@ -1845,32 +1845,57 @@
       // screens) or at the bottom right (narrower ones), never in the Streets panel's place (Diogo, 28 Dec 2026)
       var left = Math.max(8, Math.min(vt.left, vb.left)), rE = W - 12, sideLow = side && side.top > H * .4 && side.right > W - 320;
       var msz = cv ? cv.offsetHeight || this.mapSz : 0, insL = ins && ins.left < W / 2 && ins.bottom > H - 300;
-      if (W < 560) { this._layoutPhone(vb, side, sideLow, fsb, clock, hint, msz); return; }
-      setS(row, "flexWrap", ""); if (this.dockB) setS(this.dockB, "marginTop", ""); if (pn) setI(pn, "width", ""); if (cv) setS(cv, "display", "");
+      // the page's view options (sun, rain, show, view) may stand open: everything of ours goes below the whole block
+      var vc = hostRect(".viewctl"), vB = Math.max(vb.bottom, vc ? vc.bottom : 0);
+      if (W < 560) { this._layoutPhone({ left: vb.left, right: vb.right, top: vb.top, bottom: vB }, side, sideLow, fsb, clock, hint, msz); return; }
+      setS(row, "flexWrap", ""); setS(row, "justifyContent", ""); setS(d, "maxWidth", ""); if (this.dockB) setS(this.dockB, "marginTop", ""); if (pn) setI(pn, "width", ""); if (cv) setS(cv, "display", "");
       // the location map: bottom left (bottom right while the page still shows its 4.2 map there), above the mouse hint
       // where they would meet
       var mL = insL ? rE - msz : left, mB = 12;
       if (hint && cv && hint.left < mL + msz + 4 && hint.right > mL - 4) mB = Math.max(mB, H - hint.top + 8);
       if (cv) { if (insL) { setS(cv, "left", "auto"); setS(cv, "right", px(W - rE)); } else { setS(cv, "left", px(left)); setS(cv, "right", "auto"); } setS(cv, "bottom", px(mB)); }
       // left column: tick boxes, note, legends; down to the 4.2 map or the location map
-      var top = vb.bottom + 8, bot = insL ? ins.top - 8 : H - mB - msz - 10;
+      var top = vB + 8, bot = insL ? ins.top - 8 : H - mB - msz - 10;
       var pl = pn && pn.offsetHeight ? pn.getBoundingClientRect().left : W, sl = side && !sideLow ? side.left : W;
       var two = left + Math.max(175, (document.getElementById("btn-vec") || {}).offsetWidth || 0, (document.getElementById("btn-imp") || {}).offsetWidth || 0, (document.getElementById("btn-str") || {}).offsetWidth || 0) + 240 < Math.min(pl, rE, sl) - 12;
+      if (H < 520) two = false;
       setS(d, "top", px(top)); setS(d, "left", px(left)); setS(d, "right", "auto"); setS(d, "alignItems", "flex-start");
       setS(d, "flexDirection", two ? "row" : "column"); setS(d, "maxHeight", px(Math.max(80, bot - top))); setS(d, "overflowY", "auto");
-      setS(row, "flexDirection", "column"); setS(row, "alignItems", "flex-start");
+      var shortF = H < 520;   // short frames (phones on their side): the tick boxes side by side, so the legends keep room
+      d.classList.toggle("short", shortF);
+      setS(row, "flexDirection", shortF ? "row" : "column"); setS(row, "alignItems", shortF ? "center" : "flex-start"); setS(row, "flexWrap", shortF ? "wrap" : "");
+      setS(row, "maxWidth", shortF ? px(Math.min(pl, rE, sl) - 12 - left) : ""); setS(this.dockA, "maxWidth", "");
       if (lb && lb.parentNode !== this.dockA) { this._labCss = this._labCss || lb.style.cssText; this.dockA.appendChild(lb); lb.className = "rv-mini"; lb.style.cssText = ""; }
       if (lb) setS(lb, "maxWidth", two ? "170px" : "");
+      // legends side by side (wrapping) in the room left of the Streets panel, so all show without scrolling
+      if (this.dockB) {
+        var aw = Math.max(175, this.dockA.offsetWidth || 0), room = Math.min(pl, rE, sl) - 12 - (left + aw + 8);
+        if (side && sideLow) room = Math.min(room, side.left - 12 - (left + aw + 8));   // the page's charts low at the right: legends stay left of them
+        if ((two && room >= 240) || shortF) { setS(this.dockB, "flexDirection", "row"); setS(this.dockB, "flexWrap", "wrap"); setS(this.dockB, "alignItems", "flex-start"); setS(this.dockB, "maxWidth", px(shortF ? Math.min(pl, rE, sl) - 12 - left : room)); }
+        else { setS(this.dockB, "flexDirection", ""); setS(this.dockB, "flexWrap", ""); setS(this.dockB, "alignItems", ""); setS(this.dockB, "maxWidth", ""); }
+        // the legends stand right of the location map: they may run down past its top, to the hint or the frame's foot,
+        // as long as the tick boxes (left column) stay above the map
+        if (two && cv && !insL) {
+          var cbL = left + aw + 8, cbR = cbL + Math.max(240, room), b2 = H - 12;
+          if (hint && hint.left < cbR && hint.right > cbL) b2 = Math.min(b2, hint.top - 8);
+          if (side && side.left < cbL + 240 && side.right > cbL) b2 = Math.min(b2, side.top - 8);
+          if (cbL > left + msz + 8 && top + (this.dockA.offsetHeight || 0) < bot && b2 > bot) setS(d, "maxHeight", px(b2 - top));
+        }
+      }
+      // still too tall (narrow frames, one column): drop the legends' small explanatory notes rather than scroll
+      d.classList.remove("compact"); if (d.scrollHeight > d.clientHeight + 2) d.classList.add("compact");
       // right column: the Streets panel, under the clock and the full-screen button, down to the map (if there) or the hint
       var tR = 12; if (clock && clock.right > rE - 260) tR = Math.max(tR, clock.bottom + 8); if (fsb && fsb.right > rE - 300) tR = Math.max(tR, fsb.bottom + 8);
       var bR = H - 12; if (insL && cv) bR = H - mB - msz - 10; if (hint && hint.right > rE - 300) bR = Math.min(bR, hint.top - 8);
       if (sideLow) bR = Math.min(bR, side.top - 8);
+      if (vc && pn && vc.right > W - 12 - (pn.offsetWidth || 292) - 8) tR = Math.max(tR, vc.bottom + 8);   // never under the page's view options
       if (pn) { setI(pn, "top", px(tR)); setI(pn, "right", px(W - rE)); setI(pn, "maxHeight", px(Math.max(60, bR - tR))); setI(pn, "overflowY", "auto"); }
       return;
     }
     // alone
     if (lb && lb.parentNode === this.dockA) { document.body.appendChild(lb); lb.className = ""; lb.style.cssText = this._labCss || ""; lb.hidden = !this.on; }
     setS(d, "flexDirection", "");
+    if (this.dockB) { setS(this.dockB, "flexDirection", ""); setS(this.dockB, "flexWrap", ""); setS(this.dockB, "alignItems", ""); setS(this.dockB, "maxWidth", ""); }
     if (pn) { setI(pn, "maxHeight", ""); setI(pn, "overflowY", ""); setI(pn, "top", ""); setI(pn, "right", ""); }
     setS(d, "left", ""); setS(d, "alignItems", ""); setS(d, "maxHeight", ""); setS(d, "overflowY", ""); setS(row, "flexDirection", ""); setS(row, "alignItems", "");
     if (cv) {   // bottom left, above the viewer's controls (the panel when open, else its "Controls" tab)
@@ -1898,13 +1923,16 @@
     var px = function (x) { return Math.round(x) + "px"; };
     var top = Math.max(vb.bottom, fsb ? fsb.bottom : 0, clock ? clock.bottom : 0) + 8, low = sideLow ? side.top - 8 : (hint ? hint.top - 8 : H - 12);
     setS(d, "top", px(top)); setS(d, "left", "8px"); setS(d, "right", "auto"); setS(d, "alignItems", "flex-start"); setS(d, "flexDirection", "column");
-    setS(row, "flexDirection", "row"); setS(row, "flexWrap", "wrap"); setS(row, "alignItems", "center");
+    setS(row, "flexDirection", "row"); setS(row, "flexWrap", "wrap"); setS(row, "alignItems", "center"); setS(row, "justifyContent", "flex-start");
+    d.classList.remove("short"); setS(d, "maxWidth", px(W - 16)); setS(row, "maxWidth", px(W - 16)); setS(this.dockA, "maxWidth", px(W - 16));
+    if (this.dockB) { setS(this.dockB, "flexDirection", ""); setS(this.dockB, "flexWrap", ""); setS(this.dockB, "alignItems", ""); setS(this.dockB, "maxWidth", ""); }
     if (lb && lb.parentNode !== this.dockA) { this._labCss = this._labCss || lb.style.cssText; this.dockA.appendChild(lb); lb.className = "rv-mini"; lb.style.cssText = ""; }
     if (lb) setS(lb, "maxWidth", px(W - 24));
     var rb = row.getBoundingClientRect(), aB = this.dockA.getBoundingClientRect().bottom, pT = aB + 8, pH = 0;
     if (pn) { setI(pn, "top", px(pT)); setI(pn, "right", "8px"); setI(pn, "width", px(W - 16)); setI(pn, "maxHeight", px(Math.max(60, (low - pT) * .5))); setI(pn, "overflowY", "auto"); pH = pn.offsetHeight; }
     if (this.dockB) setS(this.dockB, "marginTop", px(pH + 8));
     setS(d, "maxHeight", px(Math.max(60, low - top))); setS(d, "overflowY", "auto");
+    d.classList.remove("compact"); if (d.scrollHeight > d.clientHeight + 2) d.classList.add("compact");
     if (cv) {
       var db = d.getBoundingClientRect(), roomTop = Math.max(db.top + Math.min(d.scrollHeight, low - top), pT + pH) + 8;
       var mB = sideLow ? H - side.top + 8 : (hint ? H - hint.top + 8 : 12);
@@ -2408,21 +2436,26 @@
       "Outline of every building, coloured by the water next to its walls at the time shown: blue dry; yellow, orange and red (over 1 m) blinking",
       "Contorno de todos los edificios, color por el agua junto a las fachadas en el instante mostrado: azul sin agua; amarillo, naranja y rojo (más de 1 m) intermitentes");
     g.hidden = !(this.on && this.imp);
-    g.innerHTML = "<b>" + txt("Edifícios e água junto às fachadas", "Buildings and water next to the walls", "Edificios y agua junto a las fachadas") + "</b>" +
+    var both = !!(this.str && this.strBtn);   // both analyses on: one legend for the two (same classes and colours)
+    g.innerHTML = "<b>" + (both ? txt("Edifícios e ruas: água", "Buildings and streets: water", "Edificios y calles: agua")
+                               : txt("Edifícios e água junto às fachadas", "Buildings and water next to the walls", "Edificios y agua junto a las fachadas")) + "</b>" +
       '<div class="r"><i style="background:rgba(41,107,219,.55)"></i>' + txt("sem água (< 0,1 m)", "dry (< 0.1 m)", "sin agua (< 0,1 m)") + "</div>" +
       '<div class="r"><i class="bk" style="background:#ffdb29"></i>0,1–0,5 m</div>'.replace(/,/g, lang === "en" ? "." : ",") +
       '<div class="r"><i class="bk" style="background:#ff8500"></i>0,5–1 m</div>'.replace(/,/g, lang === "en" ? "." : ",") +
       '<div class="r"><i class="bk" style="background:#eb141f"></i>' + txt("mais de 1 m", "over 1 m", "más de 1 m") + "</div>" +
       '<div class="r" style="color:#aab4c2;font-size:11px">' + txt("as cores com água piscam", "the colours with water blink", "los colores con agua parpadean") + "</div>" +
       '<div class="r"><i style="background:#fff;height:2px;border:0"></i>' + txt("nível da água na fachada", "water level on the wall", "nivel del agua en la fachada") + "</div>" +
-      "<small>" + txt("Instante da barra de tempo. Árvores e carros ocultos.", "At the time on the time bar. Trees and cars hidden.", "En el instante de la barra de tiempo. Árboles y coches ocultos.") + "</small>";
+      "<small>" + (both ? txt("Junto às fachadas e sobre as ruas (FLUXOS), no instante da barra de tempo. Árvores e carros ocultos.",
+                              "Next to the walls and on the streets (FLUXOS), at the time on the time bar. Trees and cars hidden.",
+                              "Junto a las fachadas y sobre las calles (FLUXOS), en el instante de la barra de tiempo. Árboles y coches ocultos.")
+                    : txt("Instante da barra de tempo. Árvores e carros ocultos.", "At the time on the time bar. Trees and cars hidden.", "En el instante de la barra de tiempo. Árboles y coches ocultos.")) + "</small>";
     var sb = this.strBtn, sg = this.strLeg; if (!sb) return;
     sb.hidden = !this.on; if (this.strCk) this.strCk.checked = !!this.str;
     sb.querySelector("span").textContent = txt("Ruas inundadas", "Flooded streets", "Calles inundadas");
     sb.title = txt("Ruas e passeios coloridos pela água sobre eles no instante mostrado: azul sem água; amarelo, laranja e vermelho (acima de 1 m) a piscar",
       "Streets and pavements coloured by the water on them at the time shown: blue dry; yellow, orange and red (over 1 m) blinking",
       "Calles y aceras coloreadas por el agua sobre ellas en el instante mostrado: azul sin agua; amarillo, naranja y rojo (más de 1 m) intermitentes");
-    sg.hidden = !(this.on && this.str);
+    sg.hidden = !(this.on && this.str) || (this.on && this.imp);   // with Flooded buildings on, its legend covers both
     var cm = function (t) { return t.replace(/,/g, lang === "en" ? "." : ","); };
     sg.innerHTML = "<b>" + txt("Ruas e água à superfície", "Streets and water on them", "Calles y agua en superficie") + "</b>" +
       '<div class="r"><i style="background:rgba(41,107,219,.55)"></i>' + txt("sem água (< 0,1 m)", "dry (< 0.1 m)", "sin agua (< 0,1 m)") + "</div>" +
