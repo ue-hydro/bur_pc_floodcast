@@ -251,3 +251,18 @@ def test_no_depth_map_beside_the_3d_view():
     html = site._hydraulics_block(i18n, [sc], {}, "", "x", ctl_out=[], parts=parts)
     assert 'id="map"' in html                      # still there for a forecast without a 3-D view
     assert "ly-hazard" in parts["legends"] and "<details" in parts["tech"] and 'id="map"' not in "".join(parts.values())
+
+
+def test_3d_view_controls_are_open():
+    """Every control of the 3-D view is visible from the start; only phones have the icon that folds them."""
+    import re
+    from pathlib import Path
+
+    from floodcast.operational import site
+    i18n = site._I18n(("pt", "en"))
+    html = site._animation_block(i18n, [{"scenario": "p50", "webgl": "webgl/index.html"}], "", "x")
+    assert '<div class="viewctl">' in html and 'aria-expanded="true"' in html
+    for k in ("suntoggle", "raintoggle", 'data-id="btn-water"', 'data-id="btn-sat"', 'data-id="cam-top"', 'data-id="cam-drop"'):
+        assert k in html
+    css = (Path(site.__file__).parent / "site_assets/style.css").read_text()
+    assert re.search(r"\.viewctl \.vc-toggle\{display:none", css)

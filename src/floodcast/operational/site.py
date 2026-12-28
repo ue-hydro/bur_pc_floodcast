@@ -2123,7 +2123,7 @@ def _animation_block(i18n: _I18n, scenarios: list[dict], prefix: str, data_rel: 
         f'<button type="button" class="wgfs" title="{_esc(i18n.plain("fs_tip"))}" aria-label="{_esc(i18n.plain("fs_tip"))}">'
         f'<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" '
         f'd="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg><span class="wgfs-t">{i18n.raw("wg_explore")}</span></button>'
-        f'<div class="viewctl collapsed"><button type="button" class="vc-toggle" aria-expanded="false" '
+        f'<div class="viewctl"><button type="button" class="vc-toggle" aria-expanded="true" '
         f'title="{_esc(i18n.plain("vc_tip"))}" aria-label="{_esc(i18n.plain("vc_tip"))}">'
         f'<svg viewBox="0 0 24 24" aria-hidden="true"><g stroke="currentColor" stroke-width="2" stroke-linecap="round">'
         f'<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/></g>'

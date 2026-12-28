@@ -427,7 +427,15 @@
     load(true);
   });
 
-  // ---- 3-D view: controls icon (opens the switches to the right) and full screen (page overlays kept)
+  // ---- 3-D view: all controls visible from the start (28 Dec 2026); the icon, shown on phones only, folds them.
+  // Their lower edge goes to the style sheet (--ctlb), so the full-screen rain/flow/tide panel starts below them
+  Array.prototype.forEach.call(document.querySelectorAll(".webglwrap .viewctl"), function (box) {
+    var wrap = box.closest(".webglwrap");
+    function edge() { wrap.style.setProperty("--ctlb", (box.offsetHeight ? box.offsetTop + box.offsetHeight : 0) + "px"); }
+    edge();
+    if (window.ResizeObserver) new ResizeObserver(edge).observe(box);
+    window.addEventListener("resize", edge);
+  });
   Array.prototype.forEach.call(document.querySelectorAll(".viewctl .vc-toggle"), function (b) {
     b.addEventListener("click", function () {
       var box = b.closest(".viewctl"), open = box.classList.toggle("collapsed") === false;
