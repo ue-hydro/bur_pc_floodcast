@@ -188,7 +188,7 @@
   // buildings and trees share one fragment shader (material: 0 wall, 1 tiles, 1.5 flat roof, 2 trunk/eave, 3 leaves)
   var CITY_FS_BODY =
     "varying vec3 w,N,tc,tf; varying vec2 q; varying float mt;" +
-    "uniform sampler2D uVel,uVel2,uHm,uSign,uOr; uniform float uFrac,uHmax,uZr,uZmin,uHasOr,uImp; uniform vec2 uSpan; uniform vec4 uOrBox;" +
+    "uniform sampler2D uVel,uVel2,uHm,uSign,uOr,uLay; uniform float uFrac,uHmax,uZr,uZmin,uHasOr,uImp,uHasLay; uniform vec2 uSpan; uniform vec4 uOrBox;" +
     "float bx(vec2 p,vec2 a,vec2 b,vec2 f){vec2 s=smoothstep(a-f,a+f,p)*(1.-smoothstep(b-f,b+f,p));return s.x*s.y;}" +
     "float lev(vec3 p){vec2 t=vec2(p.x/uSpan.x+.5,p.z/uSpan.y+.5);vec4 a=texture2D(uVel,t),b=texture2D(uVel2,t);" +
     " float dp=mix(a.b*step(.5,a.a),b.b*step(.5,b.a),uFrac)*uHmax;if(dp<.02)return -1e4;vec4 h=texture2D(uHm,t);return uZmin+(h.r+h.g/256.)*uZr+dp;}" +
@@ -335,6 +335,8 @@
     "  if(uRainNow>.01&&dE<45.){vec2 g=w.xz*3.,id=floor(g),f=fract(g)-.5;float ph=fract(uT*1.7+h1(id)*7.);float on=step(.55,h1(id+floor(uT*1.7+h1(id)*7.)*3.1));" +
     "   float rr=length(f-(h2(id)-.5)*.5);c+=vec3(.22)*on*(1.-ph)*(1.-smoothstep(.0,.035,abs(rr-ph*.32)))*uRainNow*(1.-smoothstep(20.,45.,dE));}" +
     "  c=mix(c,orc*1.05*(.85+.3*(c.r+c.g+c.b)),(sf<.5?.34:.18)*ok*smoothstep(35.,140.,dE));" +   // the real street surface, only far off (close up it brings in the cars and shadows of the photo)
+    // a page layer (arrival, hazard, duration, likelihood) colours the street where it has a colour; transparent = normal street
+    "  if(uHasLay>.5){vec4 lk=texture2D(uLay,vec2(w.x/uSpan.x+.5,w.z/uSpan.y+.5));c=mix(c,lin(lk.rgb)*(.78+.5*dot(c,vec3(.33))),.85*lk.a);}" +
      "}else if(mt<5.5){float hf=floor(tc.x/100.)/10.,W=mod(tc.x,100.),kd=floor(tc.y+.01),hs=tc.z,x=q.x,y=q.y;vec2 fw=vec2(fwidth(x),fwidth(y))*.6+.003;" +   // shopfront (realistic_shops.py)
     "  vec3 fr=hs<.2?vec3(.09,.20,.13):hs<.38?vec3(.30,.07,.06):hs<.52?vec3(.05,.05,.055):hs<.66?vec3(.34,.21,.11):hs<.82?vec3(.84,.83,.79):vec3(.52,.53,.55);if(kd>3.5&&kd<4.5)fr=vec3(.55,.56,.58);" +
     "  c=fr*(.82+.28*fb3(vec2(x*2.3,y*3.1)+hs*9.));c*=1.-.18*(1.-smoothstep(0.,.35,y));float rs=.50;" +
@@ -1844,7 +1846,7 @@
       // left column: tick boxes, note, legends; down to the 4.2 map or the location map
       var top = vb.bottom + 8, bot = insL ? ins.top - 8 : H - mB - msz - 10;
       var pl = pn && pn.offsetHeight ? pn.getBoundingClientRect().left : W, sl = side && !sideLow ? side.left : W;
-      var two = left + 175 + 240 < Math.min(pl, rE, sl) - 12;
+      var two = left + Math.max(175, (document.getElementById("btn-vec") || {}).offsetWidth || 0, (document.getElementById("btn-imp") || {}).offsetWidth || 0) + 240 < Math.min(pl, rE, sl) - 12;
       setS(d, "top", px(top)); setS(d, "left", px(left)); setS(d, "right", "auto"); setS(d, "alignItems", "flex-start");
       setS(d, "flexDirection", two ? "row" : "column"); setS(d, "maxHeight", px(Math.max(80, bot - top))); setS(d, "overflowY", "auto");
       setS(row, "flexDirection", "column"); setS(row, "alignItems", "flex-start");
@@ -1869,7 +1871,10 @@
     }
     var pr = pn && pn.offsetHeight > 0 && getComputedStyle(pn).display !== "none" ? pn.getBoundingClientRect() : null, rw = row.offsetWidth || 340;
     var lr = lb && !lb.hidden && lb.offsetHeight > 0 ? lb.getBoundingClientRect() : null, t, r;
-    if (pr) {
+    if (W < 560) {   // narrow window: tick boxes and legends under the Streets panel, map above the note at the bottom
+      t = pr ? pr.bottom + 8 : 12; r = 12;
+      if (cv && lr && lr.top < H - 60) setS(cv, "bottom", px(Math.max(parseFloat(cv.style.bottom) || 0, H - lr.top + 8)));
+    } else if (pr) {
       t = pr.top; r = W - pr.left + 8;
       if (lr && lr.bottom > t && W - r - rw < lr.right + 8) { t = Math.max(pr.top + Math.min(pr.height, 60), lr.bottom) + 8; r = 12; }
     } else { t = lr ? lr.bottom + 8 : 12; r = 12; }
@@ -2049,6 +2054,8 @@
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, v.heightmapTex); gl.uniform1i(p.u("uHm"), 2);
     gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, this.signTex || v.heightmapTex); gl.uniform1i(p.u("uSign"), 3);
     this._bindOr(p, 4, true);
+    var lay = v._draped && v._layerTex; gl.uniform1f(p.u("uHasLay"), lay ? 1 : 0);
+    gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, lay || v.heightmapTex); gl.uniform1i(p.u("uLay"), 5);
     gl.uniform1f(p.u("uFrac"), v.timeFrac || 0); gl.uniform1f(p.u("uHmax"), m.h_max || 0);
     gl.uniform1f(p.u("uZr"), m.z_max - m.z_min); gl.uniform1f(p.u("uZmin"), m.z_min);
     gl.uniform2f(p.u("uSpan"), m.width * m.cellsize, m.height * m.cellsize);
@@ -2336,7 +2343,17 @@
       "#imp-leg b{font-weight:600;display:block;margin-bottom:4px}#imp-leg .r{display:flex;align-items:center;gap:7px;margin:2px 0}" +
       "#imp-leg i{display:inline-block;flex:0 0 16px;height:10px;border:1px solid #c9d2de}#imp-leg small{display:block;margin-top:5px;color:#aab4c2;font-size:11px}" +
       "#imp-leg i.bk{animation:rvblink .63s ease-in-out infinite alternate}@keyframes rvblink{from{opacity:.35}to{opacity:1}}" +
-      "@media (max-width:640px){#imp-leg{width:200px;font-size:11px;padding:6px 9px}#imp-leg small{font-size:10px}}";
+      "@media (max-width:640px){#imp-leg{width:200px;font-size:11px;padding:6px 9px}#imp-leg small{font-size:10px}}" +
+      // both tick buttons: large, high-contrast, clearly lit when on (operational tool, read at a glance)
+      "#btn-vec,#btn-imp{padding:9px 14px 9px 12px!important;font:700 14px/1.2 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif!important;color:#fff!important;" +
+      "background:rgba(10,14,22,.92)!important;border:1.5px solid rgba(190,205,225,.75)!important;border-radius:8px!important;gap:10px!important;" +
+      "box-shadow:0 2px 10px rgba(0,0,0,.45);transition:background .15s,border-color .15s}" +
+      "#btn-vec:hover,#btn-imp:hover{border-color:#fff!important;background:rgba(28,36,52,.95)!important}" +
+      "#btn-vec input,#btn-imp input{width:19px!important;height:19px!important}" +
+      "@media (min-width:641px){#btn-vec,#btn-imp{min-width:196px;box-sizing:border-box}}" +
+      "#btn-vec:has(input:checked){background:rgba(14,74,110,.95)!important;border-color:#5ec4ff!important}" +
+      "#btn-imp:has(input:checked){background:rgba(110,16,26,.95)!important;border-color:#ff5a6a!important}" +
+      "@media (max-width:640px){#btn-vec,#btn-imp{padding:8px 11px 8px 10px!important;font-size:13px!important;gap:8px!important}#btn-vec input,#btn-imp input{width:17px!important;height:17px!important}}";
     document.head.appendChild(st);
     b.innerHTML = '<input type="checkbox"><span></span>';
     var ck = b.querySelector("input");

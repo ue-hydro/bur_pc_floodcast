@@ -502,7 +502,7 @@
   // the water so the colours read clearly.
   var LAYER_IMG = { arrival: "../arrival.png", hazard: "../hazard.png", duration: "../duration.png",
                     likelihood: "../../likelihood.png" };
-  var baseSat = null, baseUse = null, draped = false, layerTex = {};
+  var baseSat = null, baseUse = null, draped = false, layerTex = {}, layerRaw = {};
   function img(src) {
     return new Promise(function (res, rej) { var i = new Image(); i.onload = function () { res(i); }; i.onerror = rej; i.src = src; });
   }
@@ -519,14 +519,14 @@
     if (k === curLayer) return;
     curLayer = k;
     if (k === "depth") {   // back to the live water view from a draped static layer
-      if (draped) { viewer.satelliteTex = baseSat; viewer.useSatellite = baseUse; draped = false; viewer._draped = false; }
+      if (draped) { viewer.satelliteTex = baseSat; viewer.useSatellite = baseUse; draped = false; viewer._draped = false; viewer._layerTex = null; }
       viewer.showWater = true; waterBtn();
       return;
     }
     function apply(tex) {
       if (curLayer !== k) return;   // the user moved on while the image loaded
       if (!draped) { baseSat = viewer.satelliteTex; baseUse = viewer.useSatellite; draped = true; }   // remember the real ground
-      viewer.satelliteTex = tex; viewer.useSatellite = true; viewer._draped = true; viewer.showWater = false; waterBtn();
+      viewer.satelliteTex = tex; viewer.useSatellite = true; viewer._draped = true; viewer._layerTex = layerRaw[k] || null; viewer.showWater = false; waterBtn();   // _layerTex: the layer alone, streets take its colours
     }
     if (layerTex[k]) { apply(layerTex[k]); return; }
     Promise.all([img("data/" + (SMALL && viewer.meta.satellite_m ? viewer.meta.satellite_m : "satellite.jpg") + (viewer._v || "")).catch(function () { return img("data/hillshade.png"); }),
@@ -537,6 +537,7 @@
       x.globalAlpha = 0.85; x.imageSmoothingEnabled = false;
       x.drawImage(r[1], 0, 0, c.width, c.height);
       layerTex[k] = createTex(gl, gl.LINEAR, x.getImageData(0, 0, c.width, c.height), 0, 0);
+      layerRaw[k] = createTex(gl, gl.NEAREST, r[1], 0, 0);
       apply(layerTex[k]);
     }).catch(function () {});
   }
