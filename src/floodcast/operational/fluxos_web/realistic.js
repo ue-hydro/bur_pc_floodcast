@@ -551,7 +551,7 @@
   var WATER_FS = FHEAD + HQ + COMMON +
     "varying vec2 v_uv; varying float v_depth; varying vec3 v_world_pos; varying vec2 v_flow; varying float v_keep;" +
     "uniform sampler2D uR,u_heightmap; uniform vec2 uRes,u_texel_size; uniform float uHasR,u_m2w,u_ky,u_zmin,uRain,u_z_range;" +
-    "uniform vec3 uPier[16]; uniform float uNP; uniform vec2 uSpanW;" +
+    "uniform vec3 uPier[16]; uniform float uNP; uniform vec2 uSpanW; uniform float uSpd,uSpdMax;" +
     "float hz(vec2 t){vec4 h=texture2D(u_heightmap,t);return u_zmin+(h.r+h.g/256.)*u_z_range;}" +
     "float hb(vec2 uv){vec2 p=uv*(1./u_texel_size-1.),i=floor(p),f=fract(p);vec2 t=(i+.5)*u_texel_size,dx=vec2(u_texel_size.x,0.),dy=vec2(0.,u_texel_size.y);" +
     " return mix(mix(hz(t),hz(t+dx),f.x),mix(hz(t+dy),hz(t+dx+dy),f.x),f.y);}" +
@@ -593,6 +593,10 @@
     " c=mix(c,r,(1.-gu)*f*.35*(1.-fd));" +
     " float a=clamp(1.-tr*(1.-f),0.,1.)*ed;a=max(a,sl*.45*fd*ed);" +
     " float eg=min(min(v_uv.x,1.-v_uv.x)*uSpanW.x,min(v_uv.y,1.-v_uv.y)*uSpanW.y),ef=(1.-smoothstep(0.,550.,eg))*smoothstep(300.,1200.,d);" +
+    // with "Corrente" on: the water coloured by the FLUXOS speed (viridis, 0 to uSpdMax m/s), as in forecast viewers
+    " if(uSpd>.5){float sv=clamp(sp/uSpdMax,0.,1.);vec3 v0=vec3(.267,.005,.329),v1=vec3(.230,.322,.546),v2=vec3(.128,.567,.551),v3=vec3(.369,.789,.383),v4=vec3(.993,.906,.144);" +
+    "  vec3 vc=sv<.25?mix(v0,v1,sv*4.):sv<.5?mix(v1,v2,sv*4.-1.):sv<.75?mix(v2,v3,sv*4.-2.):mix(v3,v4,sv*4.-3.);vc=pow(vc,vec3(2.2))*mix(.35,1.,uDay);" +
+    "  c=mix(c,vc,.72);a=max(a,.85*ed);}" +
     " vec3 hc=haze(c,w);hc=mix(hc,sky(normalize(vec3(-v.x,max(-v.y,.015),-v.z))),ef);gl_FragColor=vec4(outc(hc),a);}";
 
   // Flow trails (Diogo, 27 Dec 2026: "curvy and dynamic, with trail"): particles carried by the FLUXOS velocity at the time
@@ -623,6 +627,8 @@
     " vec2 p=dpos(texture2D(uP,pu));float h=uH*min(1.,dage(texture2D(uA,pu))*life(pu)/1.2);" +
     " for(int i=0;i<" + FL_KMAX + ";i++){if(float(i)>=j)break;vec3 f=fv(p);if(f.z<.02)break;p-=vec2(f.x,-f.y)*h/uSpanM;}" +
     " gl_FragColor=epos(p);}";
+  // readout under the mouse: the two velocity frames at one point, read back as two pixels
+  var FL_PROBE = FHEAD + "uniform sampler2D uV0,uV1;uniform vec2 uUv;void main(){gl_FragColor=gl_FragCoord.x<1.?texture2D(uV0,uUv):texture2D(uV1,uUv);}";
   var FL_VS = "attribute vec3 a_s;attribute vec2 a_id;" + TOWORLD +
     "uniform sampler2D uV0,uV1,uTr,uP,uA,uHm;uniform float uFr,uHmax,uZr,uK,uK1,uR,uPx,uVcap;uniform vec2 uRx,uRy,uSpanM,uRes;varying float vs,va,vh,vq;" +
     "float rnd(vec2 c){return fract(sin(dot(c,vec2(12.9898,78.233)))*43758.5453);}float dage(vec4 e){return (e.r*65280.+e.g*255.)/65535.;}float life(vec2 pu){return 3.+3.*rnd(pu*7.13+.37);}" +
@@ -642,8 +648,8 @@
     // fades in at birth and out at the end of its life, so particles do not pop in and out
     " gl_Position=P;vs=min(sp/uVcap,1.);va=.95*pow(1.-g,1.2)*smoothstep(0.,.5,as)*(1.-smoothstep(lf-.9,lf,as));vh=1.-g;}";
   var FL_FS = FHEAD + "varying float vs,va,vh,vq;" +
-    "void main(){float t=clamp(vs,0.,1.);vec3 c0=vec3(.92,.97,1.),c1=vec3(1.,.93,.55),c2=vec3(.99,.66,.29),c3=vec3(.94,.33,.16),c4=vec3(.80,.08,.17);" +
-    " vec3 c=t<.25?mix(c0,c1,t*4.):t<.5?mix(c1,c2,t*4.-1.):t<.75?mix(c2,c3,t*4.-2.):mix(c3,c4,t*4.-3.);" +
+    // white streaks over the speed-coloured water (the colour is the speed; the streaks show where it goes)
+    "void main(){vec3 c=vec3(1.);" +
     // a sharp core about one pixel wide with a faint glow either side (anti-aliased edges)
     " float q=abs(vq),k=max(1.-smoothstep(.22,.55,q),.32*(1.-q)*(1.-q));" +
     " c=mix(c,vec3(1.),.35*pow(vh,6.));gl_FragColor=vec4(c,va*k);}";       // the particle itself a touch brighter
@@ -1584,8 +1590,9 @@
       F.FB.push({ p: fb(F.P[k]), a: fb(F.A[k]) });
     }
     F.T = tex(R * (K + 1), R, null); F.TF = fb(F.T);
+    F.PT = tex(2, 1, null); F.PF = fb(F.PT);
     gl.bindFramebuffer(gl.FRAMEBUFFER, prev);
-    this.P.flStep = compile(gl, FL_QVS, FL_STEP); this.P.flTrail = compile(gl, FL_QVS, FL_TRAIL); this.P.flDraw = compile(gl, FL_VS, FL_FS);
+    this.P.flProbe = compile(gl, FL_QVS, FL_PROBE); this.P.flStep = compile(gl, FL_QVS, FL_STEP); this.P.flTrail = compile(gl, FL_QVS, FL_TRAIL); this.P.flDraw = compile(gl, FL_VS, FL_FS);
     var g = [], ids = [];
     for (var j = 0; j < K; j++) [[0, -1, 0], [0, -1, 1], [0, 1, 1], [0, -1, 0], [0, 1, 1], [0, 1, 0]].forEach(function (q) { g.push(j, q[1], q[2]); });
     for (var y = 0; y < R; y++) for (var x = 0; x < R; x++) ids.push(x, y);
@@ -1646,6 +1653,17 @@
     gl.bindBuffer(gl.ARRAY_BUFFER, F.qb); l = attr(gl, p, "a_pos", 2, 0, 0, false, ext);
     gl.bindFramebuffer(gl.FRAMEBUFFER, F.TF); gl.viewport(0, 0, R * (K + 1), R); gl.drawArrays(gl.TRIANGLES, 0, 6);
     off(gl, [l], ext);
+    var pr = this._probe;
+    if (pr && pr.pend) {                          // the readout under the mouse
+      pr.pend = false; p = this.P.flProbe; gl.useProgram(p);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, S.velTex); gl.uniform1i(p.u("uV0"), 0);
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, S.velTexNext); gl.uniform1i(p.u("uV1"), 1);
+      gl.uniform2f(p.u("uUv"), pr.u, pr.v);
+      gl.bindBuffer(gl.ARRAY_BUFFER, F.qb); l = attr(gl, p, "a_pos", 2, 0, 0, false, ext);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, F.PF); gl.viewport(0, 0, 2, 1); gl.drawArrays(gl.TRIANGLES, 0, 6); off(gl, [l], ext);
+      var px8 = new Uint8Array(8); gl.readPixels(0, 0, 2, 1, gl.RGBA, gl.UNSIGNED_BYTE, px8);
+      this._probeShow(px8, v.timeFrac || 0);
+    }
     gl.bindFramebuffer(gl.FRAMEBUFFER, prevFB); gl.viewport(vp[0], vp[1], vp[2], vp[3]); gl.enable(gl.DEPTH_TEST);
     // draw
     p = this.P.flDraw; this._common(p, U); this._flowFields(p, S);
@@ -1663,24 +1681,57 @@
     off(gl, [l1, l2], ext);
     gl.disable(gl.POLYGON_OFFSET_FILL); gl.depthMask(true); if (!blend) gl.disable(gl.BLEND);
   };
+  // the readout: speed, the direction the water goes to (compass) and the depth, from FLUXOS, at the point under the mouse
+  Realistic.prototype._probeShow = function (q, fr) {
+    var m = this.v.meta, t = this._probeTip; if (!t) return;
+    var dec = function (o) { var w = q[o + 3] > 127 ? 1 : 0; return { e: (m.vy_min + (m.vy_max - m.vy_min) * q[o + 1] / 255) * w, n: (m.vx_min + (m.vx_max - m.vx_min) * q[o] / 255) * w, d: q[o + 2] / 255 * m.h_max * w, w: w }; };
+    var a = dec(0), b = dec(4), e = a.e + (b.e - a.e) * fr, n = a.n + (b.n - a.n) * fr, d = a.d + (b.d - a.d) * fr, sp = Math.hypot(e, n);
+    if (d < .05 || (!a.w && !b.w)) { t.hidden = true; return; }
+    var en = lang === "en", f = function (x, k) { var s = x.toFixed(k); return en ? s : s.replace(".", ","); };
+    var az = (Math.atan2(e, n) * 180 / Math.PI + 360) % 360, pts = en ? ["N", "NE", "E", "SE", "S", "SW", "W", "NW"] : ["N", "NE", "E", "SE", "S", "SO", "O", "NO"];
+    t.innerHTML = "<b>" + f(sp, 2) + " m/s</b>" + (sp >= .02 ? " · " + txt("para ", "towards ", "hacia ") + pts[Math.round(az / 45) % 8] + " (" + Math.round(az) + "°)" : " · " + txt("quase parada", "almost still", "casi quieta")) +
+      "<br>" + txt("profundidade ", "depth ", "profundidad ") + f(d, 2) + " m · FLUXOS";
+    t.style.left = (this._probe.x + 14) + "px"; t.style.top = (this._probe.y + 14) + "px"; t.hidden = false;
+  };
+  Realistic.prototype._mountProbe = function () {
+    var self = this, t = document.createElement("div"), cvs = this.v.canvas;
+    t.id = "rv-probe"; t.hidden = true;
+    t.style.cssText = "position:fixed;z-index:30;pointer-events:none;background:rgba(12,16,24,.92);color:#e6ebf2;padding:5px 9px;border-radius:5px;" +
+      "font:12px/1.35 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;border:1px solid rgba(150,165,185,.45);white-space:nowrap";
+    document.body.appendChild(t); this._probeTip = t;
+    var last = 0;
+    if (!cvs) return;
+    cvs.addEventListener("mousemove", function (e) {
+      if (!self.vecOn || e.buttons) { t.hidden = true; return; }
+      var now = performance.now(); if (now - last < 100) return; last = now;
+      var hit = self.v.raycastTerrain ? self.v.raycastTerrain(e.clientX, e.clientY) : null;
+      if (!hit) { t.hidden = true; return; }
+      var asp = self.v.terrainAspect || (self.v.meta.width / self.v.meta.height);
+      self._probe = { u: hit[0] / asp + .5, v: hit[2] + .5, x: e.clientX, y: e.clientY, pend: true };
+    });
+    cvs.addEventListener("mouseleave", function () { t.hidden = true; });
+  };
   Realistic.prototype._mountVec = function () {
     var self = this, d = document.createElement("div"), row = document.createElement("div"), b = document.createElement("label"), g = document.createElement("div");
     var st = document.createElement("style");
     st.textContent = "#rv-dock{position:fixed;right:12px;top:60px;z-index:23;display:flex;flex-direction:column;align-items:flex-end;gap:6px;pointer-events:none}" +
       "#rv-dock>*{pointer-events:auto}#rv-dock .rw{display:flex;gap:8px;align-items:center}" +
+      "#rv-dock .rv-mini{max-width:min(300px,calc(100vw - 40px));background:rgba(12,16,24,.80);color:#d9cfae;padding:4px 9px;border-radius:6px;cursor:pointer;" +
+      "font:11px/1.35 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;border:1px solid rgba(201,138,0,.45);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}" +
+      "#rv-dock .rv-mini::before{content:'ⓘ ';color:#f1c36b}#rv-dock .rv-mini.open{white-space:normal}" +
       "#btn-vec{padding:6px 11px;border-radius:6px;cursor:pointer;font:600 12px/1.2 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#e6ebf2;" +
       "background:rgba(12,16,24,.86);border:1px solid rgba(150,165,185,.45);display:flex;align-items:center;gap:7px;user-select:none}" +
       "#btn-vec input{margin:0;width:14px;height:14px;accent-color:#f03b20;cursor:pointer}" +
       "#vec-leg{background:rgba(12,16,24,.90);color:#e6ebf2;padding:8px 11px;border-radius:6px;font:12px/1.4 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;" +
       "border:1px solid rgba(150,165,185,.35);width:230px}#vec-leg b{font-weight:600;display:block;margin-bottom:5px}" +
-      "#vec-leg .bar{height:10px;border-radius:2px;border:1px solid #1a1f2b;background:linear-gradient(90deg,#ebf7ff,#ffed8c,#fca84a,#f05429,#cc142b)}" +
+      "#vec-leg .bar{height:10px;border-radius:2px;border:1px solid #1a1f2b;background:linear-gradient(90deg,#440154,#3b528b,#21918c,#5ec962,#fde725)}" +
       "#vec-leg .ref{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:11px;color:#c3cbd6}#vec-leg .tk{display:flex;justify-content:space-between;font-size:11px;color:#c3cbd6;margin-top:2px}#vec-leg small{display:block;margin-top:5px;color:#aab4c2;font-size:11px}" +
       "@media (max-width:640px){#vec-leg{width:200px;font-size:11px;padding:6px 9px}#vec-leg small{font-size:10px}}";
     document.head.appendChild(st);
     d.id = "rv-dock"; row.className = "rw"; b.id = "btn-vec"; g.id = "vec-leg"; g.hidden = true;
     b.innerHTML = '<input type="checkbox"><span></span>';
     var ck = b.querySelector("input");
-    ck.addEventListener("change", function () { self.vecOn = ck.checked; self._vecUi(); });
+    ck.addEventListener("change", function () { self.vecOn = ck.checked; if (!ck.checked && self._probeTip) self._probeTip.hidden = true; self._vecUi(); });
     // at the top, left of the city's "Streets - when and where" panel (Diogo, 27 Dec 2026: at the bottom they sat under
     // the viewer's own hints); the legends hang below the buttons
     row.appendChild(b);
@@ -1703,9 +1754,9 @@
     g.innerHTML = "<b>" + txt("Corrente (modelo FLUXOS)", "Current (FLUXOS model)", "Corriente (modelo FLUXOS)") + "</b>" +
       '<div class="bar"></div><div class="tk"><span>0</span><span>' + f(.25, 2) + "</span><span>" + f(.5) + "</span><span>" + f(.75, 2) + "</span><span>≥ " + f(VEC_SPEED_MAX) + " m/s</span></div>" +
       (s ? '<div class="ref">' + txt("Movimento acelerado ×" + s, "Motion sped up ×" + s, "Movimiento acelerado ×" + s) + "</div>" : "") +
-      "<small>" + txt("Partículas levadas pela velocidade calculada pelo FLUXOS no instante da barra de tempo; o rasto é o caminho que acabaram de percorrer. Cor = velocidade. Só onde a água tem 5 cm ou mais.",
-        "Particles carried by the velocity computed by FLUXOS at the time on the time bar; the trail is the path they have just followed. Colour = speed. Only where the water is 5 cm deep or more.",
-        "Partículas llevadas por la velocidad calculada por FLUXOS en el instante de la barra de tiempo; el rastro es el camino que acaban de recorrer. Color = velocidad. Solo donde el agua tiene 5 cm o más.") + "</small>";
+      "<small>" + txt("Cor da água: velocidade calculada pelo FLUXOS no instante da barra de tempo. Linhas brancas: partículas levadas pela corrente, com o caminho que acabaram de percorrer. Passe o rato sobre a água para ler velocidade, direção e profundidade.",
+        "Water colour: speed computed by FLUXOS at the time on the time bar. White lines: particles carried by the current, with the path they have just followed. Hover over the water to read speed, direction and depth.",
+        "Color del agua: velocidad calculada por FLUXOS en el instante de la barra de tiempo. Líneas blancas: partículas llevadas por la corriente, con el camino que acaban de recorrer. Pase el ratón sobre el agua para leer velocidad, dirección y profundidad.") + "</small>";
     this._vecShown = s;
   };
 
@@ -1744,44 +1795,66 @@
       return o.right > 0 && o.bottom > 0 && o.left < f.width && o.top < f.height ? o : null;
     } catch (e) { return null; }
   }
-  // the buttons: in the forecast page, under its animation controls ("Lock view"), following them as they open and close
-  // (Diogo, 27 Dec 2026: at the top right they went under the page's rain, flow and tide panel); alone, beside the city
-  // panel when there is room, else under it (and under the label at the top left)
-  Realistic.prototype._placeDock = function () {
-    var d = this.dock, row = this.dockRow; if (!d || !row) return;
-    // (the row of the controls button and "Lock view": opened, the controls drop down to its right)
-    var vb = hostRect(".viewctl .viewlock") || hostRect(".viewctl"), vt = hostRect(".viewctl .vc-toggle") || vb, vc = vb;
-    if (vc) {
-      var t0 = Math.round(vb.bottom + 8) + "px", l0 = Math.round(Math.max(8, Math.min(vt.left, vb.left))) + "px";
-      if (d.style.top !== t0) d.style.top = t0; if (d.style.left !== l0) d.style.left = l0;
-      d.style.right = "auto"; d.style.alignItems = "flex-start"; row.style.flexDirection = "column"; row.style.alignItems = "flex-start"; return;
+  // Layout of everything drawn over the view (Diogo, 28 Dec 2026: "lots of stuff overlapping" in the page's 3-D view 4.1).
+  // In the forecast page, its own controls are obstacles read from the page: "Lock view" and the animation controls (top
+  // left), the clock and the full-screen button (top right), the 4.2 flood-depth map (bottom left), the mouse hint (bottom)
+  // and, in full screen, the rain/flow/tide panel (right). This view then puts:
+  //   top left, under "Lock view": the two tick boxes, the "illustrative view" note as a one-line chip (click to read it),
+  //     and the legends, stopping above the 4.2 map;
+  //   top right, under the clock and the full-screen button: the Streets panel, stopping above the location map;
+  //   bottom right: the location map, above the mouse hint where they would meet.
+  // Alone (not in the page): the tick boxes beside the Streets panel, the note at the top left, the map at the bottom left.
+  var setS = function (e, k, v) { if (e && e.style[k] !== v) e.style[k] = v; };
+  // the viewer's Streets panel is placed by stylesheets with !important: its place is set the same way
+  var setI = function (e, k, v) { if (!e) return; var c = k.replace(/[A-Z]/g, function (x) { return "-" + x.toLowerCase(); }); if (e.style.getPropertyValue(c) !== v || e.style.getPropertyPriority(c) !== (v ? "important" : "")) { if (v) e.style.setProperty(c, v, "important"); else e.style.removeProperty(c); } };
+  Realistic.prototype._layout = function () {
+    var d = this.dock, row = this.dockRow, cv = this.mapCv, lb = this.lab, pn = document.getElementById("city-panel");
+    if (!d || !row) return;
+    var W = innerWidth, H = innerHeight, px = function (x) { return Math.round(x) + "px"; };
+    var vb = hostRect(".viewctl .viewlock") || hostRect(".viewctl"), vt = hostRect(".viewctl .vc-toggle") || vb;
+    if (vb) {
+      var clock = hostRect(".clockbadge.wg"), fsb = hostRect(".wgfs"), ins = hostRect(".panel.inset"), hint = hostRect(".wg-hint"), side = hostRect(".fs-side");
+      // left column
+      var top = vb.bottom + 8, left = Math.max(8, Math.min(vt.left, vb.left)), bot = ins && ins.left < W / 2 ? ins.top - 8 : H - 12;
+      setS(d, "top", px(top)); setS(d, "left", px(left)); setS(d, "right", "auto"); setS(d, "alignItems", "flex-start");
+      setS(d, "maxHeight", px(Math.max(80, bot - top))); setS(d, "overflowY", "auto");
+      setS(row, "flexDirection", "column"); setS(row, "alignItems", "flex-start");
+      if (lb && lb.parentNode !== d) { this._labCss = this._labCss || lb.style.cssText; d.insertBefore(lb, row.nextSibling); lb.className = "rv-mini"; lb.style.cssText = ""; }
+      // right column
+      var rE = side && side.left > W / 2 ? side.left - 8 : W - 12;
+      var tR = 12; if (clock && clock.right > rE - 260) tR = Math.max(tR, clock.bottom + 8); if (fsb && fsb.right > rE - 300) tR = Math.max(tR, fsb.bottom + 8);
+      var msz = cv ? cv.offsetHeight || this.mapSz : 0, mB = 12;
+      if (hint && cv && hint.right > rE - msz - 4 && hint.left < rE) mB = Math.max(mB, H - hint.top + 8);
+      if (cv) { setS(cv, "left", "auto"); setS(cv, "right", px(W - rE)); setS(cv, "bottom", px(mB)); }
+      if (pn) {
+        setI(pn, "top", px(tR)); setI(pn, "right", px(W - rE)); setI(pn, "maxHeight", px(Math.max(60, H - mB - msz - 10 - tR))); setI(pn, "overflowY", "auto");
+      }
+      return;
     }
-    d.style.left = ""; d.style.alignItems = ""; row.style.flexDirection = ""; row.style.alignItems = "";
-    var pn = document.getElementById("city-panel"), lb = this.lab, W = innerWidth, rw = row.offsetWidth || 340;
-    var pr = pn && pn.offsetHeight > 0 && getComputedStyle(pn).display !== "none" ? pn.getBoundingClientRect() : null;
-    var lr = lb && !lb.hidden && lb.offsetHeight > 0 ? lb.getBoundingClientRect() : null, top, right;
+    // alone
+    if (lb && lb.parentNode === d) { document.body.appendChild(lb); lb.className = ""; lb.style.cssText = this._labCss || ""; lb.hidden = !this.on; }
+    if (pn) { setI(pn, "maxHeight", ""); setI(pn, "overflowY", ""); setI(pn, "top", ""); setI(pn, "right", ""); }
+    setS(d, "left", ""); setS(d, "alignItems", ""); setS(d, "maxHeight", ""); setS(d, "overflowY", ""); setS(row, "flexDirection", ""); setS(row, "alignItems", "");
+    if (cv) {   // bottom left, above the viewer's controls (the panel when open, else its "Controls" tab)
+      var tab = document.getElementById("controls-tab"), panel = document.getElementById("controls");
+      var el = tab && !tab.hidden ? tab : panel && panel.style.display !== "none" ? panel : null, tp = el ? el.getBoundingClientRect().top : H - 44;
+      setS(cv, "left", "12px"); setS(cv, "right", "auto"); setS(cv, "bottom", px(Math.max(52, H - Math.min(tp, H - 44) + 8)));
+    }
+    var pr = pn && pn.offsetHeight > 0 && getComputedStyle(pn).display !== "none" ? pn.getBoundingClientRect() : null, rw = row.offsetWidth || 340;
+    var lr = lb && !lb.hidden && lb.offsetHeight > 0 ? lb.getBoundingClientRect() : null, t, r;
     if (pr) {
-      top = pr.top; right = W - pr.left + 8;
-      var leftEdge = W - right - rw;
-      if (lr && lr.bottom > top && leftEdge < lr.right + 8) { top = Math.max(pr.top + Math.min(pr.height, 60), lr.bottom) + 8; right = 12; }
-    } else { top = lr ? lr.bottom + 8 : 12; right = 12; }
-    var t = Math.round(top) + "px", r = Math.round(right) + "px";
-    if (d.style.top !== t) d.style.top = t; if (d.style.right !== r) d.style.right = r;
+      t = pr.top; r = W - pr.left + 8;
+      if (lr && lr.bottom > t && W - r - rw < lr.right + 8) { t = Math.max(pr.top + Math.min(pr.height, 60), lr.bottom) + 8; r = 12; }
+    } else { t = lr ? lr.bottom + 8 : 12; r = 12; }
+    setS(d, "top", px(t)); setS(d, "right", px(r));
   };
   Realistic.prototype._drawMap = function (U) {
     var cv = this.mapCv, img = this.mapImg, now = performance.now();
     if (!cv || now - (this._mapT || 0) < 90) return;
     this._mapT = now;
-    // above the viewer's controls: the panel when it is open, else its small "Controls" tab
-    var v = this.v, m = v.meta, c = v.camera, tab = document.getElementById("controls-tab"), panel = document.getElementById("controls");
-    var el = tab && !tab.hidden ? tab : panel && panel.style.display !== "none" ? panel : null, top = el ? el.getBoundingClientRect().top : innerHeight - 44;
-    cv.style.bottom = Math.max(52, Math.round(innerHeight - Math.min(top, innerHeight - 44) + 8)) + "px";
-    // in the forecast page its flood-depth map inset sits at the bottom left: then this map goes to the bottom right
-    var ins = hostRect(".panel.inset");
-    if (ins && ins.left < 200 && ins.bottom > innerHeight - 260) { cv.style.left = "auto"; cv.style.right = "12px"; cv.style.bottom = "12px"; }
-    else { cv.style.left = "12px"; cv.style.right = "auto"; }
+    var v = this.v, m = v.meta, c = v.camera;
     cv.hidden = !this.on;
-    this._placeDock();
+    this._layout();
     if (!img || cv.hidden) return;
     var SX = m.width * m.cellsize, SZ = m.height * m.cellsize, spanM = SZ, ex = U.eyeM[0], ez = U.eyeM[2];
     var g = v.sampleTerrainAtWorld(ex / spanM, ez / spanM), gm = g == null ? m.z_min : g / U.ky + U.zmin, hag = Math.max(1.7, U.eyeM[1] - gm);
@@ -2022,6 +2095,7 @@
       }
       gl.uniform3fv(p.u("uPier"), this._pierArr); gl.uniform1f(p.u("uNP"), this._nPier);
       gl.uniform2f(p.u("uSpanW"), m.width * m.cellsize, m.height * m.cellsize);
+      gl.uniform1f(p.u("uSpd"), this.vecOn ? 1 : 0); gl.uniform1f(p.u("uSpdMax"), VEC_SPEED_MAX);
       this._bindLv(p, U);
       gl.bindBuffer(gl.ARRAY_BUFFER, v.terrainVBO);
       ls = [attr(gl, p, "a_position", 3, 20, 0, false, ext), attr(gl, p, "a_texcoord", 2, 20, 12, false, ext)];
@@ -2186,9 +2260,11 @@
       "background:rgba(5,8,20,.80);color:#f1e3b8;padding:6px 12px;border-radius:8px;pointer-events:none;" +
       "font:12px/1.35 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;border:1px solid rgba(201,138,0,.55)";
     document.body.appendChild(l);              // no switch: the realistic view is the 3-D view
+    l.addEventListener("click", function () { if (l.classList.contains("rv-mini")) l.classList.toggle("open"); });
     this.lab = l; this.ui();
     this._mountImp();
     this._mountVec();
+    this._mountProbe();
     this._mountMap();
     window.addEventListener("hashchange", function () { lang = (location.hash.match(/lang=(pt|en|es)/) || [0, lang])[1]; self.ui(); });
   };
