@@ -168,6 +168,11 @@
     // bare soil, dry grass and scrub in the town picture came out about half as bright as photographed (next to bright
     // roofs and paving they read as black): lift them back towards the photo
     " c*=1.+ok*(1.-grey)*(1.-wb)*(.38+.20*gr);" +
+    // grass seen from close by read as one flat dark carpet: patches of greener and drier grass (metres to tens of
+    // metres, as mown lawns, meadows and verges look in winter) and a little paler outside the town photo
+    " float pz=gr*(1.-wb)*(1.-smoothstep(40.,500.,d));" +
+    " c*=1.+pz*((fbm(w.xz*.09)-.5)*.55+(vn(w.xz*.6)-.5)*.22)+gr*(1.-ok)*(1.-wb)*.16;" +
+    " c=mix(c,vec3(.36,.33,.20)*(.8+.4*vn(w.xz*.3))*(.7+.6*dot(c,vec3(.33))/max(.05,dot(vec3(.36,.33,.20),vec3(.33)))*.5),pz*smoothstep(.55,.78,fbm(w.xz*.035+3.1))*.35);" +
     " float sh=shad(w,n)*cshad(w);c*=lit(n,sh,1.,0.);vec3 v=normalize(uEye-w);" +
     // fields and stubble seen at a low angle: the light scattered by blades and straw makes them paler (sheen),
     // so dark crops and rice fields do not go black towards the horizon
@@ -198,21 +203,20 @@
     " vec2 tg=vec2(w.x/uSpan.x+.5,w.z/uSpan.y+.5);vec4 hg=texture2D(uHm,tg);float base=mt<.5?w.y-q.y:uZmin+(hg.r+hg.g/256.)*uZr;" +
     " float lw=-1e4;for(int k=0;k<8;k++)lw=max(lw,lev(P[k]));float d=max(0.,lw-base);" +
     " vec3 cc=d<.10?vec3(.78,.80,.83):d<.5?vec3(1.,.894,.361):d<1.?vec3(1.,.569,0.):vec3(.878,0.,.302);float wetb=step(.10,d);" +
-    " float al=mix(.12,.24,wetb),eg=0.;" +
-    " if(mt<.5){float H=floor(tf.z/1000.+.0001)/10.,L=mod(tf.z,1000.),x=q.x*L,y=q.y,ex=fwidth(x)*1.3+.02,ey=fwidth(y)*1.3+.02;" +
-    "  eg=max(max(1.-step(ex,x),1.-step(ex,L-x)),max(1.-step(ey,y),1.-step(ey,H-y)));" +
-    "  if(wetb>.5&&w.y<lw)al=.68;" +   // below the water line: strong fill
-    "  float wl=1.-smoothstep(0.,fwidth(w.y)*1.5+.01,abs(w.y-lw));if(wetb>.5&&wl>.01)return vec4(1.,1.,1.,.95*wl+al*(1.-wl));}" +
-    " else{eg=1.-step(fwidth(q.y)*1.3+.03,q.y);al=mix(.08,.22,wetb);}" +
-    " cc*=.80+.20*abs(n.y)+.10*n.x;" +
-    " return eg>.5?vec4(vec3(.08,.10,.14),mix(.55,.9,wetb)):vec4(cc,al);}" +
+    // the buildings keep their full 3-D look (Diogo, 27 Dec 2026); only a flooded one is tinted in its class colour, strongly
+    // below the water line, lightly above it and on the roof, with the water line drawn on its facades
+    " if(wetb<.5)return vec4(0.);float al=.22;" +
+    " if(mt<.5){if(w.y<lw)al=.55;" +
+    "  float wl=1.-smoothstep(0.,fwidth(w.y)*1.5+.01,abs(w.y-lw));if(wl>.01)return vec4(1.,1.,1.,.95*wl+al*(1.-wl));}" +
+    " else al=.32;" +
+    " return vec4(cc,al);}" +
     // irregular hand-laid stones (calcada, granite setts): cells of a jittered grid, the nearest centre wins;
     // returns (gap to the next stone in cell units, stone id)
     "vec3 stones(vec2 g){vec2 ip=floor(g),fp=fract(g);float d1=8.,d2=8.;vec2 id=ip;" +
     " for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 o=vec2(float(i),float(j)),r=o+.12+.76*h2(ip+o)-fp;float d=dot(r,r);if(d<d1){d2=d1;d1=d;id=ip+o;}else if(d<d2)d2=d;}" +
     " return vec3(sqrt(d2)-sqrt(d1),id);}" +
     "void main(){if(w.y<uClip)discard;vec3 n=normalize(N),v=normalize(uEye-w);" +
-    " if(uImp>.5){bool shl=mt<1.75||(mt>4.5&&mt<7.5);if(uImp<1.5){if(shl)discard;}else{if(mt>1.75)discard;gl_FragColor=impc(n);return;}}" +
+    " if(uImp>1.5){if(mt>1.75)discard;vec4 ic=impc(n);if(ic.a<=0.)discard;gl_FragColor=ic;return;}" +
     " vec3 c,em=vec3(0.);float glass=0.,ao=1.,wet=.06,wrap=0.;float dE=distance(w,uEye);vec4 sg=texture2D(uSign,clamp(q,0.,1.));vec2 ou=(w.xz-uOrBox.xy)/(uOrBox.zw-uOrBox.xy);float ok=uHasOr*smoothstep(0.,.02,min(min(ou.x,1.-ou.x),min(ou.y,1.-ou.y)));vec3 orc=lin(texture2D(uOr,clamp(ou,0.,1.)).rgb);vec3 dpx=dFdx(w),dpy=dFdy(w);vec2 dux=dFdx(q),duy=dFdy(q);vec3 Tg=normalize(dpx*duy.y-dpy*dux.y+1e-6);" +
     " if(mt<.5){" +   // plastered wall (Alcacer photos: mostly bright white; trims painted; iron balconies), weathered
     "  float nb=floor(tf.x+.01),fl=fract(tf.x+.01)>.25?1.:0.,hs=tf.y,H=floor(tf.z/1000.+.0001)/10.,L=mod(tf.z,1000.),x=q.x*L,y=q.y;vec2 fw=vec2(fwidth(x),fwidth(y))*.6+.004;" +
@@ -488,6 +492,8 @@
     "void main(){if(w.y<uClip)discard;float bi=floor(bq.x*8.),fb=fract(bq.x*8.)-.5+(h1(vec2(bi,gk*17.))-.5)*.3*bq.y;" +
     " if(abs(fb)>.46*(1.-bq.y*.92))discard;" +
     " vec3 c=lin(gcol)*1.25*(.45+.75*bq.y)*(.80+.4*h1(vec2(bi,3.)));c=mix(c,c*vec3(1.15,1.05,.62),.35*step(.7,h1(vec2(bi,9.)))*bq.y);" +
+    // the same patches of greener and drier grass as the ground under it (TER_FS), so the blades are not one even carpet
+    " c*=.80+.45*fbm(w.xz*.09);c=mix(c,c*vec3(1.35,1.15,.55)+vec3(.025,.02,0.),smoothstep(.55,.78,fbm(w.xz*.035+3.1))*.55);" +
     " vec3 n=vec3(0.,1.,0.);float sh=shad(w,n)*cshad(w);c*=lit(n,sh,.6+.4*bq.y,1.);gl_FragColor=vec4(outc(haze(c,w)),1.);}";
 
   // sun shadow maps: depth packed into RGBA (any WebGL); leaves cut out as in the drawn crowns
@@ -589,6 +595,58 @@
     " float eg=min(min(v_uv.x,1.-v_uv.x)*uSpanW.x,min(v_uv.y,1.-v_uv.y)*uSpanW.y),ef=(1.-smoothstep(0.,550.,eg))*smoothstep(300.,1200.,d);" +
     " vec3 hc=haze(c,w);hc=mix(hc,sky(normalize(vec3(-v.x,max(-v.y,.015),-v.z))),ef);gl_FragColor=vec4(outc(hc),a);}";
 
+  // Flow trails (Diogo, 27 Dec 2026: "curvy and dynamic, with trail"): particles carried by the FLUXOS velocity at the time
+  // shown (blended between the two output frames, as the water), each drawing the path it has just followed as a fading,
+  // tapering trail, coloured by the speed (one fixed scale, 0 to 1 m/s). Spawned around the point looked at, so the density
+  // is the same at any zoom; the motion is sped up by a round factor shown in the legend (most of the estuary moves at a few
+  // cm/s). Positions are 16-bit (6 cm over the 4 km grid), kept on the GPU in two RGBA8 textures (works on any WebGL).
+  var VEC_SPEED_MAX = 1.0, FL_KMAX = 24;
+  var FL_COMMON = FHEAD + "uniform sampler2D uV0,uV1;uniform float uFr,uHmax;uniform vec2 uRx,uRy,uSpanM;" +
+    "vec2 dpos(vec4 e){return vec2(e.r*65280.+e.g*255.,e.b*65280.+e.a*255.)/65535.;}" +
+    "vec4 epos(vec2 p){p=floor(clamp(p,0.,1.)*65535.+.5);vec2 hi=floor(p/256.);vec2 lo=p-hi*256.;return vec4(hi.x,lo.x,hi.y,lo.y)/255.;}" +
+    "vec3 fv(vec2 uv){vec4 a=texture2D(uV0,uv),b=texture2D(uV1,uv);float wa=step(.5,a.a),wb=step(.5,b.a);" +
+    " vec2 va=vec2(mix(uRy.x,uRy.y,a.g),mix(uRx.x,uRx.y,a.r))*wa,vb=vec2(mix(uRy.x,uRy.y,b.g),mix(uRx.x,uRx.y,b.r))*wb;" +
+    " return vec3(mix(va,vb,uFr),mix(a.b*wa,b.b*wb,uFr)*uHmax);}" +       // x east, y north (m/s), z depth (m)
+    "float rnd(vec2 c){return fract(sin(dot(c,vec2(12.9898,78.233)))*43758.5453);}" +
+    // each particle lives 3 to 6 s (its own, from its slot), its age kept as 16 bits (0..1 of its life)
+    "float dage(vec4 e){return (e.r*65280.+e.g*255.)/65535.;}float life(vec2 pu){return 3.+3.*rnd(pu*7.13+.37);}";
+  var FL_QVS = "attribute vec2 a_pos;varying vec2 vu;void main(){vu=a_pos*.5+.5;gl_Position=vec4(a_pos,0.,1.);}";
+  // one step of the particles: position (uMode 0) or age (uMode 1); both passes take the same reset decision
+  var FL_STEP = FL_COMMON + "uniform sampler2D uP,uA;uniform float uDt,uSeed,uDrop,uMode,uAgeK;uniform vec2 uW0,uW1;varying vec2 vu;" +
+    "void main(){vec2 p=dpos(texture2D(uP,vu));vec3 f=fv(p);float sp=length(f.xy);" +
+    " float ag=dage(texture2D(uA,vu));bool r=ag>=.999||rnd(vu+uSeed)<uDrop||p.x<uW0.x||p.y<uW0.y||p.x>uW1.x||p.y>uW1.y||f.z<.05||sp<.01;" +
+    " if(uMode<.5){vec2 q=r?mix(uW0,uW1,vec2(rnd(vu*1.37+uSeed+.11),rnd(vu*2.71+uSeed+.53))):p+vec2(f.x,-f.y)*uDt/uSpanM;gl_FragColor=epos(q);}" +
+    " else{float a2=r?0.:min(1.,ag+uAgeK/life(vu));gl_FragColor=epos(vec2(a2,0.));}}";
+  // the trail: the path back from the particle along the flow, uK points (each fragment: one point of one particle)
+  var FL_TRAIL = FL_COMMON + "uniform sampler2D uP,uA;uniform float uH,uK1,uR;" +
+    "void main(){vec2 ij=floor(gl_FragCoord.xy);float col=floor(ij.x/uK1),j=ij.x-col*uK1;vec2 pu=(vec2(col,ij.y)+.5)/uR;" +
+    " vec2 p=dpos(texture2D(uP,pu));float h=uH*min(1.,dage(texture2D(uA,pu))*life(pu)/1.2);" +
+    " for(int i=0;i<" + FL_KMAX + ";i++){if(float(i)>=j)break;vec3 f=fv(p);if(f.z<.02)break;p-=vec2(f.x,-f.y)*h/uSpanM;}" +
+    " gl_FragColor=epos(p);}";
+  var FL_VS = "attribute vec3 a_s;attribute vec2 a_id;" + TOWORLD +
+    "uniform sampler2D uV0,uV1,uTr,uP,uA,uHm;uniform float uFr,uHmax,uZr,uK,uK1,uR,uPx,uVcap;uniform vec2 uRx,uRy,uSpanM,uRes;varying float vs,va,vh,vq;" +
+    "float rnd(vec2 c){return fract(sin(dot(c,vec2(12.9898,78.233)))*43758.5453);}float dage(vec4 e){return (e.r*65280.+e.g*255.)/65535.;}float life(vec2 pu){return 3.+3.*rnd(pu*7.13+.37);}" +
+    "vec2 dpos(vec4 e){return vec2(e.r*65280.+e.g*255.,e.b*65280.+e.a*255.)/65535.;}" +
+    "vec3 fv(vec2 uv){vec4 a=texture2D(uV0,uv),b=texture2D(uV1,uv);float wa=step(.5,a.a),wb=step(.5,b.a);" +
+    " vec2 va=vec2(mix(uRy.x,uRy.y,a.g),mix(uRx.x,uRx.y,a.r))*wa,vb=vec2(mix(uRy.x,uRy.y,b.g),mix(uRx.x,uRx.y,b.r))*wb;" +
+    " return vec3(mix(va,vb,uFr),mix(a.b*wa,b.b*wb,uFr)*uHmax);}" +
+    "vec2 tp(float j){return dpos(texture2D(uTr,(vec2(a_id.x*uK1+j,a_id.y)+.5)/vec2(uR*uK1,uR)));}" +
+    "vec4 at(vec2 p){vec4 h=texture2D(uHm,p);float z=u_zmin+(h.r+h.g/256.)*uZr+fv(p).z+.08;vec2 m=(p-.5)*uSpanM;return proj(vec3(m.x,z,m.y));}" +
+    "void main(){vs=0.;va=0.;vh=0.;vq=0.;gl_Position=vec4(9.,9.,9.,1.);vec2 pu=(a_id+.5)/uR,p0=dpos(texture2D(uP,pu));vec3 f=fv(p0);float sp=length(f.xy),lf=life(pu),as=dage(texture2D(uA,pu))*lf;" +
+    " if(f.z<.05||sp<.01||as<=0.)return;" +
+    " float j=a_s.x;vec4 A=at(tp(j)),B=at(tp(j+1.));if(A.w<=0.||B.w<=0.)return;" +
+    " vec2 dd=(A.xy/A.w-B.xy/B.w)*uRes*.5;float sl=length(dd);if(sl<.15*uPx)return;" +     // from the older point B to the newer A
+    " vec2 u=dd/sl,n=vec2(-u.y,u.x);float g=(j+1.-a_s.z)/uK;" +                    // 0 at the particle, 1 at the end of the trail
+    " float w=mix(1.15,.35,g)*uPx;vec4 P=a_s.z>.5?A:B;P.xy+=n*a_s.y*w*2./uRes*P.w;vq=a_s.y;" +
+    " P.xy+=u*(a_s.z>.5?.3:-.3)*uPx*2./uRes*P.w;" +                                  // overlap the segments a little (no gaps at bends)
+    // fades in at birth and out at the end of its life, so particles do not pop in and out
+    " gl_Position=P;vs=min(sp/uVcap,1.);va=.95*pow(1.-g,1.2)*smoothstep(0.,.5,as)*(1.-smoothstep(lf-.9,lf,as));vh=1.-g;}";
+  var FL_FS = FHEAD + "varying float vs,va,vh,vq;" +
+    "void main(){float t=clamp(vs,0.,1.);vec3 c0=vec3(.92,.97,1.),c1=vec3(1.,.93,.55),c2=vec3(.99,.66,.29),c3=vec3(.94,.33,.16),c4=vec3(.80,.08,.17);" +
+    " vec3 c=t<.25?mix(c0,c1,t*4.):t<.5?mix(c1,c2,t*4.-1.):t<.75?mix(c2,c3,t*4.-2.):mix(c3,c4,t*4.-3.);" +
+    // a sharp core about one pixel wide with a faint glow either side (anti-aliased edges)
+    " float q=abs(vq),k=max(1.-smoothstep(.22,.55,q),.32*(1.-q)*(1.-q));" +
+    " c=mix(c,vec3(1.),.35*pow(vh,6.));gl_FragColor=vec4(c,va*k);}";       // the particle itself a touch brighter
   // rain: streaks around the eye (two boxes: near and far), as in the card
   var RAIN_VS = "attribute float a_k,a_i;" + TOWORLD +
     "uniform vec3 uE;uniform float uT0,uAsp,uSpanM;uniform vec3 uVel,uBox;varying float va,vs;" +
@@ -1336,7 +1394,7 @@
     // terrain
     p = this.P.ter; this._common(p, U);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, v.satelliteTex || v.hillshadeTex); gl.uniform1i(p.u("uSat"), 0);
-    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, v.heightmapTex); gl.uniform1i(p.u("uHm"), 1);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.hmS || v.heightmapTex); gl.uniform1i(p.u("uHm"), 1);
     gl.uniform2f(p.u("uTx"), 1 / m.width, 1 / m.height); gl.uniform1f(p.u("uZr"), m.z_max - m.z_min);
     gl.uniform1f(p.u("uZmin"), m.z_min); gl.uniform1f(p.u("uCell"), m.cellsize);
     gl.uniform1f(p.u("uHasSat"), v.satelliteTex && v.useSatellite ? 1 : 0);
@@ -1351,9 +1409,9 @@
     } else this._drawGround(U);
     off(gl, ls, ext);
     // grass near the eye (main view only, close to the ground)
-    if (!U.mirror && U.grass && this.P.grass && !this.imp) {
+    if (!U.mirror && U.grass && this.P.grass) {
       var G = this.grass; p = this.P.grass; this._common(p, U);
-      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, v.heightmapTex); gl.uniform1i(p.u("uHm"), 0);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.hmS || v.heightmapTex); gl.uniform1i(p.u("uHm"), 0);
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, v.satelliteTex || v.hillshadeTex); gl.uniform1i(p.u("uSat"), 1);
       this._bindOr(p, 2);
       gl.uniform1f(p.u("uHasMask"), this.maskTex ? 1 : 0);
@@ -1443,6 +1501,317 @@
               attr(gl, p, "a_m", 1, 48, 32, false, ext), attr(gl, p, "a_t", 3, 48, 36, false, ext)];
     this.drawTiles.forEach(function (t) { gl.drawArrays(gl.TRIANGLES, t[2], t[3]); });
     off(gl, ls, ext);
+  };
+  // river banks without steps (Diogo, 27 Dec 2026: "a very triangular water-margins contact"). Where the bare-earth
+  // model has a steep bank at an angle to its grid, the top of the bank follows the 2 m cells in steps, and the water
+  // against it was drawn as a row of teeth. A cell right at such a step (a drop of 1 m or more within 4 m, top and
+  // bottom each nearly level, so not an ordinary slope) gets the height of the bank's smoothed line: the share of
+  // "top" cells around it, Gaussian over about 2.5 m, moves it between the bottom and the top. The bank stays as
+  // steep and both sides keep their own heights. Only the ground as drawn and the water's shore line use this: the
+  // water level and depth still come from the model's own heights (the level field keeps the original texture).
+  Realistic.prototype._smoothShore = function () {
+    var v = this.v, m = v.meta, gl = v.gl, hd = v.heightData, tm = v.terrainMesh;
+    if (!hd || !tm || !m) return;
+    var W = m.width, H = m.height, S = this._shore, i, k, j, q;
+    if (!S) {
+      var zr = (m.z_max - m.z_min) || 1, N = W * H, z = new Float32Array(N), ok = new Uint8Array(N), x, y, a, b;
+      if (hd.length < N * 4) { this._shore = { idx: [], val: [] }; return; }
+      for (i = 0; i < N; i++) { z[i] = (hd[i * 4] + hd[i * 4 + 1] / 256) / 255; ok[i] = hd[i * 4 + 2] > 128 ? 1 : 0; }
+      var st = .8 / zr, big = 1. / zr, K = [], R = 2, sg = 1.1;
+      for (b = -R; b <= R; b++) for (a = -R; a <= R; a++) K.push(a, b, Math.exp(-(a * a + b * b) / (2 * sg * sg)));
+      var idx = [], val = [];
+      for (y = R; y < H - R; y++) for (x = R; x < W - R; x++) {
+        i = y * W + x; if (!ok[i]) continue;
+        var c = z[i], mn = c, mx = c;
+        for (b = -W; b <= W; b += W) for (a = -1; a <= 1; a++) { q = z[i + b + a]; if (q < mn) mn = q; if (q > mx) mx = q; }
+        if (mx - mn < st) continue;
+        var lo = 1e9, hi = -1e9, bad = false;
+        for (k = 0; k < K.length; k += 3) { j = i + K[k + 1] * W + K[k]; if (!ok[j]) { bad = true; break; } q = z[j]; if (q < lo) lo = q; if (q > hi) hi = q; }
+        if (bad || hi - lo < big) continue;
+        var mid = (lo + hi) / 2, sl = 0, nl = 0, sh = 0, nh = 0, s = 0, ws = 0;
+        for (k = 0; k < K.length; k += 3) { q = z[i + K[k + 1] * W + K[k]]; var w = K[k + 2]; ws += w; if (q > mid) { s += w; sh += q * w; nh += w; } else { sl += q * w; nl += w; } }
+        if (!nl || !nh) continue;
+        var L = sl / nl, T = sh / nh, g = (T - L) / (hi - lo), f = Math.max(0, Math.min(1, (g - .6) / .2));   // a step, not a slope
+        if (f <= 0) continue;
+        var t = Math.max(0, Math.min(1, (s / ws - .2) / .6)); t = t * t * (3 - 2 * t);
+        var nz = c > mid ? c - (T - L) * (1 - t) : c + (T - L) * t;
+        idx.push(i); val.push(c + (nz - c) * f);
+      }
+      S = this._shore = { idx: idx, val: val, tm: null };
+      if (idx.length) {
+        var px = new Uint8Array(hd.length); px.set(hd);
+        for (k = 0; k < idx.length; k++) { var e = Math.max(0, Math.min(1, val[k])) * 255, r = Math.floor(e), gg = Math.min(255, Math.round((e - r) * 256)); px[idx[k] * 4] = r; px[idx[k] * 4 + 1] = gg; }
+        var tx = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tx);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, W, H, 0, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        this.hmS = tx;
+      }
+    }
+    if (S.tm === tm || !S.idx.length) { S.tm = tm; return; }
+    S.tm = tm;
+    // the viewer's ground mesh: one vertex every stepX cells (as in its buildTerrainMesh)
+    var small = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) && m.mesh_step_mobile, ms = small ? m.mesh_step_mobile : m.mesh_step;
+    var sx = ms ? Math.max(1, ms | 0) : Math.max(1, Math.floor(W / 430)), sy = ms ? Math.max(1, ms | 0) : Math.max(1, Math.floor(H / 310));
+    if (Math.floor((W - 1) / sx) + 1 !== tm.meshW || Math.floor((H - 1) / sy) + 1 !== tm.meshH || !tm.verts) return;
+    var vb = tm.verts, r0 = 1e9, r1 = -1;
+    for (k = 0; k < S.idx.length; k++) {
+      i = S.idx[k]; var cx = i % W, cy = (i - cx) / W;
+      if (cx % sx || cy % sy) continue;
+      var row = cy / sy; vb[(row * tm.meshW + cx / sx) * 5 + 1] = S.val[k] * v.exaggeration;
+      if (row < r0) r0 = row; if (row > r1) r1 = row;
+    }
+    if (r1 < 0) return;
+    gl.bindBuffer(gl.ARRAY_BUFFER, v.terrainVBO);
+    gl.bufferSubData(gl.ARRAY_BUFFER, r0 * tm.meshW * 20, vb.subarray(r0 * tm.meshW * 5, (r1 + 1) * tm.meshW * 5));
+  };
+  // ---- flow trails (see FL_*): particle state, trail, drawing
+  Realistic.prototype._flowInit = function () {
+    var v = this.v, gl = v.gl, R = MOBILE ? 30 : 46, K = MOBILE ? 12 : 22, self = this;
+    var F = this.flow = { R: R, K: K, cur: 0, P: [], A: [], FB: [], T: null, TF: null, t: performance.now() };
+    var tex = function (w, h, data) {
+      var t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, data); return t;
+    };
+    var fb = function (t) { var f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); return f; };
+    var rp = new Uint8Array(R * R * 4); for (var i = 0; i < rp.length; i++) rp[i] = Math.random() * 256 | 0;
+    var prev = gl.getParameter(gl.FRAMEBUFFER_BINDING);
+    for (var k = 0; k < 2; k++) {
+      F.P.push(tex(R, R, rp)); F.A.push(tex(R, R, new Uint8Array(R * R * 4)));
+      F.FB.push({ p: fb(F.P[k]), a: fb(F.A[k]) });
+    }
+    F.T = tex(R * (K + 1), R, null); F.TF = fb(F.T);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, prev);
+    this.P.flStep = compile(gl, FL_QVS, FL_STEP); this.P.flTrail = compile(gl, FL_QVS, FL_TRAIL); this.P.flDraw = compile(gl, FL_VS, FL_FS);
+    var g = [], ids = [];
+    for (var j = 0; j < K; j++) [[0, -1, 0], [0, -1, 1], [0, 1, 1], [0, -1, 0], [0, 1, 1], [0, 1, 0]].forEach(function (q) { g.push(j, q[1], q[2]); });
+    for (var y = 0; y < R; y++) for (var x = 0; x < R; x++) ids.push(x, y);
+    F.gb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, F.gb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(g), gl.STATIC_DRAW);
+    F.ib = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, F.ib); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(ids), gl.STATIC_DRAW);
+    F.qb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, F.qb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, 1, 1, -1, -1, 1, 1, -1, 1]), gl.STATIC_DRAW);
+  };
+  Realistic.prototype._flowFields = function (p, S) {
+    var v = this.v, gl = v.gl, m = v.meta;
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, S.velTex); gl.uniform1i(p.u("uV0"), 0);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, S.velTexNext); gl.uniform1i(p.u("uV1"), 1);
+    gl.uniform1f(p.u("uFr"), v.timeFrac || 0); gl.uniform1f(p.u("uHmax"), m.h_max);
+    gl.uniform2f(p.u("uRx"), m.vx_min, m.vx_max); gl.uniform2f(p.u("uRy"), m.vy_min, m.vy_max);
+    gl.uniform2f(p.u("uSpanM"), m.width * m.cellsize, m.height * m.cellsize);
+  };
+  Realistic.prototype._drawFlow = function (S, U) {
+    var v = this.v, gl = v.gl, m = v.meta, ext = this.inst, c = v.camera, p, l;
+    if (!this.flow) this._flowInit();
+    var F = this.flow, R = F.R, K = F.K, now = performance.now(), dtw = Math.min(.05, Math.max(0, (now - F.t) / 1000)); F.t = now;
+    // scale of the view: pixels per metre at the point looked at
+    var spanM = m.height * m.cellsize, SX = m.width * m.cellsize, SZ = spanM, wl = U.wl != null && U.wl > -1e3 ? U.wl : m.z_min;
+    var dist = Math.max(c.ground ? 0 : c.distance * spanM, U.eyeM[1] - wl, c.ground ? 12 : 15);
+    var cssW = (v.canvas && v.canvas.clientWidth) || innerWidth, cssH = (v.canvas && v.canvas.clientHeight) || innerHeight;
+    var ppm = cssH / (2 * dist * Math.tan((c.fov || .9) / 2)), px = S.cw / cssW;
+    // speed-up: a current of 0.3 m/s crosses about 60 screen pixels a second, rounded to 1-2-5
+    var su = 200 / ppm, nice = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000], sp = nice[0];
+    for (var i = 0; i < nice.length; i++) if (nice[i] <= su * 1.4) sp = nice[i];
+    this.flowSpeedUp = sp;
+    // where new particles appear: a square of 1.5 screens around the point looked at (ahead of you at eye level)
+    // in a low view the water between you and that point shows too: the square then reaches back towards the eye
+    var Wm = 1.5 * Math.max(cssW, cssH) / ppm, tx, tz;
+    if (c.ground) { tx = U.eyeM[0] + U.fw[0] * Wm * .45; tz = U.eyeM[2] + U.fw[2] * Wm * .45; }
+    else {
+      var gx = c.target[0] / U.m2w, gz = c.target[2] / U.m2w, de = Math.hypot(gx - U.eyeM[0], gz - U.eyeM[2]);
+      Wm = Math.max(Wm, de * 1.6); tx = U.eyeM[0] + (gx - U.eyeM[0]) * .75; tz = U.eyeM[2] + (gz - U.eyeM[2]) * .75;
+      if (de < 1) { tx = gx; tz = gz; }
+    }
+    Wm = Math.min(Math.max(SX, SZ), Wm);
+    var w0x = (tx - Wm / 2) / SX + .5, w0y = (tz - Wm / 2) / SZ + .5, w1x = (tx + Wm / 2) / SX + .5, w1y = (tz + Wm / 2) / SZ + .5;
+    var prevFB = gl.getParameter(gl.FRAMEBUFFER_BINDING), vp = gl.getParameter(gl.VIEWPORT), blend = gl.isEnabled(gl.BLEND);
+    gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.depthMask(false);
+    var nx = 1 - F.cur, seed = Math.random();
+    p = this.P.flStep; gl.useProgram(p); this._flowFields(p, S);
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, F.P[F.cur]); gl.uniform1i(p.u("uP"), 2);
+    gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, F.A[F.cur]); gl.uniform1i(p.u("uA"), 3);
+    gl.uniform1f(p.u("uDt"), dtw * sp); gl.uniform1f(p.u("uSeed"), seed); gl.uniform1f(p.u("uDrop"), 0);
+    gl.uniform1f(p.u("uAgeK"), dtw); gl.uniform2f(p.u("uW0"), w0x, w0y); gl.uniform2f(p.u("uW1"), w1x, w1y);
+    gl.bindBuffer(gl.ARRAY_BUFFER, F.qb); l = attr(gl, p, "a_pos", 2, 0, 0, false, ext);
+    gl.viewport(0, 0, R, R);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, F.FB[nx].p); gl.uniform1f(p.u("uMode"), 0); gl.drawArrays(gl.TRIANGLES, 0, 6);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, F.FB[nx].a); gl.uniform1f(p.u("uMode"), 1); gl.drawArrays(gl.TRIANGLES, 0, 6);
+    off(gl, [l], ext); F.cur = nx;
+    // the trails: the last 2.4 s of the (sped-up) path, K steps back along the flow
+    p = this.P.flTrail; gl.useProgram(p); this._flowFields(p, S);
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, F.P[F.cur]); gl.uniform1i(p.u("uP"), 2);
+    gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, F.A[F.cur]); gl.uniform1i(p.u("uA"), 3);
+    gl.uniform1f(p.u("uH"), sp * 2.4 / K); gl.uniform1f(p.u("uK1"), K + 1); gl.uniform1f(p.u("uR"), R);
+    gl.bindBuffer(gl.ARRAY_BUFFER, F.qb); l = attr(gl, p, "a_pos", 2, 0, 0, false, ext);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, F.TF); gl.viewport(0, 0, R * (K + 1), R); gl.drawArrays(gl.TRIANGLES, 0, 6);
+    off(gl, [l], ext);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, prevFB); gl.viewport(vp[0], vp[1], vp[2], vp[3]); gl.enable(gl.DEPTH_TEST);
+    // draw
+    p = this.P.flDraw; this._common(p, U); this._flowFields(p, S);
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, F.T); gl.uniform1i(p.u("uTr"), 2);
+    gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, F.P[F.cur]); gl.uniform1i(p.u("uP"), 3);
+    gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, F.A[F.cur]); gl.uniform1i(p.u("uA"), 4);
+    gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, v.heightmapTex); gl.uniform1i(p.u("uHm"), 5);
+    gl.uniform1f(p.u("uZr"), m.z_max - m.z_min); gl.uniform1f(p.u("uK"), K); gl.uniform1f(p.u("uK1"), K + 1); gl.uniform1f(p.u("uR"), R);
+    gl.uniform1f(p.u("uPx"), px); gl.uniform2f(p.u("uRes"), S.cw, S.ch); gl.uniform1f(p.u("uVcap"), VEC_SPEED_MAX);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+    gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-2, -2);
+    gl.bindBuffer(gl.ARRAY_BUFFER, F.gb); var l1 = attr(gl, p, "a_s", 3, 12, 0, false, ext);
+    gl.bindBuffer(gl.ARRAY_BUFFER, F.ib); var l2 = attr(gl, p, "a_id", 2, 8, 0, true, ext);
+    ext.drawArraysInstancedANGLE(gl.TRIANGLES, 0, K * 6, R * R);
+    off(gl, [l1, l2], ext);
+    gl.disable(gl.POLYGON_OFFSET_FILL); gl.depthMask(true); if (!blend) gl.disable(gl.BLEND);
+  };
+  Realistic.prototype._mountVec = function () {
+    var self = this, d = document.createElement("div"), row = document.createElement("div"), b = document.createElement("label"), g = document.createElement("div");
+    var st = document.createElement("style");
+    st.textContent = "#rv-dock{position:fixed;right:12px;top:60px;z-index:23;display:flex;flex-direction:column;align-items:flex-end;gap:6px;pointer-events:none}" +
+      "#rv-dock>*{pointer-events:auto}#rv-dock .rw{display:flex;gap:8px;align-items:center}" +
+      "#btn-vec{padding:6px 11px;border-radius:6px;cursor:pointer;font:600 12px/1.2 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#e6ebf2;" +
+      "background:rgba(12,16,24,.86);border:1px solid rgba(150,165,185,.45);display:flex;align-items:center;gap:7px;user-select:none}" +
+      "#btn-vec input{margin:0;width:14px;height:14px;accent-color:#f03b20;cursor:pointer}" +
+      "#vec-leg{background:rgba(12,16,24,.90);color:#e6ebf2;padding:8px 11px;border-radius:6px;font:12px/1.4 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;" +
+      "border:1px solid rgba(150,165,185,.35);width:230px}#vec-leg b{font-weight:600;display:block;margin-bottom:5px}" +
+      "#vec-leg .bar{height:10px;border-radius:2px;border:1px solid #1a1f2b;background:linear-gradient(90deg,#ebf7ff,#ffed8c,#fca84a,#f05429,#cc142b)}" +
+      "#vec-leg .ref{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:11px;color:#c3cbd6}#vec-leg .tk{display:flex;justify-content:space-between;font-size:11px;color:#c3cbd6;margin-top:2px}#vec-leg small{display:block;margin-top:5px;color:#aab4c2;font-size:11px}" +
+      "@media (max-width:640px){#vec-leg{width:200px;font-size:11px;padding:6px 9px}#vec-leg small{font-size:10px}}";
+    document.head.appendChild(st);
+    d.id = "rv-dock"; row.className = "rw"; b.id = "btn-vec"; g.id = "vec-leg"; g.hidden = true;
+    b.innerHTML = '<input type="checkbox"><span></span>';
+    var ck = b.querySelector("input");
+    ck.addEventListener("change", function () { self.vecOn = ck.checked; self._vecUi(); });
+    // at the top, left of the city's "Streets - when and where" panel (Diogo, 27 Dec 2026: at the bottom they sat under
+    // the viewer's own hints); the legends hang below the buttons
+    row.appendChild(b);
+    if (this.impBtn) { this.impBtn.style.position = "static"; row.appendChild(this.impBtn); }
+    d.appendChild(row); d.appendChild(g);
+    if (this.impLeg) { this.impLeg.style.position = "static"; d.appendChild(this.impLeg); }
+    document.body.appendChild(d); this.dock = d; this.dockRow = row;
+    this.vecBtn = b; this.vecCk = ck; this.vecLeg = g; this._vecUi();
+    window.addEventListener("hashchange", function () { self._vecUi(); });
+  };
+  Realistic.prototype._vecUi = function () {
+    var b = this.vecBtn, g = this.vecLeg; if (!b) return;
+    b.hidden = !this.on; this.vecCk.checked = !!this.vecOn;
+    b.querySelector("span").textContent = txt("Corrente", "Current", "Corriente");
+    b.title = txt("Partículas levadas pela corrente calculada pelo FLUXOS no instante mostrado, com o rasto do seu caminho", "Particles carried by the current computed by FLUXOS at the time shown, with the trail of their path",
+      "Partículas llevadas por la corriente calculada por FLUXOS en el instante mostrado, con el rastro de su camino");
+    g.hidden = !(this.on && this.vecOn);
+    var s = this.flowSpeedUp || null, en = lang === "en";
+    var f = function (x, n) { var t = x.toFixed(n == null ? 1 : n); return en ? t : t.replace(".", ","); };
+    g.innerHTML = "<b>" + txt("Corrente (modelo FLUXOS)", "Current (FLUXOS model)", "Corriente (modelo FLUXOS)") + "</b>" +
+      '<div class="bar"></div><div class="tk"><span>0</span><span>' + f(.25, 2) + "</span><span>" + f(.5) + "</span><span>" + f(.75, 2) + "</span><span>≥ " + f(VEC_SPEED_MAX) + " m/s</span></div>" +
+      (s ? '<div class="ref">' + txt("Movimento acelerado ×" + s, "Motion sped up ×" + s, "Movimiento acelerado ×" + s) + "</div>" : "") +
+      "<small>" + txt("Partículas levadas pela velocidade calculada pelo FLUXOS no instante da barra de tempo; o rasto é o caminho que acabaram de percorrer. Cor = velocidade. Só onde a água tem 5 cm ou mais.",
+        "Particles carried by the velocity computed by FLUXOS at the time on the time bar; the trail is the path they have just followed. Colour = speed. Only where the water is 5 cm deep or more.",
+        "Partículas llevadas por la velocidad calculada por FLUXOS en el instante de la barra de tiempo; el rastro es el camino que acaban de recorrer. Color = velocidad. Solo donde el agua tiene 5 cm o más.") + "</small>";
+    this._vecShown = s;
+  };
+
+  // ---- location map (Diogo, 27 Dec 2026): always on, bottom left; the aerial photo around the eye with the eye as a
+  // dot and what the view sees as a wedge, north up, a scale bar. It widens with the height of the view (300 m around
+  // you at eye level, the whole area from high up). Clicking it moves there (the point looked at, or you at eye level).
+  Realistic.prototype._mountMap = function () {
+    var self = this, v = this.v, cv = document.createElement("canvas"), sz = MOBILE || innerWidth < 640 ? 118 : 172, dpr = Math.min(2, window.devicePixelRatio || 1);
+    cv.id = "rv-map"; cv.width = cv.height = Math.round(sz * dpr);
+    cv.style.cssText = "position:fixed;left:12px;bottom:52px;z-index:22;width:" + sz + "px;height:" + sz + "px;border-radius:6px;cursor:crosshair;" +
+      "border:1px solid rgba(150,165,185,.55);box-shadow:0 2px 10px rgba(0,0,0,.45);background:#1a1f2b";
+    cv.title = txt("Onde está: o ponto é a sua posição, a cunha o que está a ver. Clique para ir para lá.", "Where you are: the dot is your position, the wedge what you see. Click to go there.",
+      "Dónde está: el punto es su posición, la cuña lo que ve. Haga clic para ir allí.");
+    document.body.appendChild(cv);
+    var img = new Image(), m = v.meta;
+    img.onload = function () { self.mapImg = img; };
+    // desktop: the photo the viewer has already downloaded (same address, from the cache); phones: the small copy (memory)
+    img.src = (m.has_satellite ? (m.satellite_m && MOBILE ? "data/satellite_m.jpg" : "data/satellite.jpg") : "data/hillshade.png") + (v._v || "");
+    cv.addEventListener("click", function (e) {
+      var M = self._mapView; if (!M) return;
+      var r = cv.getBoundingClientRect(), xm = M.cx + ((e.clientX - r.left) / r.width - .5) * M.win, zm = M.cz + ((e.clientY - r.top) / r.height - .5) * M.win;
+      var SX = m.width * m.cellsize, SZ = m.height * m.cellsize; if (Math.abs(xm) > SX / 2 || Math.abs(zm) > SZ / 2) return;
+      var c = v.camera, spanM = m.height * m.cellsize, wx = xm / spanM, wz = zm / spanM, gy = v.sampleTerrainAtWorld(wx, wz);
+      if (c.ground) { if (!(v.insideBuilding && v.insideBuilding(wx, wz))) { c.ground.x = wx; c.ground.z = wz; c.ground.goal = null; } }
+      else { c._anim = null; c.target = [wx, gy == null ? c.target[1] : gy, wz]; }
+    });
+    this.mapCv = cv; this.mapSz = sz;
+  };
+  // the forecast page around this view (same site): where its own panels lie over the view, in this view's pixels
+  function hostRect(sel) {
+    try {
+      var fe = window.frameElement; if (!fe || !parent || parent === window) return null;
+      var e = parent.document.querySelector(sel); if (!e || !e.offsetHeight || parent.getComputedStyle(e).display === "none" || parent.getComputedStyle(e).visibility === "hidden") return null;
+      var r = e.getBoundingClientRect(), f = fe.getBoundingClientRect();
+      var o = { left: r.left - f.left, top: r.top - f.top, right: r.right - f.left, bottom: r.bottom - f.top };
+      return o.right > 0 && o.bottom > 0 && o.left < f.width && o.top < f.height ? o : null;
+    } catch (e) { return null; }
+  }
+  // the buttons: in the forecast page, under its animation controls ("Lock view"), following them as they open and close
+  // (Diogo, 27 Dec 2026: at the top right they went under the page's rain, flow and tide panel); alone, beside the city
+  // panel when there is room, else under it (and under the label at the top left)
+  Realistic.prototype._placeDock = function () {
+    var d = this.dock, row = this.dockRow; if (!d || !row) return;
+    // (the row of the controls button and "Lock view": opened, the controls drop down to its right)
+    var vb = hostRect(".viewctl .viewlock") || hostRect(".viewctl"), vt = hostRect(".viewctl .vc-toggle") || vb, vc = vb;
+    if (vc) {
+      var t0 = Math.round(vb.bottom + 8) + "px", l0 = Math.round(Math.max(8, Math.min(vt.left, vb.left))) + "px";
+      if (d.style.top !== t0) d.style.top = t0; if (d.style.left !== l0) d.style.left = l0;
+      d.style.right = "auto"; d.style.alignItems = "flex-start"; row.style.flexDirection = "column"; row.style.alignItems = "flex-start"; return;
+    }
+    d.style.left = ""; d.style.alignItems = ""; row.style.flexDirection = ""; row.style.alignItems = "";
+    var pn = document.getElementById("city-panel"), lb = this.lab, W = innerWidth, rw = row.offsetWidth || 340;
+    var pr = pn && pn.offsetHeight > 0 && getComputedStyle(pn).display !== "none" ? pn.getBoundingClientRect() : null;
+    var lr = lb && !lb.hidden && lb.offsetHeight > 0 ? lb.getBoundingClientRect() : null, top, right;
+    if (pr) {
+      top = pr.top; right = W - pr.left + 8;
+      var leftEdge = W - right - rw;
+      if (lr && lr.bottom > top && leftEdge < lr.right + 8) { top = Math.max(pr.top + Math.min(pr.height, 60), lr.bottom) + 8; right = 12; }
+    } else { top = lr ? lr.bottom + 8 : 12; right = 12; }
+    var t = Math.round(top) + "px", r = Math.round(right) + "px";
+    if (d.style.top !== t) d.style.top = t; if (d.style.right !== r) d.style.right = r;
+  };
+  Realistic.prototype._drawMap = function (U) {
+    var cv = this.mapCv, img = this.mapImg, now = performance.now();
+    if (!cv || now - (this._mapT || 0) < 90) return;
+    this._mapT = now;
+    // above the viewer's controls: the panel when it is open, else its small "Controls" tab
+    var v = this.v, m = v.meta, c = v.camera, tab = document.getElementById("controls-tab"), panel = document.getElementById("controls");
+    var el = tab && !tab.hidden ? tab : panel && panel.style.display !== "none" ? panel : null, top = el ? el.getBoundingClientRect().top : innerHeight - 44;
+    cv.style.bottom = Math.max(52, Math.round(innerHeight - Math.min(top, innerHeight - 44) + 8)) + "px";
+    // in the forecast page its flood-depth map inset sits at the bottom left: then this map goes to the bottom right
+    var ins = hostRect(".panel.inset");
+    if (ins && ins.left < 200 && ins.bottom > innerHeight - 260) { cv.style.left = "auto"; cv.style.right = "12px"; cv.style.bottom = "12px"; }
+    else { cv.style.left = "12px"; cv.style.right = "auto"; }
+    cv.hidden = !this.on;
+    this._placeDock();
+    if (!img || cv.hidden) return;
+    var SX = m.width * m.cellsize, SZ = m.height * m.cellsize, spanM = SZ, ex = U.eyeM[0], ez = U.eyeM[2];
+    var g = v.sampleTerrainAtWorld(ex / spanM, ez / spanM), gm = g == null ? m.z_min : g / U.ky + U.zmin, hag = Math.max(1.7, U.eyeM[1] - gm);
+    var win = Math.max(300, Math.min(Math.max(SX, SZ) * 1.05, Math.max(hag * 5, c.ground ? 0 : c.distance * spanM * 1.4)));
+    var cx = ex, cz = ez;
+    this._mapView = { cx: cx, cz: cz, win: win };
+    var ctx = cv.getContext("2d"), P = cv.width, k = P / win, iw = img.width, ih = img.height;
+    ctx.fillStyle = "#1a1f2b"; ctx.fillRect(0, 0, P, P);
+    // the photo: domain [-SX/2, SX/2] x [-SZ/2, SZ/2] metres, north (negative z) up
+    var x0 = (cx - win / 2 + SX / 2) / SX * iw, y0 = (cz - win / 2 + SZ / 2) / SZ * ih, sw = win / SX * iw, sh = win / SZ * ih;
+    var cx0 = Math.max(0, x0), cy0 = Math.max(0, y0), cx1 = Math.min(iw, x0 + sw), cy1 = Math.min(ih, y0 + sh);
+    if (cx1 > cx0 && cy1 > cy0) ctx.drawImage(img, cx0, cy0, cx1 - cx0, cy1 - cy0, (cx0 - x0) / sw * P, (cy0 - y0) / sh * P, (cx1 - cx0) / sw * P, (cy1 - cy0) / sh * P);
+    // the view: a wedge of the horizontal field of view, the eye as a dot
+    var fw = U.fw, a = Math.atan2(fw[2], fw[0]), hf = Math.atan(Math.tan((c.fov || .9) / 2) * (cv.clientWidth ? innerWidth / Math.max(1, innerHeight) : 1.5)), r = P * .36, x = P / 2, y = P / 2;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.arc(x, y, r, a - hf, a + hf); ctx.closePath();
+    ctx.fillStyle = "rgba(255,214,102,.42)"; ctx.fill(); ctx.strokeStyle = "rgba(12,16,24,.8)"; ctx.lineWidth = Math.max(2, P / 70); ctx.stroke(); ctx.strokeStyle = "#ffd666"; ctx.lineWidth = Math.max(1, P / 150); ctx.stroke();
+    ctx.beginPath(); ctx.arc(x, y, P * .035, 0, 6.2832); ctx.fillStyle = "#fff"; ctx.fill(); ctx.lineWidth = P / 90; ctx.strokeStyle = "#0c1018"; ctx.stroke();
+    // north and a scale bar
+    var fs = Math.round(P * .085);
+    ctx.font = "600 " + fs + "px -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillStyle = "rgba(12,16,24,.75)"; ctx.beginPath(); ctx.arc(P - fs * .9, fs * .9, fs * .68, 0, 6.2832); ctx.fill();
+    ctx.fillStyle = "#e6ebf2"; ctx.fillText("N", P - fs * .9, fs * .92);
+    var nice = [25, 50, 100, 200, 250, 500, 1000, 2000], L = nice[0];
+    for (var i = 0; i < nice.length; i++) if (nice[i] * k <= P * .38) L = nice[i];
+    var bx = P * .06, by = P - P * .07, bl = L * k;
+    ctx.fillStyle = "rgba(12,16,24,.72)"; ctx.fillRect(bx - P * .025, by - fs * 1.35, bl + P * .05, fs * 1.7);
+    ctx.strokeStyle = "#e6ebf2"; ctx.lineWidth = Math.max(1.5, P / 110); ctx.beginPath(); ctx.moveTo(bx, by - P * .02); ctx.lineTo(bx, by); ctx.lineTo(bx + bl, by); ctx.lineTo(bx + bl, by - P * .02); ctx.stroke();
+    ctx.fillStyle = "#e6ebf2"; ctx.font = "500 " + Math.round(fs * .85) + "px -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif";
+    ctx.fillText(L >= 1000 ? L / 1000 + " km" : L + " m", bx + bl / 2, by - fs * .7);
+    if (this.vecOn && this.flowSpeedUp !== this._vecShown) this._vecUi();
   };
   // index buffer over the viewer's terrain vertices taking every k-th row and column
   // ground detail by distance (27 Dec 2026). The viewer's ground mesh is the full DEM everywhere (8 million triangles on
@@ -1566,6 +1935,7 @@
   Realistic.prototype.render = function (S) {
     if (!this.on || !this.ready) return false;
     var v = this.v, gl = S.gl, m = v.meta, ext = this.inst, now = performance.now();
+    if (!this._shore || this._shore.tm !== v.terrainMesh) this._smoothShore();
     var spanM = m.height * m.cellsize, m2w = 1 / spanM, ky = v.exaggeration / (m.z_max - m.z_min), zmin = m.z_min;
     var eyeW = S.eye, eyeM = [eyeW[0] / m2w, eyeW[1] / ky + zmin, eyeW[2] / m2w];
     var vm = v.camera.getViewMatrix(), fw = [-vm[2], -vm[6], -vm[10]], fl = Math.hypot(fw[0], fw[2]) || 1;
@@ -1579,6 +1949,7 @@
     var U = { T: now / 1000, eyeM: eyeM, eyeW: eyeW, clip: -1e5, day: Math.max(0, Math.min(1, (S.sunDir[1] + .12) / .22)),
               storm: Math.max(cloud * .9 - .1, .65 * Math.min(1, rain * 1.6)), cloud: cloud, turb: turb, mvp: S.mvp, iv: S.invVP, m2w: m2w, ky: ky, zmin: zmin, mirror: false };
     U.day = U.day * U.day * (3 - 2 * U.day);
+    U.fw = fw;
     // season for the trees: from the month of the forecast (the page's own date: forecasts are for the coming days)
     if (this._season == null) { var mo = new Date().getMonth(); this._season = [1, 1, .6, .25, 0, 0, 0, 0, 0, .25, .6, 1][mo]; }
     U.season = this._season;
@@ -1609,7 +1980,7 @@
     }
     U.nCars = this.traffic ? this._traffic(now, eyeM) : 0;
     U.nPeople = this.people ? this._walkers(now, eyeM) : 0;
-    U.sm = this.quality >= 1 && !this.imp ? this._shadows(S, U, eyeM, fw) : null;
+    U.sm = this.quality >= 1 ? this._shadows(S, U, eyeM, fw) : null;
     var ge = sampleHeight(v.heightData, m.width, m.height, eyeM[0] / (m.width * m.cellsize) + .5, eyeM[2] / (m.height * m.cellsize) + .5);
     U.grass = this.quality >= 1 && ge && ge.valid !== false && eyeM[1] - (m.z_min + ge.z * (m.z_max - m.z_min)) < 45;
     // mirror of the town in the water near the eye
@@ -1624,7 +1995,7 @@
       this._scene(S, Object.assign({}, U, { mvp: mvpR, iv: ivR, eyeW: eW2, eyeM: [eyeM[0], 2 * lvl - eyeM[1], eyeM[2]], clip: lvl - .05, mirror: true }));
       hasR = true;
     }
-    var film = this.P.ppC && this.quality >= 1 && !this.imp && this._filmTargets(S.cw, S.ch);
+    var film = this.P.ppC && this.quality >= 1 && this._filmTargets(S.cw, S.ch);
     gl.bindFramebuffer(gl.FRAMEBUFFER, film ? this.pp.fb : null); gl.viewport(0, 0, S.cw, S.ch);
     gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.disable(gl.BLEND);
@@ -1637,7 +2008,7 @@
       gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-1, -1);
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, S.velTex); gl.uniform1i(p.u("u_velocity"), 0);
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, S.velTexNext); gl.uniform1i(p.u("u_velocity_next"), 1);
-      gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, v.heightmapTex); gl.uniform1i(p.u("u_heightmap"), 2);
+      gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.hmS || v.heightmapTex); gl.uniform1i(p.u("u_heightmap"), 2);
       gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, hasR ? this.rTex : v.heightmapTex); gl.uniform1i(p.u("uR"), 3);
       gl.uniform1f(p.u("u_time_frac"), v.timeFrac || 0); gl.uniform1f(p.u("u_h_max"), m.h_max);
       gl.uniform1f(p.u("u_z_range"), m.z_max - m.z_min); gl.uniform1f(p.u("u_exaggeration"), v.exaggeration);
@@ -1658,10 +2029,13 @@
       off(gl, ls, ext);
       gl.disable(gl.POLYGON_OFFSET_FILL); gl.depthMask(true); gl.disable(gl.BLEND);
     }
-    if (this.imp) {                                // the building shells, see-through, over the water
+    if (this.vecOn && m.h_max > 0) this._drawFlow(S, U);  // flow trails, on the water
+    this._drawMap(U);
+    if (this.imp) {                                // flooded buildings: the class tint and water line over their own faces
       gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+      gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-1, -2);
       this._drawBld(S, U, 2);
-      gl.depthMask(true); gl.disable(gl.BLEND);
+      gl.disable(gl.POLYGON_OFFSET_FILL); gl.depthMask(true); gl.disable(gl.BLEND);
     }
     // falling rain, only when the forecast has rain
     if (rain > .01 && !this.imp) {
@@ -1793,6 +2167,7 @@
     }
     if (l) { l.hidden = !this.on; l.textContent = this.label(); }
     if (this.impBtn) this._impUi();
+    if (this.vecBtn) this._vecUi();
   };
   Realistic.prototype.mount = function () {
     var self = this, b = document.createElement("button"), l = document.createElement("div");
@@ -1813,6 +2188,8 @@
     document.body.appendChild(l);              // no switch: the realistic view is the 3-D view
     this.lab = l; this.ui();
     this._mountImp();
+    this._mountVec();
+    this._mountMap();
     window.addEventListener("hashchange", function () { lang = (location.hash.match(/lang=(pt|en|es)/) || [0, lang])[1]; self.ui(); });
   };
 
@@ -1850,14 +2227,14 @@
     b.hidden = !this.on;
     b.classList.toggle("active", !!this.imp); b.setAttribute("aria-pressed", this.imp ? "true" : "false");
     b.innerHTML = '<span class="sw"></span>' + txt("Edifícios inundados", "Flooded buildings", "Edificios inundados");
-    b.title = txt("Mostrar os edifícios transparentes, coloridos pela profundidade da água junto às fachadas no instante mostrado",
-      "Show buildings see-through, coloured by the water depth next to their walls at the time shown",
-      "Mostrar los edificios transparentes, coloreados por la profundidad del agua junto a las fachadas en el instante mostrado");
+    b.title = txt("Colorir os edifícios com água junto às fachadas, pela profundidade no instante mostrado",
+      "Tint the buildings with water next to their walls, by the depth at the time shown",
+      "Colorear los edificios con agua junto a las fachadas, por la profundidad en el instante mostrado");
     g.hidden = !(this.on && this.imp);
     var en = lang === "en";
     g.innerHTML = "<b>" + txt("Água junto às fachadas", "Water next to the walls", "Agua junto a las fachadas") + "</b>" +
       IMP_CLS.map(function (c) { return '<div class="r"><i style="background:' + c[0] + '"></i>' + (en ? c[2] : c[1]) + "</div>"; }).join("") +
-      '<div class="r"><i style="background:rgba(200,205,212,.35)"></i>' + txt("sem água (< 0,1 m)", "dry (< 0.1 m)", "sin agua (< 0,1 m)") + "</div>" +
+      '<div class="r"><i style="background:transparent;border-color:#8a93a3"></i>' + txt("sem cor: sem água (< 0,1 m)", "no tint: dry (< 0.1 m)", "sin color: sin agua (< 0,1 m)") + "</div>" +
       '<div class="r"><i style="background:#fff;height:2px;border:0"></i>' + txt("nível da água na fachada", "water level on the wall", "nivel del agua en la fachada") + "</div>" +
       "<small>" + txt("Instante mostrado na barra de tempo. Árvores, carros e pessoas ocultos.",
         "At the time shown on the time bar. Trees, cars and people hidden.",
