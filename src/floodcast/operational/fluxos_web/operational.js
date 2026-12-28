@@ -519,14 +519,14 @@
     if (k === curLayer) return;
     curLayer = k;
     if (k === "depth") {   // back to the live water view from a draped static layer
-      if (draped) { viewer.satelliteTex = baseSat; viewer.useSatellite = baseUse; draped = false; }
+      if (draped) { viewer.satelliteTex = baseSat; viewer.useSatellite = baseUse; draped = false; viewer._draped = false; }
       viewer.showWater = true; waterBtn();
       return;
     }
     function apply(tex) {
       if (curLayer !== k) return;   // the user moved on while the image loaded
       if (!draped) { baseSat = viewer.satelliteTex; baseUse = viewer.useSatellite; draped = true; }   // remember the real ground
-      viewer.satelliteTex = tex; viewer.useSatellite = true; viewer.showWater = false; waterBtn();
+      viewer.satelliteTex = tex; viewer.useSatellite = true; viewer._draped = true; viewer.showWater = false; waterBtn();
     }
     if (layerTex[k]) { apply(layerTex[k]); return; }
     Promise.all([img("data/" + (SMALL && viewer.meta.satellite_m ? viewer.meta.satellite_m : "satellite.jpg") + (viewer._v || "")).catch(function () { return img("data/hillshade.png"); }),

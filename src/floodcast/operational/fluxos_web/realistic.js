@@ -1232,10 +1232,12 @@
     return T.cars.length;
   };
 
-  Realistic.prototype._bindOr = function (p, unit) {
-    var gl = this.v.gl, o = this.meta && this.meta.ortho;
-    gl.uniform1f(p.u("uHasOr"), this.orTex && o ? 1 : 0);
-    if (!this.orTex || !o) return;
+  Realistic.prototype._bindOr = function (p, unit, keep) {
+    // a page layer (arrival, hazard, duration, likelihood) is draped into the satellite texture:
+    // the town photo would hide it, so it steps aside until the page goes back to depth
+    var gl = this.v.gl, o = this.meta && this.meta.ortho, on = !!(this.orTex && o && (keep || !this.v._draped));   // roofs (keep) stay photographic
+    gl.uniform1f(p.u("uHasOr"), on ? 1 : 0);
+    if (!on) return;
     gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, this.orTex); gl.uniform1i(p.u("uOr"), unit);
     gl.uniform4f(p.u("uOrBox"), o.box[0], o.box[1], o.box[2], o.box[3]);
   };
@@ -2046,7 +2048,7 @@
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, S.velTexNext); gl.uniform1i(p.u("uVel2"), 1);
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, v.heightmapTex); gl.uniform1i(p.u("uHm"), 2);
     gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, this.signTex || v.heightmapTex); gl.uniform1i(p.u("uSign"), 3);
-    this._bindOr(p, 4);
+    this._bindOr(p, 4, true);
     gl.uniform1f(p.u("uFrac"), v.timeFrac || 0); gl.uniform1f(p.u("uHmax"), m.h_max || 0);
     gl.uniform1f(p.u("uZr"), m.z_max - m.z_min); gl.uniform1f(p.u("uZmin"), m.z_min);
     gl.uniform2f(p.u("uSpan"), m.width * m.cellsize, m.height * m.cellsize);
