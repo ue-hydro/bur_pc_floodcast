@@ -120,7 +120,7 @@
   (function () {
     var st = document.createElement("style");
     st.textContent = "html.fc-peek #city-panel,html.fc-peek #real-label,html.fc-peek #controls-tab,html.fc-peek #controls," +
-      "html.fc-peek #btn-real{display:none!important}" +
+      "html.fc-peek #btn-real,html.fc-peek #rv-dock,html.fc-peek #rv-map,html.fc-peek #rv-probe{display:none!important}" +
       // phones in full screen: page buttons sit at the top corners and the time top-centre
       "@media (max-width:600px){html:not(.fc-peek) #city-panel{top:64px!important;right:8px!important;width:min(292px,calc(100vw - 16px))!important}" +
       "html:not(.fc-peek) #real-label{top:auto!important;bottom:100px!important;transition:opacity 1s}" +

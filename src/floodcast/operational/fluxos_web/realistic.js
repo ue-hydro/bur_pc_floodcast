@@ -205,15 +205,15 @@
     " vec3 cc=d<.10?vec3(.78,.80,.83):d<.5?vec3(1.,.894,.361):d<1.?vec3(1.,.569,0.):vec3(.878,0.,.302);float wetb=step(.10,d);" +
     // the buildings keep their full 3-D look (Diogo, 27-28 Dec 2026), with their outline drawn and a see-through cover by the
     // water next to the walls, in the classes of the 2-D Buildings layer: blue under 10 cm, yellow 0.1-0.5 m, orange
-    // 0.5-1 m, red over 1 m (the worst, blinking); the water line drawn on the facades
+    // 0.5-1 m, red over 1 m; every flooded class blinks (Diogo, 28 Dec 2026); the water line drawn on the facades
     " float eg=0.,bl=.5+.5*sin(uT*5.);" +
     " if(mt<.5){float H=floor(tf.z/1000.+.0001)/10.,L=mod(tf.z,1000.),x=q.x*L,y=q.y,ex=fwidth(x)*1.3+.02,ey=fwidth(y)*1.3+.02;" +
     "  eg=max(max(1.-step(ex,x),1.-step(ex,L-x)),max(1.-step(ey,y),1.-step(ey,H-y)));" +
     "  float wl=1.-smoothstep(0.,fwidth(w.y)*1.5+.01,abs(w.y-lw));if(wetb>.5&&wl>.01&&eg<.5)return vec4(1.,1.,1.,.95*wl);}" +
     " else eg=1.-step(fwidth(q.y)*1.3+.03,q.y);" +
-    " float k=d<.10?0.:d<.5?1.:d<1.?2.:3.,bk=k>2.5?.45+.55*bl:1.;" +
+    " float k=d<.10?0.:d<.5?1.:d<1.?2.:3.,bk=k>.5?.45+.55*bl:1.;" +
     " vec3 col=k<.5?vec3(.16,.42,.86):k<1.5?vec3(1.,.86,.16):k<2.5?vec3(1.,.52,.0):vec3(.92,.08,.12);" +
-    " if(eg>.5)return k<.5?vec4(.70,.85,1.,.85):vec4(mix(col,vec3(1.),k>2.5?.45*bl:.25),.95);" +
+    " if(eg>.5)return k<.5?vec4(.70,.85,1.,.85):vec4(mix(col,vec3(1.),.45*bl),.95);" +
     " float al=k<.5?(mt<.5?.30:.26):(mt<.5&&w.y<lw?.62:.48)*bk;" +
     " return vec4(col,al);}" +
     // irregular hand-laid stones (calcada, granite setts): cells of a jittered grid, the nearest centre wins;
@@ -1725,6 +1725,7 @@
       "#rv-dock .rv-mini{max-width:min(300px,calc(100vw - 40px));background:rgba(12,16,24,.80);color:#d9cfae;padding:4px 9px;border-radius:6px;cursor:pointer;" +
       "font:11px/1.35 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;border:1px solid rgba(201,138,0,.45);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}" +
       "#rv-dock .rv-mini::before{content:'ⓘ ';color:#f1c36b}#rv-dock .rv-mini.open{white-space:normal}" +
+      "#rv-dock #real-label.rv-mini{position:static!important;top:auto!important;bottom:auto!important;left:auto!important;opacity:1!important}" +
       "#btn-vec{padding:6px 11px;border-radius:6px;cursor:pointer;font:600 12px/1.2 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#e6ebf2;" +
       "background:rgba(12,16,24,.86);border:1px solid rgba(150,165,185,.45);display:flex;align-items:center;gap:7px;user-select:none}" +
       "#btn-vec input{margin:0;width:14px;height:14px;accent-color:#f03b20;cursor:pointer}" +
@@ -1800,6 +1801,9 @@
     try {
       var fe = window.frameElement; if (!fe || !parent || parent === window) return null;
       var e = parent.document.querySelector(sel); if (!e || !e.offsetHeight || parent.getComputedStyle(e).display === "none" || parent.getComputedStyle(e).visibility === "hidden") return null;
+      // in full screen (or the page's full-window fallback) only what is inside the 3-D view's box is drawn
+      var pd = parent.document, wrap = fe.closest && fe.closest(".webglwrap"), fsE = pd.fullscreenElement || pd.webkitFullscreenElement;
+      if ((fsE && !fsE.contains(e)) || (wrap && wrap.classList.contains("wg-fs") && !wrap.contains(e))) return null;
       var r = e.getBoundingClientRect(), f = fe.getBoundingClientRect();
       var o = { left: r.left - f.left, top: r.top - f.top, right: r.right - f.left, bottom: r.bottom - f.top };
       return o.right > 0 && o.bottom > 0 && o.left < f.width && o.top < f.height ? o : null;
@@ -1824,8 +1828,12 @@
     var vb = hostRect(".viewctl .viewlock") || hostRect(".viewctl"), vt = hostRect(".viewctl .vc-toggle") || vb;
     if (vb) {
       var clock = hostRect(".clockbadge.wg"), fsb = hostRect(".wgfs"), ins = hostRect(".panel.inset"), hint = hostRect(".wg-hint"), side = hostRect(".fs-side");
-      var left = Math.max(8, Math.min(vt.left, vb.left)), rE = side && side.left > W / 2 ? side.left - 8 : W - 12;
+      // the Streets panel stays at the far right; in full screen the page puts its rain/flow/tide panel to its left (wide
+      // screens) or at the bottom right (narrower ones), never in the Streets panel's place (Diogo, 28 Dec 2026)
+      var left = Math.max(8, Math.min(vt.left, vb.left)), rE = W - 12, sideLow = side && side.top > H * .4 && side.right > W - 320;
       var msz = cv ? cv.offsetHeight || this.mapSz : 0, insL = ins && ins.left < W / 2 && ins.bottom > H - 300;
+      if (W < 560) { this._layoutPhone(vb, side, sideLow, fsb, clock, hint, msz); return; }
+      setS(row, "flexWrap", ""); if (this.dockB) setS(this.dockB, "marginTop", ""); if (pn) setI(pn, "width", ""); if (cv) setS(cv, "display", "");
       // the location map: bottom left (bottom right while the page still shows its 4.2 map there), above the mouse hint
       // where they would meet
       var mL = insL ? rE - msz : left, mB = 12;
@@ -1833,7 +1841,8 @@
       if (cv) { if (insL) { setS(cv, "left", "auto"); setS(cv, "right", px(W - rE)); } else { setS(cv, "left", px(left)); setS(cv, "right", "auto"); } setS(cv, "bottom", px(mB)); }
       // left column: tick boxes, note, legends; down to the 4.2 map or the location map
       var top = vb.bottom + 8, bot = insL ? ins.top - 8 : H - mB - msz - 10;
-      var pl = pn && pn.offsetHeight ? pn.getBoundingClientRect().left : W, two = left + 175 + 240 < Math.min(pl, rE) - 12;
+      var pl = pn && pn.offsetHeight ? pn.getBoundingClientRect().left : W, sl = side && !sideLow ? side.left : W;
+      var two = left + 175 + 240 < Math.min(pl, rE, sl) - 12;
       setS(d, "top", px(top)); setS(d, "left", px(left)); setS(d, "right", "auto"); setS(d, "alignItems", "flex-start");
       setS(d, "flexDirection", two ? "row" : "column"); setS(d, "maxHeight", px(Math.max(80, bot - top))); setS(d, "overflowY", "auto");
       setS(row, "flexDirection", "column"); setS(row, "alignItems", "flex-start");
@@ -1842,6 +1851,7 @@
       // right column: the Streets panel, under the clock and the full-screen button, down to the map (if there) or the hint
       var tR = 12; if (clock && clock.right > rE - 260) tR = Math.max(tR, clock.bottom + 8); if (fsb && fsb.right > rE - 300) tR = Math.max(tR, fsb.bottom + 8);
       var bR = H - 12; if (insL && cv) bR = H - mB - msz - 10; if (hint && hint.right > rE - 300) bR = Math.min(bR, hint.top - 8);
+      if (sideLow) bR = Math.min(bR, side.top - 8);
       if (pn) { setI(pn, "top", px(tR)); setI(pn, "right", px(W - rE)); setI(pn, "maxHeight", px(Math.max(60, bR - tR))); setI(pn, "overflowY", "auto"); }
       return;
     }
@@ -1862,6 +1872,28 @@
       if (lr && lr.bottom > t && W - r - rw < lr.right + 8) { t = Math.max(pr.top + Math.min(pr.height, 60), lr.bottom) + 8; r = 12; }
     } else { t = lr ? lr.bottom + 8 : 12; r = 12; }
     setS(d, "top", px(t)); setS(d, "right", px(r));
+  };
+  // phones (the page's 3-D view in full screen, or a narrow window): from the top, the two tick boxes side by side under the
+  // controls button, the Streets panel across, the legends under it down to the page's rain/flow/tide panel, and the location
+  // map above that panel at the bottom left when there is room for it (else hidden)
+  Realistic.prototype._layoutPhone = function (vb, side, sideLow, fsb, clock, hint, msz) {
+    var d = this.dock, row = this.dockRow, cv = this.mapCv, lb = this.lab, pn = document.getElementById("city-panel"), W = innerWidth, H = innerHeight;
+    var px = function (x) { return Math.round(x) + "px"; };
+    var top = Math.max(vb.bottom, fsb ? fsb.bottom : 0, clock ? clock.bottom : 0) + 8, low = sideLow ? side.top - 8 : (hint ? hint.top - 8 : H - 12);
+    setS(d, "top", px(top)); setS(d, "left", "8px"); setS(d, "right", "auto"); setS(d, "alignItems", "flex-start"); setS(d, "flexDirection", "column");
+    setS(row, "flexDirection", "row"); setS(row, "flexWrap", "wrap"); setS(row, "alignItems", "center");
+    if (lb && lb.parentNode !== this.dockA) { this._labCss = this._labCss || lb.style.cssText; this.dockA.appendChild(lb); lb.className = "rv-mini"; lb.style.cssText = ""; }
+    if (lb) setS(lb, "maxWidth", px(W - 24));
+    var rb = row.getBoundingClientRect(), aB = this.dockA.getBoundingClientRect().bottom, pT = aB + 8, pH = 0;
+    if (pn) { setI(pn, "top", px(pT)); setI(pn, "right", "8px"); setI(pn, "width", px(W - 16)); setI(pn, "maxHeight", px(Math.max(60, (low - pT) * .5))); setI(pn, "overflowY", "auto"); pH = pn.offsetHeight; }
+    if (this.dockB) setS(this.dockB, "marginTop", px(pH + 8));
+    setS(d, "maxHeight", px(Math.max(60, low - top))); setS(d, "overflowY", "auto");
+    if (cv) {
+      var db = d.getBoundingClientRect(), roomTop = Math.max(db.top + Math.min(d.scrollHeight, low - top), pT + pH) + 8;
+      var mB = sideLow ? H - side.top + 8 : (hint ? H - hint.top + 8 : 12);
+      var fits = H - mB - msz >= roomTop;
+      setS(cv, "display", fits ? "" : "none"); setS(cv, "left", "8px"); setS(cv, "right", "auto"); setS(cv, "bottom", px(mB));
+    }
   };
   Realistic.prototype._drawMap = function (U) {
     var cv = this.mapCv, img = this.mapImg, now = performance.now();
@@ -2321,15 +2353,16 @@
     b.hidden = !this.on;
     if (this.impCk) this.impCk.checked = !!this.imp;
     b.querySelector("span").textContent = txt("Edifícios inundados", "Flooded buildings", "Edificios inundados");
-    b.title = txt("Contorno de todos os edifícios, cor pela água junto às fachadas no instante mostrado: azul sem água, amarelo, laranja, vermelho a piscar acima de 1 m",
-      "Outline of every building, coloured by the water next to its walls at the time shown: blue dry, yellow, orange, blinking red over 1 m",
-      "Contorno de todos los edificios, color por el agua junto a las fachadas en el instante mostrado: azul sin agua, amarillo, naranja, rojo intermitente por encima de 1 m");
+    b.title = txt("Contorno de todos os edifícios, cor pela água junto às fachadas no instante mostrado: azul sem água; amarelo, laranja e vermelho (acima de 1 m) a piscar",
+      "Outline of every building, coloured by the water next to its walls at the time shown: blue dry; yellow, orange and red (over 1 m) blinking",
+      "Contorno de todos los edificios, color por el agua junto a las fachadas en el instante mostrado: azul sin agua; amarillo, naranja y rojo (más de 1 m) intermitentes");
     g.hidden = !(this.on && this.imp);
     g.innerHTML = "<b>" + txt("Edifícios e água junto às fachadas", "Buildings and water next to the walls", "Edificios y agua junto a las fachadas") + "</b>" +
       '<div class="r"><i style="background:rgba(41,107,219,.55)"></i>' + txt("sem água (< 0,1 m)", "dry (< 0.1 m)", "sin agua (< 0,1 m)") + "</div>" +
-      '<div class="r"><i style="background:#ffdb29"></i>0,1–0,5 m</div>'.replace(/,/g, lang === "en" ? "." : ",") +
-      '<div class="r"><i style="background:#ff8500"></i>0,5–1 m</div>'.replace(/,/g, lang === "en" ? "." : ",") +
-      '<div class="r"><i class="bk" style="background:#eb141f"></i>' + txt("mais de 1 m (a piscar)", "over 1 m (blinking)", "más de 1 m (intermitente)") + "</div>" +
+      '<div class="r"><i class="bk" style="background:#ffdb29"></i>0,1–0,5 m</div>'.replace(/,/g, lang === "en" ? "." : ",") +
+      '<div class="r"><i class="bk" style="background:#ff8500"></i>0,5–1 m</div>'.replace(/,/g, lang === "en" ? "." : ",") +
+      '<div class="r"><i class="bk" style="background:#eb141f"></i>' + txt("mais de 1 m", "over 1 m", "más de 1 m") + "</div>" +
+      '<div class="r" style="color:#aab4c2;font-size:11px">' + txt("as cores com água piscam", "the colours with water blink", "los colores con agua parpadean") + "</div>" +
       '<div class="r"><i style="background:#fff;height:2px;border:0"></i>' + txt("nível da água na fachada", "water level on the wall", "nivel del agua en la fachada") + "</div>" +
       "<small>" + txt("Instante da barra de tempo. Árvores e carros ocultos.", "At the time on the time bar. Trees and cars hidden.", "En el instante de la barra de tiempo. Árboles y coches ocultos.") + "</small>";
   };
