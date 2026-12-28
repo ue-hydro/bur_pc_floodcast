@@ -108,7 +108,7 @@
     "void main(){if(w.y<uClip)discard;float d=distance(w,uEye);float near=1.-smoothstep(25.,240.,d);" +
     // the satellite picture, its pixels broken up near the eye so it does not look like enlarged squares
     " vec2 jt=(vec2(vn(w.xz*.7),vn(w.zx*.7+5.3))-.5)*uSatTx*1.6*near;" +
-    " vec3 c=uHasSat>.5?texture2D(uSat,uv+jt).rgb:vec3(.45,.44,.40);" +
+    " vec4 st=texture2D(uSat,uv+jt);vec3 c=uHasSat>1.5?mix(vec3(.60,.59,.55),st.rgb,st.a*.85):uHasSat>.5?st.rgb:vec3(.60,.59,.55);" +   // 2: Satellite off, a page layer on plain ground
     // the town: the 2023 DGT picture from above (25 cm), faded in over the coarser one inside its box
     " vec2 ou=(w.xz-uOrBox.xy)/(uOrBox.zw-uOrBox.xy);float ok=uHasOr*smoothstep(0.,.02,min(min(ou.x,1.-ou.x),min(ou.y,1.-ou.y)));" +
     " vec3 oc=texture2D(uOr,clamp(ou,0.,1.)).rgb;" +
@@ -1060,7 +1060,7 @@
 
   // which trees, at which detail, and which building tiles: redone when the eye moves or turns
   Realistic.prototype._cull = function (eyeM, fw) {
-    var key = Math.round(eyeM[0] / 6) + ":" + Math.round(eyeM[2] / 6) + ":" + Math.round(Math.atan2(fw[0], fw[2]) * 8) + ":" + this.quality;
+    var key = Math.round(eyeM[0] / 6) + ":" + Math.round(eyeM[2] / 6) + ":" + Math.round(Math.atan2(fw[0], fw[2]) * 8) + ":" + this.quality + ":" + (this.v.useSatellite ? 1 : 0);
     if (key === this._cullKey) return;
     this._cullKey = key;
     var gl = this.v.gl, T = this.trees, L = this.lods, i, sc = this.quality === 0 ? .6 : 1;
@@ -1079,7 +1079,8 @@
     });
     // main geometry (walls, roofs, landmarks, bridges) far; small details (chimneys, eaves, streets, merlons,
     // railings) only near: phones 700 / 200 m, a slow computer 3000 / 600 m, otherwise 3000 / 1200 m
-    var R = this.quality === 0 ? 700 : 3000, Rd = this.quality === 0 ? 200 : this.quality === 1 ? 600 : 1200, tl = [];
+    // (with "Satellite" off no photo stands in for the buildings left out, so phones draw them to 1800 m)
+    var R = this.quality === 0 ? (this.v.useSatellite ? 700 : 1800) : 3000, Rd = this.quality === 0 ? 200 : this.quality === 1 ? 600 : 1200, tl = [];
     function pick(list, r) {
       list.forEach(function (t) {
         var dx = t[0] - ex, dz = t[1] - ez, d = Math.hypot(dx, dz);
@@ -1244,7 +1245,7 @@
   Realistic.prototype._bindOr = function (p, unit, keep) {
     // a page layer (arrival, hazard, duration, likelihood) is draped into the satellite texture:
     // the town photo would hide it, so it steps aside until the page goes back to depth
-    var gl = this.v.gl, o = this.meta && this.meta.ortho, on = !!(this.orTex && o && (keep || !this.v._draped));   // roofs (keep) stay photographic
+    var gl = this.v.gl, o = this.meta && this.meta.ortho, on = !!(this.orTex && o && (keep || (!this.v._draped && this.v.useSatellite)));   // roofs (keep) stay photographic; "Satellite" off = plain ground
     gl.uniform1f(p.u("uHasOr"), on ? 1 : 0);
     if (!on) return;
     gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, this.orTex); gl.uniform1i(p.u("uOr"), unit);
@@ -1416,11 +1417,12 @@
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
     // terrain
     p = this.P.ter; this._common(p, U);
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, v.satelliteTex || v.hillshadeTex); gl.uniform1i(p.u("uSat"), 0);
+    var bare = !v.useSatellite && v._draped && v._layerTex;   // "Satellite" off with a page layer: the layer alone on plain ground
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, bare || v.satelliteTex || v.hillshadeTex); gl.uniform1i(p.u("uSat"), 0);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.hmS || v.heightmapTex); gl.uniform1i(p.u("uHm"), 1);
     gl.uniform2f(p.u("uTx"), 1 / m.width, 1 / m.height); gl.uniform1f(p.u("uZr"), m.z_max - m.z_min);
     gl.uniform1f(p.u("uZmin"), m.z_min); gl.uniform1f(p.u("uCell"), m.cellsize);
-    gl.uniform1f(p.u("uHasSat"), v.satelliteTex && v.useSatellite ? 1 : 0);
+    gl.uniform1f(p.u("uHasSat"), bare ? 2 : v.satelliteTex && v.useSatellite ? 1 : 0);
     gl.uniform2f(p.u("uSatTx"), 1 / (m.width * m.cellsize), 1 / (m.height * m.cellsize));   // uv per metre
     this._bindLv(p, U);
     this._bindOr(p, 2);
@@ -1432,7 +1434,7 @@
     } else this._drawGround(U);
     off(gl, ls, ext);
     // grass near the eye (main view only, close to the ground)
-    if (!U.mirror && U.grass && this.P.grass) {
+    if (!U.mirror && U.grass && this.P.grass && v.useSatellite) {   // its colour comes from the photo
       var G = this.grass; p = this.P.grass; this._common(p, U);
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.hmS || v.heightmapTex); gl.uniform1i(p.u("uHm"), 0);
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, v.satelliteTex || v.hillshadeTex); gl.uniform1i(p.u("uSat"), 1);

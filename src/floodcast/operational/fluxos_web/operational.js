@@ -216,6 +216,19 @@
       Array.prototype.forEach.call(document.querySelectorAll('[id^="cam-"]'), function (b) { b.classList.toggle("active", b.id === "cam-3d"); });
     }
     setTimeout(view3d, 1200); setTimeout(view3d, 3000);
+    // the template's preset views frame the whole model area from several km, which the haze hides: aim them at the
+    // town (setTimeout: after the template's own click handler, replacing its flight)
+    var AIM = { "cam-top": [0, 1.56, 1800], "cam-front": [0, .25, 1100], "cam-side": [Math.PI / 2, .25, 1100], "cam-low": [-.30, .13, 600], "cam-3d": [TOWN.theta, TOWN.phi, TOWN.dist_m] };
+    Object.keys(AIM).forEach(function (id) {
+      var b = document.getElementById(id); if (!b) return;
+      b.addEventListener("click", function () {
+        var m = viewer.meta || {}, bb = m.bbox, a = AIM[id];
+        if (!bb || !m.width || !m.height || !m.cellsize) return;
+        var u = (TOWN.lon - bb.sw_lon) / (bb.ne_lon - bb.sw_lon), w = (bb.ne_lat - TOWN.lat) / (bb.ne_lat - bb.sw_lat);
+        if (!(u > .05 && u < .95 && w > .05 && w < .95)) return;   // another domain: the template's views stay
+        setTimeout(function () { viewer.camera.animateTo({ theta: a[0], phi: a[1], distance: a[2] / (m.height * m.cellsize), target: [(u - .5) * (m.width / m.height), 0, w - .5] }, 600); }, 0);
+      });
+    });
     // on a slow download the template sets its cinematic camera (distance 0.85, target .08,.02,.15) later:
     // replace it with the opening view when it appears (checked for up to 2 minutes)
     var tw = 0, twi = setInterval(function () {
@@ -258,6 +271,12 @@
     var canvas = document.querySelector("canvas");
     if (canvas) canvas.addEventListener("click", function () { setTimeout(sendState, 50); });   // "Drop" disarms after use
     setTimeout(sendState, 500); setTimeout(sendState, 3200);
+    // the photo loads late and page layers switch the water off: tell the page whenever a button changes by itself
+    var lastState = "";
+    setInterval(function () {
+      var k = PROXY.map(function (id) { var b = document.getElementById(id); return b && b.classList.contains("active") ? 1 : 0; }).join("");
+      if (k !== lastState) { lastState = k; sendState(); }
+    }, 400);
   }
 
   // the page's sun button: {type:"fluxos-sun", follow:true|false}
@@ -428,6 +447,9 @@
     window.addEventListener("message", function (ev) {
       var d = ev.data; if (d && d.type === "fluxos-rotate") on = !!d.on;
     });
+    ["cam-top", "cam-front", "cam-side", "cam-low", "cam-3d"].forEach(function (id) {   // a chosen view ends the flyover, which would undo it
+      var b = document.getElementById(id); if (b) b.addEventListener("click", function () { on = false; });
+    });
     function tourKeys() {
       var m = viewer.meta || {}, b = m.bbox;
       if (!b || !m.width || !m.cellsize) return null;
@@ -502,7 +524,7 @@
   // the water so the colours read clearly.
   var LAYER_IMG = { arrival: "../arrival.png", hazard: "../hazard.png", duration: "../duration.png",
                     likelihood: "../../likelihood.png" };
-  var baseSat = null, baseUse = null, draped = false, layerTex = {}, layerRaw = {};
+  var baseSat = null, baseUse = null, draped = false, forced = false, layerTex = {}, layerRaw = {};
   function img(src) {
     return new Promise(function (res, rej) { var i = new Image(); i.onload = function () { res(i); }; i.onerror = rej; i.src = src; });
   }
@@ -519,14 +541,17 @@
     if (k === curLayer) return;
     curLayer = k;
     if (k === "depth") {   // back to the live water view from a draped static layer
-      if (draped) { viewer.satelliteTex = baseSat; viewer.useSatellite = baseUse; draped = false; viewer._draped = false; viewer._layerTex = null; }
+      if (draped) { viewer.satelliteTex = baseSat; if (forced) viewer.useSatellite = baseUse; forced = false; draped = false; viewer._draped = false; viewer._layerTex = null; }
       viewer.showWater = true; waterBtn();
       return;
     }
     function apply(tex) {
       if (curLayer !== k) return;   // the user moved on while the image loaded
       if (!draped) { baseSat = viewer.satelliteTex; baseUse = viewer.useSatellite; draped = true; }   // remember the real ground
-      viewer.satelliteTex = tex; viewer.useSatellite = true; viewer._draped = true; viewer._layerTex = layerRaw[k] || null; viewer.showWater = false; waterBtn();   // _layerTex: the layer alone, streets take its colours
+      // the realistic view draws the layer with or without the photo, as the "Satellite" button says; the plain
+      // fallback view only shows it through the ground picture
+      if (!(viewer.realistic && viewer.realistic.on) && !viewer.useSatellite) { viewer.useSatellite = true; forced = true; }
+      viewer.satelliteTex = tex; viewer._draped = true; viewer._layerTex = layerRaw[k] || null; viewer.showWater = false; waterBtn();   // _layerTex: the layer alone, streets take its colours
     }
     if (layerTex[k]) { apply(layerTex[k]); return; }
     Promise.all([img("data/" + (SMALL && viewer.meta.satellite_m ? viewer.meta.satellite_m : "satellite.jpg") + (viewer._v || "")).catch(function () { return img("data/hillshade.png"); }),
