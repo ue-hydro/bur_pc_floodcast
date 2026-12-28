@@ -1072,8 +1072,19 @@ html[data-scn="lower"] .wide-chart .lvlchart .hr2.lo,html[data-scn="upper"] .wid
   .webglwrap:fullscreen .fs-side,.webglwrap:-webkit-full-screen .fs-side,.webglwrap.wg-fs .fs-side{top:auto;bottom:62px;right:10px;width:min(430px,calc(100% - 20px));min-width:0}
 }
 /* wide enough for the panel beside the Streets panel (292 px at the right) instead of over it */
-@media (min-width:920px) and (max-width:1100px){
-  .webglwrap:fullscreen .fs-side,.webglwrap.wg-fs .fs-side{right:324px;width:min(430px,calc(100% - 550px))}
+@media (min-width:980px) and (max-width:1100px){
+  .webglwrap:fullscreen .fs-side,.webglwrap.wg-fs .fs-side{right:324px;width:min(430px,calc(100% - 644px));box-sizing:border-box}   /* legends at the left: 310 px */
+}
+/* narrower: at the bottom right, never above 40% of the height, where the Streets panel ends */
+@media (max-width:979px){
+  .webglwrap:fullscreen .fs-side,.webglwrap.wg-fs .fs-side{box-sizing:border-box;max-height:calc(60% - 72px);overflow-y:auto}
+}
+/* short windows (a phone on its side): the panel at the bottom right scrolls inside the room under the controls and the
+   folded Streets panel */
+@media (max-height:559px){
+  .webglwrap:fullscreen .fs-side,.webglwrap.wg-fs .fs-side{top:auto;bottom:10px;right:10px;width:min(430px,max(300px,calc(100% - 496px)));
+    box-sizing:border-box;max-height:max(120px,calc(100% - var(--ctlb,0px) - 88px));overflow-y:auto}
+  .webglwrap:fullscreen .wg-hint,.webglwrap.wg-fs .wg-hint{display:none}
 }
 /* full-window fallback of the 3-D view (no element full screen, e.g. iPhone) */
 .webglwrap.wg-fs{position:fixed!important;inset:0;z-index:9999;width:100vw!important;height:100vh!important;height:100dvh!important;

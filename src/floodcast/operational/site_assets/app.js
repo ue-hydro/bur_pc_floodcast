@@ -505,7 +505,7 @@
         var gw = fr.closest(".webglwrap"), was = gw.classList.contains("wg-ground");
         gw.classList.toggle("wg-ground", !!d.active.ground);
         var side = gw.querySelector(".fs-side");   // phones: fold the rain/flow/tide panel when you drop in, the walking pad needs the room
-        if (d.active.ground && !was && side && window.innerWidth < 700 && !side.classList.contains("folded")) side.querySelector(".fs-fold").click();
+        if (d.active.ground && !was && side && (window.innerWidth < 700 || window.innerHeight < 560) && !side.classList.contains("folded")) side.querySelector(".fs-fold").click();
       }
       Array.prototype.forEach.call(fr.closest(".webglwrap").querySelectorAll(".vc-px"), function (b) {
         var id = b.getAttribute("data-id");
@@ -742,7 +742,7 @@
       fold.addEventListener("click", function () { p.classList.toggle("folded"); fold.innerHTML = p.classList.contains("folded") ? "&#9664; " + L("show") : "&#9660;"; fold.title = p.classList.contains("folded") ? "" : L("hide"); });
       fold.title = L("hide");
       bar.appendChild(fold);
-      if (window.innerWidth < 700) setTimeout(function () { fold.click(); }, 0);   // phones: start folded
+      if (window.innerWidth < 700 || window.innerHeight < 560) setTimeout(function () { fold.click(); }, 0);   // phones, upright or on their side: start folded
       p.appendChild(bar);
       var body = document.createElement("div"); body.className = "fs-body";
       [[rainSvg, "rain"], [flowSvg, "flow"], [tideSvg, "tide"]].forEach(function (a) { if (a[0]) { var b = inset(a[0], a[1]); if (b) body.appendChild(b); } });
