@@ -467,29 +467,6 @@
     if (w && ev.key === "Escape") wgFallback(w, false);
   });
 
-  // ---- the depth map (4.2) as an inset over the 3-D view: expand / shrink (Leaflet follows the window resize event)
-  Array.prototype.forEach.call(document.querySelectorAll("#map-card.inset .inset-x"), function (bt) {
-    var card = bt.closest("#map-card"), lab = bt.querySelector("span");
-    function text() {      // label and tooltip in the page's language (the attributes hold one text per language)
-      var t = bt.getAttribute(card.classList.contains("inset-big") ? "data-close" : "data-open");
-      try { var o = JSON.parse(t); t = o[root.getAttribute("data-lang")] || o.pt; } catch (e) {}   // older page: plain text
-      if (lab) lab.textContent = t; bt.title = t;
-    }
-    function set(big) {
-      card.classList.toggle("inset-big", big);
-      bt.setAttribute("aria-expanded", big ? "true" : "false");
-      text();
-      setTimeout(function () { try { window.dispatchEvent(new Event("resize")); } catch (e) {} }, 30);
-    }
-    text();
-    new MutationObserver(text).observe(root, { attributes: true, attributeFilter: ["data-lang"] });
-    bt.addEventListener("click", function (ev) { ev.stopPropagation(); set(!card.classList.contains("inset-big")); });
-    card.addEventListener("click", function (ev) {    // a click on the small map opens it
-      if (!card.classList.contains("inset-big") && !ev.target.closest(".inset-x")) set(true);
-    }, true);
-    document.addEventListener("keydown", function (ev) { if (ev.key === "Escape" && card.classList.contains("inset-big")) set(false); });
-  });
-
   // ---- vertical exaggeration slider on the 3-D viewer: 0 = none (real proportions), e = (1 + e) x real
   var EXAG = 0;
   function sendExag(w) { try { w.postMessage({ type: "fluxos-exag", extra: EXAG }, "*"); } catch (e) {} }
@@ -796,7 +773,7 @@
   if (mapEl && dataEl) {
     var cfg; try { cfg = JSON.parse(dataEl.textContent); } catch (e) { cfg = null; }
     if (cfg && cfg.scenarios && cfg.scenarios.length) loadLeaflet(function () { initMap(cfg); });
-  }
+  } else initLayers();
   var amaps = document.querySelectorAll(".amap");
   if (amaps.length) loadLeaflet(function () { for (var k = 0; k < amaps.length; k++) initAnimMap(amaps[k]); });
 
@@ -1361,6 +1338,27 @@
       want = { url: url || null, frame: frame };
       if (on) { if (geo && (!url || cache[url])) paint(false); else load(); }
     };
+  }
+
+  // Layer buttons above the 3-D view when the page has no flood depth map: what is draped on the 3-D
+  // ground, and its legend. The scenario buttons are the page's own (scnSwitch).
+  function initLayers() {
+    var ctl = document.getElementById("flood-ctl"), box = document.getElementById("flood-legends");
+    if (!ctl || !box) return;
+    var lk = ctl.querySelector(".lkbtn"), segs = ctl.querySelectorAll(".lyr .seg"), layer = "depth", likely = false;
+    function show() {
+      sendLayer(likely ? "likelihood" : layer);
+      if (lk) lk.setAttribute("aria-pressed", likely ? "true" : "false");
+      Array.prototype.forEach.call(segs, function (b) { b.setAttribute("aria-pressed", !likely && b.getAttribute("data-layer") === layer ? "true" : "false"); });
+      Array.prototype.forEach.call(box.querySelectorAll(".depthlegend"), function (el) {
+        el.hidden = el.classList.contains("lk") ? !likely : likely || !el.classList.contains("ly-" + layer);
+      });
+    }
+    Array.prototype.forEach.call(segs, function (b) {
+      b.addEventListener("click", function () { layer = b.getAttribute("data-layer"); likely = false; show(); });
+    });
+    if (lk) lk.addEventListener("click", function () { likely = !likely; show(); });
+    scnSwitch(ctl, function () { if (likely) { likely = false; } show(); });   // likelihood covers all three scenarios
   }
 
   function initMap(cfg) {

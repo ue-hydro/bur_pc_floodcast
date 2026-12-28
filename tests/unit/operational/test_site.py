@@ -239,3 +239,15 @@ def test_main_model_2m_replaces_the_20m_level(tmp_path):
     assert d["gauge"]["predicted"]["times_utc"][0] == hours[6] and set(d["gauge"]["predicted"]["p50"]) == {1.2}
     assert d["hires_2m"] is None and d["model_20m"]["scenarios"][0]["max_depth_m"] == 1.0
     assert "_sub" not in _load_cycle(op, "cycles/2026010100", ("hires_2m",), "")
+
+
+def test_no_depth_map_beside_the_3d_view():
+    """With a 3-D view the page has no flood depth map, but keeps the layer buttons' legends and the details."""
+    from floodcast.operational import site
+    i18n = site._I18n(("pt", "en"))
+    b = {"west": -8.6, "south": 38.3, "east": -8.4, "north": 38.4}
+    sc = {"scenario": "p50", "bounds_wgs84": b, "layers": {"hazard": "hazard.png"}, "frames": [], "webgl": "webgl/index.html"}
+    parts: dict = {}
+    html = site._hydraulics_block(i18n, [sc], {}, "", "x", ctl_out=[], parts=parts)
+    assert 'id="map"' in html                      # still there for a forecast without a 3-D view
+    assert "ly-hazard" in parts["legends"] and "<details" in parts["tech"] and 'id="map"' not in "".join(parts.values())
