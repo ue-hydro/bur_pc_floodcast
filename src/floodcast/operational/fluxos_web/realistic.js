@@ -216,12 +216,19 @@
     " if(eg>.5)return k<.5?vec4(.70,.85,1.,.85):vec4(mix(col,vec3(1.),.45*bl),.95);" +
     " float al=k<.5?(mt<.5?.30:.26):(mt<.5&&w.y<lw?.62:.48)*bk;" +
     " return vec4(col,al);}" +
+    // flooded-streets analysis (its own button): every street surface tinted by the water standing on it at the time shown,
+    // in the same classes and colours as the flooded buildings (blue dry, yellow, orange, red over 1 m; wet classes blink)
+    "vec4 strc(){vec2 tg=vec2(w.x/uSpan.x+.5,w.z/uSpan.y+.5);vec4 hg=texture2D(uHm,tg);float base=uZmin+(hg.r+hg.g/256.)*uZr;" +
+    " float d=max(0.,lev(w)-base),bl=.5+.5*sin(uT*5.),k=d<.10?0.:d<.5?1.:d<1.?2.:3.;" +
+    " vec3 col=k<.5?vec3(.16,.42,.86):k<1.5?vec3(1.,.86,.16):k<2.5?vec3(1.,.52,.0):vec3(.92,.08,.12);" +
+    " return vec4(k>.5?mix(col,vec3(1.),.25*bl):col,k<.5?.34:.80*(.55+.45*bl));}" +
     // irregular hand-laid stones (calcada, granite setts): cells of a jittered grid, the nearest centre wins;
     // returns (gap to the next stone in cell units, stone id)
     "vec3 stones(vec2 g){vec2 ip=floor(g),fp=fract(g);float d1=8.,d2=8.;vec2 id=ip;" +
     " for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 o=vec2(float(i),float(j)),r=o+.12+.76*h2(ip+o)-fp;float d=dot(r,r);if(d<d1){d2=d1;d1=d;id=ip+o;}else if(d<d2)d2=d;}" +
     " return vec3(sqrt(d2)-sqrt(d1),id);}" +
     "void main(){if(w.y<uClip)discard;vec3 n=normalize(N),v=normalize(uEye-w);" +
+    " if(uImp>2.5){if(mt<3.9||mt>4.5)discard;gl_FragColor=strc();return;}" +
     " if(uImp>1.5){if(mt>1.75)discard;vec4 ic=impc(n);if(ic.a<=0.)discard;gl_FragColor=ic;return;}" +
     " vec3 c,em=vec3(0.);float glass=0.,ao=1.,wet=.06,wrap=0.;float dE=distance(w,uEye);vec4 sg=texture2D(uSign,clamp(q,0.,1.));vec2 ou=(w.xz-uOrBox.xy)/(uOrBox.zw-uOrBox.xy);float ok=uHasOr*smoothstep(0.,.02,min(min(ou.x,1.-ou.x),min(ou.y,1.-ou.y)));vec3 orc=lin(texture2D(uOr,clamp(ou,0.,1.)).rgb);vec3 dpx=dFdx(w),dpy=dFdy(w);vec2 dux=dFdx(q),duy=dFdy(q);vec3 Tg=normalize(dpx*duy.y-dpy*dux.y+1e-6);" +
     " if(mt<.5){" +   // plastered wall (Alcacer photos: mostly bright white; trims painted; iron balconies), weathered
@@ -1747,11 +1754,13 @@
     // the viewer's own hints); the legends hang below the buttons
     row.appendChild(b);
     if (this.impBtn) { this.impBtn.style.position = "static"; row.appendChild(this.impBtn); }
+    if (this.strBtn) { this.strBtn.style.position = "static"; row.appendChild(this.strBtn); }
     // two columns: the tick boxes (and the note chip) and the legends; side by side when there is room, else one under the other
     var ca = document.createElement("div"), cb = document.createElement("div");
     ca.className = "rv-ca"; cb.className = "rv-cb";
     ca.appendChild(row); cb.appendChild(g);
     if (this.impLeg) { this.impLeg.style.position = "static"; cb.appendChild(this.impLeg); }
+    if (this.strLeg) { this.strLeg.style.position = "static"; cb.appendChild(this.strLeg); }
     d.appendChild(ca); d.appendChild(cb);
     document.body.appendChild(d); this.dock = d; this.dockRow = row; this.dockA = ca; this.dockB = cb;
     this.vecBtn = b; this.vecCk = ck; this.vecLeg = g; this._vecUi();
@@ -1846,7 +1855,7 @@
       // left column: tick boxes, note, legends; down to the 4.2 map or the location map
       var top = vb.bottom + 8, bot = insL ? ins.top - 8 : H - mB - msz - 10;
       var pl = pn && pn.offsetHeight ? pn.getBoundingClientRect().left : W, sl = side && !sideLow ? side.left : W;
-      var two = left + Math.max(175, (document.getElementById("btn-vec") || {}).offsetWidth || 0, (document.getElementById("btn-imp") || {}).offsetWidth || 0) + 240 < Math.min(pl, rE, sl) - 12;
+      var two = left + Math.max(175, (document.getElementById("btn-vec") || {}).offsetWidth || 0, (document.getElementById("btn-imp") || {}).offsetWidth || 0, (document.getElementById("btn-str") || {}).offsetWidth || 0) + 240 < Math.min(pl, rE, sl) - 12;
       setS(d, "top", px(top)); setS(d, "left", px(left)); setS(d, "right", "auto"); setS(d, "alignItems", "flex-start");
       setS(d, "flexDirection", two ? "row" : "column"); setS(d, "maxHeight", px(Math.max(80, bot - top))); setS(d, "overflowY", "auto");
       setS(row, "flexDirection", "column"); setS(row, "alignItems", "flex-start");
@@ -1872,9 +1881,10 @@
     var pr = pn && pn.offsetHeight > 0 && getComputedStyle(pn).display !== "none" ? pn.getBoundingClientRect() : null, rw = row.offsetWidth || 340;
     var lr = lb && !lb.hidden && lb.offsetHeight > 0 ? lb.getBoundingClientRect() : null, t, r;
     if (W < 560) {   // narrow window: tick boxes and legends under the Streets panel, map above the note at the bottom
-      t = pr ? pr.bottom + 8 : 12; r = 12;
+      t = pr ? pr.bottom + 8 : 12; r = 12; setS(row, "flexWrap", "wrap"); setS(row, "justifyContent", "flex-end"); setS(d, "maxWidth", Math.round(W - 24) + "px");
       if (cv && lr && lr.top < H - 60) setS(cv, "bottom", px(Math.max(parseFloat(cv.style.bottom) || 0, H - lr.top + 8)));
     } else if (pr) {
+      setS(row, "flexWrap", ""); setS(row, "justifyContent", ""); setS(d, "maxWidth", "");
       t = pr.top; r = W - pr.left + 8;
       if (lr && lr.bottom > t && W - r - rw < lr.right + 8) { t = Math.max(pr.top + Math.min(pr.height, 60), lr.bottom) + 8; r = 12; }
     } else { t = lr ? lr.bottom + 8 : 12; r = 12; }
@@ -2167,6 +2177,12 @@
       this._drawBld(S, U, 2);
       gl.disable(gl.POLYGON_OFFSET_FILL); gl.depthMask(true); gl.disable(gl.BLEND);
     }
+    if (this.str) {                                // flooded streets: the class tint over the street surfaces, above the water
+      gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+      gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-1, -2);
+      this._drawBld(S, U, 3);
+      gl.disable(gl.POLYGON_OFFSET_FILL); gl.depthMask(true); gl.disable(gl.BLEND);
+    }
     // falling rain, only when the forecast has rain
     if (rain > .01 && !this.imp) {
       var r = this.P.rain, a;
@@ -2345,23 +2361,39 @@
       "#imp-leg i.bk{animation:rvblink .63s ease-in-out infinite alternate}@keyframes rvblink{from{opacity:.35}to{opacity:1}}" +
       "@media (max-width:640px){#imp-leg{width:200px;font-size:11px;padding:6px 9px}#imp-leg small{font-size:10px}}" +
       // both tick buttons: large, high-contrast, clearly lit when on (operational tool, read at a glance)
-      "#btn-vec,#btn-imp{padding:9px 14px 9px 12px!important;font:700 14px/1.2 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif!important;color:#fff!important;" +
+      "#btn-vec,#btn-imp,#btn-str{padding:9px 14px 9px 12px!important;font:700 14px/1.2 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif!important;color:#fff!important;" +
       "background:rgba(10,14,22,.92)!important;border:1.5px solid rgba(190,205,225,.75)!important;border-radius:8px!important;gap:10px!important;" +
       "box-shadow:0 2px 10px rgba(0,0,0,.45);transition:background .15s,border-color .15s}" +
-      "#btn-vec:hover,#btn-imp:hover{border-color:#fff!important;background:rgba(28,36,52,.95)!important}" +
-      "#btn-vec input,#btn-imp input{width:19px!important;height:19px!important}" +
-      "@media (min-width:641px){#btn-vec,#btn-imp{min-width:196px;box-sizing:border-box}}" +
+      "#btn-vec:hover,#btn-imp:hover,#btn-str:hover{border-color:#fff!important;background:rgba(28,36,52,.95)!important}" +
+      "#btn-vec input,#btn-imp input,#btn-str input{width:19px!important;height:19px!important}" +
+      "@media (min-width:641px){#btn-vec,#btn-imp,#btn-str{min-width:196px;box-sizing:border-box}}" +
       "#btn-vec:has(input:checked){background:rgba(14,74,110,.95)!important;border-color:#5ec4ff!important}" +
       "#btn-imp:has(input:checked){background:rgba(110,16,26,.95)!important;border-color:#ff5a6a!important}" +
-      "@media (max-width:640px){#btn-vec,#btn-imp{padding:8px 11px 8px 10px!important;font-size:13px!important;gap:8px!important}#btn-vec input,#btn-imp input{width:17px!important;height:17px!important}}";
+      "#btn-str:has(input:checked){background:rgba(112,62,0,.95)!important;border-color:#ffb23e!important}" +
+      "#btn-str{display:flex;align-items:center;cursor:pointer;user-select:none}#btn-str input{margin:0;accent-color:#e07800;cursor:pointer}#str-leg{background:rgba(12,16,24,.90);color:#e6ebf2;padding:8px 11px;border-radius:6px;" +
+      "font:12px/1.4 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;border:1px solid rgba(150,165,185,.35);width:230px;box-sizing:border-box}" +
+      "#str-leg b{font-weight:600;display:block;margin-bottom:4px}#str-leg .r{display:flex;align-items:center;gap:7px;margin:2px 0}" +
+      "#str-leg i{display:inline-block;flex:0 0 16px;height:10px;border:1px solid #c9d2de}#str-leg small{display:block;margin-top:5px;color:#aab4c2;font-size:11px}" +
+      "#str-leg i.bk{animation:rvblink .63s ease-in-out infinite alternate}@media (max-width:640px){#str-leg{width:200px;font-size:11px;padding:6px 9px}#str-leg small{font-size:10px}}" +
+      "@media (max-width:640px){#btn-vec,#btn-imp,#btn-str{padding:8px 11px 8px 10px!important;font-size:13px!important;gap:8px!important}#btn-vec input,#btn-imp input,#btn-str input{width:17px!important;height:17px!important}}";
     document.head.appendChild(st);
     b.innerHTML = '<input type="checkbox"><span></span>';
     var ck = b.querySelector("input");
     ck.addEventListener("change", function () { self.setImp(ck.checked); });
     g.id = "imp-leg"; g.hidden = true;
     document.body.appendChild(b); document.body.appendChild(g);
-    this.impBtn = b; this.impCk = ck; this.impLeg = g; this._impUi();
+    this.impBtn = b; this.impCk = ck; this.impLeg = g;
+    var sb = document.createElement("label"), sg = document.createElement("div");
+    sb.id = "btn-str"; sb.innerHTML = '<input type="checkbox"><span></span>'; sg.id = "str-leg"; sg.hidden = true;
+    var sk = sb.querySelector("input");
+    sk.addEventListener("change", function () { self.setStr(sk.checked); });
+    document.body.appendChild(sb); document.body.appendChild(sg);
+    this.strBtn = sb; this.strCk = sk; this.strLeg = sg; this._impUi();
     window.addEventListener("hashchange", function () { self._impUi(); });
+  };
+  Realistic.prototype.setStr = function (on) {
+    this.str = !!on; this._impUi();
+    if (this.v && this.v.requestRender) try { this.v.requestRender(); } catch (e) {}
   };
   Realistic.prototype.setImp = function (on) {
     this.imp = !!on; this._impUi();
@@ -2384,6 +2416,21 @@
       '<div class="r" style="color:#aab4c2;font-size:11px">' + txt("as cores com água piscam", "the colours with water blink", "los colores con agua parpadean") + "</div>" +
       '<div class="r"><i style="background:#fff;height:2px;border:0"></i>' + txt("nível da água na fachada", "water level on the wall", "nivel del agua en la fachada") + "</div>" +
       "<small>" + txt("Instante da barra de tempo. Árvores e carros ocultos.", "At the time on the time bar. Trees and cars hidden.", "En el instante de la barra de tiempo. Árboles y coches ocultos.") + "</small>";
+    var sb = this.strBtn, sg = this.strLeg; if (!sb) return;
+    sb.hidden = !this.on; if (this.strCk) this.strCk.checked = !!this.str;
+    sb.querySelector("span").textContent = txt("Ruas inundadas", "Flooded streets", "Calles inundadas");
+    sb.title = txt("Ruas e passeios coloridos pela água sobre eles no instante mostrado: azul sem água; amarelo, laranja e vermelho (acima de 1 m) a piscar",
+      "Streets and pavements coloured by the water on them at the time shown: blue dry; yellow, orange and red (over 1 m) blinking",
+      "Calles y aceras coloreadas por el agua sobre ellas en el instante mostrado: azul sin agua; amarillo, naranja y rojo (más de 1 m) intermitentes");
+    sg.hidden = !(this.on && this.str);
+    var cm = function (t) { return t.replace(/,/g, lang === "en" ? "." : ","); };
+    sg.innerHTML = "<b>" + txt("Ruas e água à superfície", "Streets and water on them", "Calles y agua en superficie") + "</b>" +
+      '<div class="r"><i style="background:rgba(41,107,219,.55)"></i>' + txt("sem água (< 0,1 m)", "dry (< 0.1 m)", "sin agua (< 0,1 m)") + "</div>" +
+      cm('<div class="r"><i class="bk" style="background:#ffdb29"></i>0,1–0,5 m</div>') +
+      cm('<div class="r"><i class="bk" style="background:#ff8500"></i>0,5–1 m</div>') +
+      '<div class="r"><i class="bk" style="background:#eb141f"></i>' + txt("mais de 1 m", "over 1 m", "más de 1 m") + "</div>" +
+      '<div class="r" style="color:#aab4c2;font-size:11px">' + txt("as cores com água piscam", "the colours with water blink", "los colores con agua parpadean") + "</div>" +
+      "<small>" + txt("Profundidade do FLUXOS no instante da barra de tempo.", "FLUXOS depth at the time on the time bar.", "Profundidad de FLUXOS en el instante de la barra de tiempo.") + "</small>";
   };
 
   function start() {
